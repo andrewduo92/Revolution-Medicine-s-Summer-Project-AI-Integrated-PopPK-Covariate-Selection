@@ -259,30 +259,6 @@ This synthetic cohort is intended to support:
 
 ---
 
-## Repository Structure
-
-Example repository organization:
-
-```text
-Synthetic_Cohort/
-├── README.md
-├── scripts/
-│   └── synthetic_cohort_simulation.Rmd
-├── data/
-│   ├── sim_data_updated_covariates.csv
-│   ├── categorical_covariate_distribution.csv
-│   ├── pk_subject_summary.csv
-│   └── pk_average_summary.csv
-├── figures/
-│   ├── numerical_covariate_distributions.png
-│   ├── concentration_time_profiles.png
-│   └── dv_distribution.png
-└── outputs/
-    └── synthetic_cohort_report.html
-```
-
----
-
 ## Important Limitations
 
 This dataset is synthetic and should not be interpreted as real clinical trial data.
