@@ -126,40 +126,22 @@ sim_data_raw %>%
 ```
 
 ```{r summarize-categorical-covariates}
-sim_data_raw %>%
-  distinct(ID, SEX, ECOG, PRIOR_IO, PRIOR_DOCETAXEL,
-           SMOKING_HISTORY, LIVER_METS, STAGE_IV_DX) %>%
-  count(SEX)
+categorical_covariates <- c(
+  "SEX",
+  "ECOG",
+  "PRIOR_IO",
+  "PRIOR_DOCETAXEL",
+  "SMOKING_HISTORY",
+  "LIVER_METS"
+)
 
-sim_data_raw %>%
-  distinct(ID, SEX, ECOG, PRIOR_IO, PRIOR_DOCETAXEL,
-           SMOKING_HISTORY, LIVER_METS, STAGE_IV_DX) %>%
-  count(ECOG)
-
-sim_data_raw %>%
-  distinct(ID, SEX, ECOG, PRIOR_IO, PRIOR_DOCETAXEL,
-           SMOKING_HISTORY, LIVER_METS, STAGE_IV_DX) %>%
-  count(PRIOR_IO)
-
-sim_data_raw %>%
-  distinct(ID, SEX, ECOG, PRIOR_IO, PRIOR_DOCETAXEL,
-           SMOKING_HISTORY, LIVER_METS, STAGE_IV_DX) %>%
-  count(PRIOR_DOCETAXEL)
-
-sim_data_raw %>%
-  distinct(ID, SEX, ECOG, PRIOR_IO, PRIOR_DOCETAXEL,
-           SMOKING_HISTORY, LIVER_METS, STAGE_IV_DX) %>%
-  count(SMOKING_HISTORY)
-
-sim_data_raw %>%
-  distinct(ID, SEX, ECOG, PRIOR_IO, PRIOR_DOCETAXEL,
-           SMOKING_HISTORY, LIVER_METS, STAGE_IV_DX) %>%
-  count(LIVER_METS)
-
-sim_data_raw %>%
-  distinct(ID, SEX, ECOG, PRIOR_IO, PRIOR_DOCETAXEL,
-           SMOKING_HISTORY, LIVER_METS, STAGE_IV_DX) %>%
-  count(STAGE_IV_DX)
+for (covariate in categorical_covariates) {
+  print(
+    sim_data_raw %>%
+      distinct(ID, .data[[covariate]]) %>%
+      count(.data[[covariate]], name = "n_subjects")
+  )
+}
 ```
 
 ### Plot the Simulated Concentration-Time Profiles
@@ -221,7 +203,6 @@ obs_data <- sim_data_raw %>%
     PRIOR_DOCETAXEL = PRIOR_DOCETAXEL,
     SMOKING_HISTORY = SMOKING_HISTORY,
     LIVER_METS = LIVER_METS,
-    STAGE_IV_DX = STAGE_IV_DX,
     ALB = ALB,
     ALT = ALT,
     AST = AST,
@@ -243,7 +224,7 @@ Create oral dose rows:
 dose_data <- sim_data_raw %>%
   distinct(
     ID, AGE, SEX, WT, CRCL, ECOG, PRIOR_IO, PRIOR_DOCETAXEL,
-    SMOKING_HISTORY, LIVER_METS, STAGE_IV_DX, ALB, ALT, AST,
+    SMOKING_HISTORY, LIVER_METS, ALB, ALT, AST,
     HGB, TARGET_LESION_SUM, CL, Vc, Q, Vp
   ) %>%
   transmute(
@@ -263,7 +244,6 @@ dose_data <- sim_data_raw %>%
     PRIOR_DOCETAXEL = PRIOR_DOCETAXEL,
     SMOKING_HISTORY = SMOKING_HISTORY,
     LIVER_METS = LIVER_METS,
-    STAGE_IV_DX = STAGE_IV_DX,
     ALB = ALB,
     ALT = ALT,
     AST = AST,
@@ -553,7 +533,6 @@ subject_covariates <- sim_data_raw %>%
     PRIOR_DOCETAXEL,
     SMOKING_HISTORY,
     LIVER_METS,
-    STAGE_IV_DX,
     ALB,
     ALT,
     AST,
@@ -679,7 +658,6 @@ xgb_predictor_cols <- c(
   "PRIOR_DOCETAXEL",
   "SMOKING_HISTORY",
   "LIVER_METS",
-  "STAGE_IV_DX",
   "ALB",
   "ALT",
   "AST",
@@ -757,6 +735,31 @@ tibble::tibble(
 )
 ```
 
+## Export Neural Network Covariate Selection Dataset
 
+```{r export-nn-covariate-selection-dataset}
+nn_covariate_selection_dataset <- subject_covariates %>%
+  left_join(true_pk_targets, by = "ID") %>%
+  left_join(eta_estimates, by = "ID") %>%
+  left_join(
+    sim_data_raw %>%
+      distinct(ID) %>%
+      left_join(
+        read_csv("updated_pk_subject_summary.csv") %>%
+          select(ID, Cmax, AUClast),
+        by = "ID"
+      ),
+    by = "ID"
+  )
 
+write_csv(
+  nn_covariate_selection_dataset,
+  "nn_covariate_selection_dataset.csv"
+)
 
+glimpse(nn_covariate_selection_dataset)
+
+nn_covariate_selection_dataset %>%
+  summarise(across(everything(), ~ sum(is.na(.x))))
+
+```
