@@ -1,0 +1,3 @@
+workflow,mean_pct_recovered_top2,mean_pct_recovered_top3,mean_pct_recovered_top5
+Original_SGNN,1.0,1.0,1.0
+Updated_SGNN,1.0,1.0,1.0
