@@ -1,0 +1,9 @@
+setting,value
+clean_results,TRUE
+refit_models,TRUE
+run_base_stability_check,TRUE
+estimation_method,focei
+forward_alpha,0.05
+backward_alpha,0.01
+forward_threshold,3.8415
+backward_threshold,6.6349

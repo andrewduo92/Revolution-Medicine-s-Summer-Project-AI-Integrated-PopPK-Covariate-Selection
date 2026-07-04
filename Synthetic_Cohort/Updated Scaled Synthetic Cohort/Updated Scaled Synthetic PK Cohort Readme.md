@@ -108,6 +108,101 @@ cp = centr / Vc
 d/dt(centr) = -CL * cp - Q * cp + Q * peri / Vp
 d/dt(peri)  =  Q * cp - Q * peri / Vp
 ```
+## Simulated Population PK Parameters and Covariate Effects
+
+To create a controlled benchmarking dataset for population pharmacokinetic (PopPK) model development, individual PK parameters were generated using predefined covariate–parameter relationships before concentration-time profiles were simulated. These relationships represent the **known synthetic ground truth** against which classical stepwise covariate modeling (SCM) and AI-assisted covariate selection methods are evaluated.
+
+### Typical Population Parameters
+
+The simulation uses the following typical population PK values:
+
+| Parameter | Typical Value | Description                          |
+| --------- | ------------: | ------------------------------------ |
+| `CL`      |         5 L/h | Clearance                            |
+| `Vc`      |          20 L | Central volume of distribution       |
+| `Q`       |         3 L/h | Inter-compartmental clearance        |
+| `Vp`      |          30 L | Peripheral volume of distribution    |
+| `Ka`      |         1 h⁻¹ | First-order absorption rate constant |
+
+These values were selected to generate realistic two-compartment oral PK profiles suitable for workflow development. They are not intended to represent clinical estimates for daraxonrasib or any other specific therapeutic agent.
+
+### Simulated Covariate Relationships
+
+Known covariate effects were incorporated into the simulated PK parameters to introduce biologically plausible inter-individual variability.
+
+#### Clearance (CL)
+
+Clearance was simulated as a function of:
+
+* Body weight (WT)
+* Creatinine clearance (CRCL)
+* Albumin (ALB)
+* Age (AGE)
+* Sex
+* ECOG performance status
+
+The simulated equation was:
+
+```text
+CL = 5
+     × (WT / 70)^0.75
+     × (CRCL / 90)^0.50
+     × (ALB / 3.8)^0.20
+     × (AGE / 65)^(-0.10)
+     × Sex Effect
+     × ECOG Effect
+```
+
+where:
+
+* Male subjects receive a 5% increase in clearance.
+* Subjects with ECOG performance status = 1 receive a 5% decrease in clearance.
+
+#### Central Volume (Vc)
+
+Central volume was simulated as:
+
+```text
+Vc = 20
+     × (WT / 70)^1.0
+     × Sex Effect
+```
+
+where male subjects receive an 8% increase in central volume.
+
+#### Inter-compartmental Clearance (Q)
+
+Inter-compartmental clearance was simulated as a constant:
+
+```text
+Q = 3 L/h
+```
+
+No covariate effects were applied to Q.
+
+#### Peripheral Volume (Vp)
+
+Peripheral volume was simulated as:
+
+```text
+Vp = 30
+     × (WT / 70)^0.5
+```
+
+Body weight was the only simulated covariate influencing Vp.
+
+### Purpose of the Simulated Relationships
+
+These covariate effects were intentionally specified before model fitting so that the true parameter–covariate relationships are known. This provides a controlled framework for evaluating:
+
+* Classical stepwise covariate modeling (SCM)
+* XGBoost-based covariate ranking
+* SHAP-based model interpretation
+* Stochastic Gate Neural Network (SGNN) feature selection
+* AI-assisted PopPK covariate selection
+
+Because the underlying simulation model is known, each modeling approach can be assessed according to its ability to recover the true covariate–parameter relationships while maintaining predictive performance and model interpretability.
+
 
 ## Derived PK Summaries
 

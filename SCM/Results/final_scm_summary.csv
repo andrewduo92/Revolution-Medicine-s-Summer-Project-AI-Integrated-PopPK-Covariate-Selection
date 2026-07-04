@@ -1,0 +1,2 @@
+stage,model_id,model_name,included_tests,n_covariates,OBJF,AIC,BIC
+final_scm,Final_SCM,Base,,1,-1477.5539159043208,-169.03996941777905,-118.9780857323016

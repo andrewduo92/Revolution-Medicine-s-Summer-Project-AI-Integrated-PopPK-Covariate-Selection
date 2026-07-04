@@ -1,0 +1,1663 @@
+---
+title: "Classical SCM Formal Covariate Testing Using nlmixr2"
+author: "Andrew D"
+date: "2026-06-30"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+## Purpose
+
+This R Markdown performs **classical stepwise covariate modeling (SCM)** using `nlmixr2`.
+
+The goal is to establish a standard pharmacometric benchmark model before developing the later AI-informed PopPK covariate-selection workflow. This document should be interpreted as the **classical SCM baseline**, not as an AI-prioritized model.
+
+The workflow is:
+
+```text
+Updated scaled synthetic cohort
+        ->
+Base two-compartment oral PopPK model
+        ->
+Classical candidate covariate testing
+        ->
+Forward inclusion summary
+        ->
+OFV / AIC / BIC comparison
+        ->
+Benchmark for later AI-informed PopPK comparison
+```
+
+The later AI-informed PopPK workflow can be compared against this SCM benchmark using:
+
+- number of covariates tested,
+- number of covariates retained,
+- objective function value (OFV),
+- AIC/BIC,
+- parameter precision,
+- ETA shrinkage,
+- convergence behavior,
+- runtime,
+- and diagnostic plots.
+
+## Load Packages
+
+```{r setup, message=FALSE, warning=FALSE}
+library(nlmixr2)
+library(rxode2)
+library(dplyr)
+library(readr)
+library(ggplot2)
+library(tibble)
+library(stringr)
+```
+
+## Helper Functions
+
+These helper functions create visible progress messages and save model outputs. A true internal percent-complete bar is difficult because `nlmixr2()` does not expose optimizer progress as a simple percentage. Instead, this document prints candidate-level progress such as **Model 3 of 10 = 30% started** and records runtime for each fit.
+
+```{r helper-functions}
+dir.create("Results", showWarnings = FALSE, recursive = TRUE)
+
+total_models <- 10  # base model + 9 forward candidate models
+runtime_log <- tibble(
+  model_id = character(),
+  model_name = character(),
+  started = as.POSIXct(character()),
+  finished = as.POSIXct(character()),
+  runtime_min = numeric()
+)
+
+print_progress_box <- function(model_number, total_models, model_name) {
+  percent <- round(100 * model_number / total_models, 1)
+  filled <- round(percent / 10)
+  empty <- 10 - filled
+  bar <- paste0(strrep("#", filled), strrep("-", empty))
+
+  cat("\n")
+  cat("============================================================\n")
+  cat("SCM MODEL PROGRESS\n")
+  cat("Model:", model_number, "of", total_models, "\n")
+  cat("Candidate:", model_name, "\n")
+  cat("Progress:", bar, percent, "%\n")
+  cat("Started:", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n")
+  cat("============================================================\n")
+  cat("\n")
+}
+
+finish_progress_box <- function(model_name, start_time) {
+  end_time <- Sys.time()
+  runtime_min <- as.numeric(difftime(end_time, start_time, units = "mins"))
+
+  cat("\n")
+  cat("------------------------------------------------------------\n")
+  cat("Finished:", model_name, "\n")
+  cat("End time:", format(end_time, "%Y-%m-%d %H:%M:%S"), "\n")
+  cat("Runtime:", round(runtime_min, 2), "minutes\n")
+  cat("------------------------------------------------------------\n")
+  cat("\n")
+
+  list(end_time = end_time, runtime_min = runtime_min)
+}
+
+append_runtime <- function(runtime_log, model_id, model_name, start_time, finish_info) {
+  bind_rows(
+    runtime_log,
+    tibble(
+      model_id = model_id,
+      model_name = model_name,
+      started = start_time,
+      finished = finish_info$end_time,
+      runtime_min = finish_info$runtime_min
+    )
+  )
+}
+
+safe_fit_stat <- function(fit, stat = c("objf", "aic", "bic")) {
+  stat <- match.arg(stat)
+
+  out <- tryCatch(
+    {
+      if (stat == "objf") {
+        if (!is.null(fit$objf)) {
+          fit$objf
+        } else if (!is.null(fit$objective)) {
+          fit$objective
+        } else {
+          NA_real_
+        }
+      } else if (stat == "aic") {
+        AIC(fit)
+      } else if (stat == "bic") {
+        BIC(fit)
+      }
+    },
+    error = function(e) NA_real_
+  )
+
+  as.numeric(out)
+}
+```
+
+## Load Updated Simulated PK Dataset
+
+This R Markdown is designed to be saved and run from the `SCM/` folder. The input dataset is loaded from the updated scaled synthetic cohort folder.
+
+```{r load-data}
+sim_data_path <- file.path(
+  "..",
+  "Synthetic_Cohort",
+  "Updated Scaled Synthetic Cohort",
+  "updated_sim_data.csv"
+)
+
+if (!file.exists(sim_data_path)) {
+  stop("Could not find updated_sim_data.csv at: ", sim_data_path)
+}
+
+sim_data_raw <- read_csv(sim_data_path, show_col_types = FALSE)
+glimpse(sim_data_raw)
+```
+
+## Confirm Available Covariates
+
+This section checks that the SCM covariates are available in the dataset. `STAGE_IV_DX` is intentionally not used in this SCM workflow.
+
+```{r confirm-covariates}
+required_columns <- c(
+  "ID", "time", "DV", "AGE", "SEX", "WT", "CRCL", "ECOG",
+  "ALB", "HGB", "CL", "Vc", "Q", "Vp", "cp"
+)
+
+missing_columns <- setdiff(required_columns, names(sim_data_raw))
+
+if (length(missing_columns) > 0) {
+  stop("Missing required columns: ", paste(missing_columns, collapse = ", "))
+}
+
+cat("✓ All required SCM columns are present.\n")
+cat("✓ STAGE_IV_DX has been intentionally excluded from SCM candidate testing.\n")
+cat("✓ Candidate covariates will follow the revised SCM workflow.\n")
+n_subjects <- dplyr::n_distinct(sim_data_raw$ID)
+cat("Number of unique subjects:", n_subjects, "\n")
+```
+
+## Prepare nlmixr2 Dataset
+
+The simulation dataset contains observation rows. We add one oral dose row per subject at time zero. Categorical variables are converted to numeric indicators for easier use in `nlmixr2` model code.
+
+```{r prepare-nlmixr-data}
+oral_dose_mg <- 100
+
+sim_data_prepared <- sim_data_raw %>%
+  mutate(
+    SEX_MALE = case_when(
+      as.character(SEX) %in% c("Male", "M", "1", "male", "MALE") ~ 1,
+      as.character(SEX) %in% c("Female", "F", "0", "female", "FEMALE") ~ 0,
+      TRUE ~ NA_real_
+    ),
+    ECOG1 = case_when(
+      as.character(ECOG) %in% c("1", "ECOG1", "PS1") ~ 1,
+      as.character(ECOG) %in% c("0", "ECOG0", "PS0") ~ 0,
+      TRUE ~ as.numeric(ECOG)
+    )
+  )
+
+if (any(is.na(sim_data_prepared$SEX_MALE))) {
+  warning("Some SEX values could not be converted to SEX_MALE. Check coding before final interpretation.")
+}
+
+if (any(is.na(sim_data_prepared$ECOG1))) {
+  warning("Some ECOG values could not be converted to ECOG1. Check coding before final interpretation.")
+}
+
+obs_data <- sim_data_prepared %>%
+  transmute(
+    ID = ID,
+    TIME = time,
+    DV = DV,
+    AMT = 0,
+    EVID = 0,
+    CMT = 2,
+
+    AGE = AGE,
+    SEX_MALE = SEX_MALE,
+    WT = WT,
+    CRCL = CRCL,
+    ECOG1 = ECOG1,
+    ALB = ALB,
+    HGB = HGB,
+
+    TRUE_CL = CL,
+    TRUE_Vc = Vc,
+    TRUE_Q = Q,
+    TRUE_Vp = Vp,
+    TRUE_CP = cp
+  )
+
+dose_data <- sim_data_prepared %>%
+  distinct(ID, AGE, SEX_MALE, WT, CRCL, ECOG1, ALB, HGB, CL, Vc, Q, Vp) %>%
+  transmute(
+    ID = ID,
+    TIME = 0,
+    DV = NA_real_,
+    AMT = oral_dose_mg,
+    EVID = 1,
+    CMT = 1,
+
+    AGE = AGE,
+    SEX_MALE = SEX_MALE,
+    WT = WT,
+    CRCL = CRCL,
+    ECOG1 = ECOG1,
+    ALB = ALB,
+    HGB = HGB,
+
+    TRUE_CL = CL,
+    TRUE_Vc = Vc,
+    TRUE_Q = Q,
+    TRUE_Vp = Vp,
+    TRUE_CP = NA_real_
+  )
+
+pk_data <- bind_rows(dose_data, obs_data) %>%
+  arrange(ID, TIME, desc(EVID))
+
+cat("Rows in pk_data:", nrow(pk_data), "\n")
+cat("Subjects:", dplyr::n_distinct(pk_data$ID), "\n")
+table(pk_data$EVID, pk_data$CMT)
+
+head(pk_data, 12)
+```
+
+## Check Event Structure
+
+```{r check-event-structure}
+pk_data %>%
+  count(EVID, CMT)
+
+pk_data %>%
+  group_by(ID) %>%
+  summarise(
+    n_dose_rows = sum(EVID == 1),
+    n_obs_rows = sum(EVID == 0),
+    .groups = "drop"
+  ) %>%
+  summarise(
+    min_dose_rows = min(n_dose_rows),
+    max_dose_rows = max(n_dose_rows),
+    min_obs_rows = min(n_obs_rows),
+    max_obs_rows = max(n_obs_rows)
+  )
+```
+
+## Define Starting Values
+
+```{r starting-values}
+pk_start_values <- sim_data_raw %>%
+  distinct(ID, CL, Vc, Q, Vp) %>%
+  summarise(
+    CL_pop = median(CL, na.rm = TRUE),
+    Vc_pop = median(Vc, na.rm = TRUE),
+    Q_pop  = median(Q, na.rm = TRUE),
+    Vp_pop = median(Vp, na.rm = TRUE)
+  )
+
+CL_pop <- pk_start_values$CL_pop
+Vc_pop <- pk_start_values$Vc_pop
+Q_pop  <- pk_start_values$Q_pop
+Vp_pop <- pk_start_values$Vp_pop
+KA_pop <- 1.0
+
+pk_start_values
+```
+
+## Classical SCM Candidate Covariates
+
+This candidate list is based on pharmacometric plausibility and the known updated synthetic cohort structure. It is **not** labeled as AI-prioritized. The purpose is to create a fair SCM benchmark.
+
+```{r scm-candidate-covariates}
+candidate_tests <- tibble(
+  test_id = c(
+    "WT_on_CL",
+    "CRCL_on_CL",
+    "ALB_on_CL",
+    "SEX_on_CL",
+    "ECOG_on_CL",
+    "WT_on_Vc",
+    "SEX_on_Vc",
+    "AGE_on_CL",
+    "HGB_on_CL"
+  ),
+  parameter = c(
+    "CL", "CL", "CL", "CL", "CL", "Vc", "Vc", "CL", "CL"
+  ),
+  covariate = c(
+    "WT", "CRCL", "ALB", "SEX_MALE", "ECOG1", "WT", "SEX_MALE", "AGE", "HGB"
+  ),
+  relationship = c(
+  "Power model centered at 70 kg",
+  "Power model centered at 90 mL/min",
+  "Power model centered at observed median ALB",
+  "Fractional effect for male vs female",
+  "Fractional effect for ECOG 1 vs ECOG 0",
+  "Power model centered at 70 kg",
+  "Fractional effect for male vs female",
+  "Power model centered at 60 years",
+  "Power model centered at 12 g/dL"
+  ),
+  priority = c(
+    "Core", "Core", "Core", "Core", "Core", "Core", "Core", "Exploratory", "Exploratory"
+  )
+)
+
+candidate_tests
+```
+
+## Check Centering Values
+
+```{r centering-values}
+centering_values <- pk_data %>%
+  filter(EVID == 0) %>%
+  summarise(
+    WT_median = median(WT, na.rm = TRUE),
+    CRCL_median = median(CRCL, na.rm = TRUE),
+    ALB_median = median(ALB, na.rm = TRUE),
+    AGE_median = median(AGE, na.rm = TRUE),
+    HGB_median = median(HGB, na.rm = TRUE)
+  )
+
+centering_values
+```
+
+**Note:** This script uses ALB/40, which assumes albumin is in g/L. If your updated dataset stores albumin in g/dL, change ALB/40 to ALB/4.0 in the ALB-on-CL model.
+
+# Base Two-Compartment Oral Model
+
+```{r define-base-model}
+two_cmt_oral_base <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl)
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+```
+
+## Fit Base Model
+
+```{r fit-base-model}
+print_progress_box(1, total_models, "Base model")
+start_base <- Sys.time()
+
+fit_base <- nlmixr2(
+  two_cmt_oral_base,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(
+    nBurn = 300,
+    nEm = 500,
+    print = 50
+  )
+)
+
+finish_base <- finish_progress_box("Base model", start_base)
+runtime_log <- append_runtime(runtime_log, "Base", "Base model", start_base, finish_base)
+saveRDS(fit_base, file.path("Results", "fit_base.rds"))
+```
+
+## Base Model Results
+
+```{r base-model-results}
+fit_base$parFixedDf
+fit_base$omega
+```
+
+```{r base-model-fit-statistics}
+base_fit_stats <- tibble(
+  model = "Base",
+  OBJF = safe_fit_stat(fit_base, "objf"),
+  AIC = safe_fit_stat(fit_base, "aic"),
+  BIC = safe_fit_stat(fit_base, "bic")
+)
+
+base_fit_stats
+```
+
+# Manual Forward Covariate Testing
+
+Manual forward testing is used because it is transparent, easy to debug, and appropriate for a small synthetic dataset.
+
+## Candidate Model 1: WT on CL
+
+```{r wt-on-cl-model}
+two_cmt_wt_cl <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_wt_cl <- 0.75
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * (WT / 70)^theta_wt_cl
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+
+print_progress_box(2, total_models, "WT on CL")
+start_wt_cl <- Sys.time()
+
+fit_wt_cl <- nlmixr2(
+  two_cmt_wt_cl,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(nBurn = 300, nEm = 500, print = 50)
+)
+
+finish_wt_cl <- finish_progress_box("WT on CL", start_wt_cl)
+runtime_log <- append_runtime(runtime_log, "WT_on_CL", "WT on CL", start_wt_cl, finish_wt_cl)
+saveRDS(fit_wt_cl, file.path("Results", "fit_wt_cl.rds"))
+```
+
+## Candidate Model 2: CRCL on CL
+
+```{r crcl-on-cl-model}
+two_cmt_crcl_cl <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_crcl_cl <- 0.5
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * (CRCL / 90)^theta_crcl_cl
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+
+print_progress_box(3, total_models, "CRCL on CL")
+start_crcl_cl <- Sys.time()
+
+fit_crcl_cl <- nlmixr2(
+  two_cmt_crcl_cl,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(nBurn = 300, nEm = 500, print = 50)
+)
+
+finish_crcl_cl <- finish_progress_box("CRCL on CL", start_crcl_cl)
+runtime_log <- append_runtime(runtime_log, "CRCL_on_CL", "CRCL on CL", start_crcl_cl, finish_crcl_cl)
+saveRDS(fit_crcl_cl, file.path("Results", "fit_crcl_cl.rds"))
+```
+
+## Candidate Model 3: ALB on CL
+
+```{r alb-on-cl-model}
+two_cmt_alb_cl <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_alb_cl <- 0.5
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * (ALB / 40)^theta_alb_cl
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+
+print_progress_box(4, total_models, "ALB on CL")
+start_alb_cl <- Sys.time()
+
+fit_alb_cl <- nlmixr2(
+  two_cmt_alb_cl,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(nBurn = 300, nEm = 500, print = 50)
+)
+
+finish_alb_cl <- finish_progress_box("ALB on CL", start_alb_cl)
+runtime_log <- append_runtime(runtime_log, "ALB_on_CL", "ALB on CL", start_alb_cl, finish_alb_cl)
+saveRDS(fit_alb_cl, file.path("Results", "fit_alb_cl.rds"))
+```
+
+
+## Candidate Model 5: SEX on CL
+
+```{r sex-on-cl-model}
+two_cmt_sex_cl <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_sex_cl <- 0.1
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * exp(theta_sex_cl * SEX_MALE)
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+
+print_progress_box(6, total_models, "SEX on CL")
+start_sex_cl <- Sys.time()
+
+fit_sex_cl <- nlmixr2(
+  two_cmt_sex_cl,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(nBurn = 300, nEm = 500, print = 50)
+)
+
+finish_sex_cl <- finish_progress_box("SEX on CL", start_sex_cl)
+runtime_log <- append_runtime(runtime_log, "SEX_on_CL", "SEX on CL", start_sex_cl, finish_sex_cl)
+saveRDS(fit_sex_cl, file.path("Results", "fit_sex_cl.rds"))
+```
+
+## Candidate Model 6: ECOG on CL
+
+```{r ecog-on-cl-model}
+two_cmt_ecog_cl <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_ecog_cl <- -0.1
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * exp(theta_ecog_cl * ECOG1)
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+
+print_progress_box(7, total_models, "ECOG on CL")
+start_ecog_cl <- Sys.time()
+
+fit_ecog_cl <- nlmixr2(
+  two_cmt_ecog_cl,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(nBurn = 300, nEm = 500, print = 50)
+)
+
+finish_ecog_cl <- finish_progress_box("ECOG on CL", start_ecog_cl)
+runtime_log <- append_runtime(runtime_log, "ECOG_on_CL", "ECOG on CL", start_ecog_cl, finish_ecog_cl)
+saveRDS(fit_ecog_cl, file.path("Results", "fit_ecog_cl.rds"))
+```
+
+## Candidate Model 7: WT on Vc
+
+```{r wt-on-vc-model}
+two_cmt_wt_vc <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_wt_vc <- 1.0
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl)
+    Vc <- exp(tvc + eta.vc) * (WT / 70)^theta_wt_vc
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+
+print_progress_box(8, total_models, "WT on Vc")
+start_wt_vc <- Sys.time()
+
+fit_wt_vc <- nlmixr2(
+  two_cmt_wt_vc,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(nBurn = 300, nEm = 500, print = 50)
+)
+
+finish_wt_vc <- finish_progress_box("WT on Vc", start_wt_vc)
+runtime_log <- append_runtime(runtime_log, "WT_on_Vc", "WT on Vc", start_wt_vc, finish_wt_vc)
+saveRDS(fit_wt_vc, file.path("Results", "fit_wt_vc.rds"))
+```
+
+## Candidate Model 8: SEX on Vc
+
+```{r sex-on-vc-model}
+two_cmt_sex_vc <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_sex_vc <- 0.1
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl)
+    Vc <- exp(tvc + eta.vc) * exp(theta_sex_vc * SEX_MALE)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+
+print_progress_box(9, total_models, "SEX on Vc")
+start_sex_vc <- Sys.time()
+
+fit_sex_vc <- nlmixr2(
+  two_cmt_sex_vc,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(nBurn = 300, nEm = 500, print = 50)
+)
+
+finish_sex_vc <- finish_progress_box("SEX on Vc", start_sex_vc)
+runtime_log <- append_runtime(runtime_log, "SEX_on_Vc", "SEX on Vc", start_sex_vc, finish_sex_vc)
+saveRDS(fit_sex_vc, file.path("Results", "fit_sex_vc.rds"))
+```
+
+## Candidate Model 9: AGE on CL
+
+```{r age-on-cl-model}
+two_cmt_age_cl <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_age_cl <- 0.5
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * (AGE / 60)^theta_age_cl
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+
+print_progress_box(10, total_models, "AGE on CL")
+start_age_cl <- Sys.time()
+
+fit_age_cl <- nlmixr2(
+  two_cmt_age_cl,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(nBurn = 300, nEm = 500, print = 50)
+)
+
+finish_age_cl <- finish_progress_box("AGE on CL", start_age_cl)
+runtime_log <- append_runtime(runtime_log, "AGE_on_CL", "AGE on CL", start_age_cl, finish_age_cl)
+saveRDS(fit_age_cl, file.path("Results", "fit_age_cl.rds"))
+```
+
+## Candidate Model 10: HGB on CL
+
+```{r hgb-on-cl-model}
+two_cmt_hgb_cl <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_hgb_cl <- 0.5
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * (HGB / 12)^theta_hgb_cl
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+
+print_progress_box(10, total_models, "HGB on CL")
+start_hgb_cl <- Sys.time()
+
+fit_hgb_cl <- nlmixr2(
+  two_cmt_hgb_cl,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(nBurn = 300, nEm = 500, print = 50)
+)
+
+finish_hgb_cl <- finish_progress_box("HGB on CL", start_hgb_cl)
+runtime_log <- append_runtime(runtime_log, "HGB_on_CL", "HGB on CL", start_hgb_cl, finish_hgb_cl)
+saveRDS(fit_hgb_cl, file.path("Results", "fit_hgb_cl.rds"))
+```
+
+# Compare Candidate Models
+
+```{r compare-candidate-models}
+scm_forward_results <- tibble(
+  model = c(
+    "Base",
+    "WT on CL",
+    "CRCL on CL",
+    "ALB on CL",
+    "SEX on CL",
+    "ECOG on CL",
+    "WT on Vc",
+    "SEX on Vc",
+    "AGE on CL",
+    "HGB on CL"
+  ),
+  test_id = c(
+    "Base",
+    "WT_on_CL",
+    "CRCL_on_CL",
+    "ALB_on_CL",
+    "SEX_on_CL",
+    "ECOG_on_CL",
+    "WT_on_Vc",
+    "SEX_on_Vc",
+    "AGE_on_CL",
+    "HGB_on_CL"
+  ),
+  priority = c(
+  "Base", "Core", "Core", "Core", "Core",
+  "Core", "Core", "Core", "Exploratory", "Exploratory"
+  ),
+  OBJF = c(
+    safe_fit_stat(fit_base, "objf"),
+    safe_fit_stat(fit_wt_cl, "objf"),
+    safe_fit_stat(fit_crcl_cl, "objf"),
+    safe_fit_stat(fit_alb_cl, "objf"),
+    safe_fit_stat(fit_sex_cl, "objf"),
+    safe_fit_stat(fit_ecog_cl, "objf"),
+    safe_fit_stat(fit_wt_vc, "objf"),
+    safe_fit_stat(fit_sex_vc, "objf"),
+    safe_fit_stat(fit_age_cl, "objf"),
+    safe_fit_stat(fit_hgb_cl, "objf")
+  ),
+  AIC = c(
+    safe_fit_stat(fit_base, "aic"),
+    safe_fit_stat(fit_wt_cl, "aic"),
+    safe_fit_stat(fit_crcl_cl, "aic"),
+    safe_fit_stat(fit_alb_cl, "aic"),
+    safe_fit_stat(fit_sex_cl, "aic"),
+    safe_fit_stat(fit_ecog_cl, "aic"),
+    safe_fit_stat(fit_wt_vc, "aic"),
+    safe_fit_stat(fit_sex_vc, "aic"),
+    safe_fit_stat(fit_age_cl, "aic"),
+    safe_fit_stat(fit_hgb_cl, "aic")
+  ),
+  BIC = c(
+    safe_fit_stat(fit_base, "bic"),
+    safe_fit_stat(fit_wt_cl, "bic"),
+    safe_fit_stat(fit_crcl_cl, "bic"),
+    safe_fit_stat(fit_alb_cl, "bic"),
+    safe_fit_stat(fit_sex_cl, "bic"),
+    safe_fit_stat(fit_ecog_cl, "bic"),
+    safe_fit_stat(fit_wt_vc, "bic"),
+    safe_fit_stat(fit_sex_vc, "bic"),
+    safe_fit_stat(fit_age_cl, "bic"),
+    safe_fit_stat(fit_hgb_cl, "bic")
+  )
+) %>%
+  left_join(runtime_log %>% select(test_id = model_id, runtime_min), by = "test_id") %>%
+  mutate(
+    delta_OBJF = OBJF - OBJF[model == "Base"],
+    delta_AIC = AIC - AIC[model == "Base"],
+    delta_BIC = BIC - BIC[model == "Base"],
+    improves_OBJF = delta_OBJF < 0,
+    meaningful_drop_p05 = delta_OBJF <= -3.84,
+    strong_drop_p01 = delta_OBJF <= -6.63
+  ) %>%
+  arrange(delta_OBJF)
+
+scm_forward_results
+```
+
+## Identify Best Forward Covariate
+
+```{r identify-best-forward-covariate}
+best_forward_model <- scm_forward_results %>%
+  filter(model != "Base") %>%
+  arrange(delta_OBJF) %>%
+  slice(1)
+
+best_forward_model
+```
+
+## Save Forward SCM Results
+
+```{r save-forward-scm-results}
+write_csv(
+  candidate_tests,
+  file.path("Results", "scm_candidate_tests.csv")
+)
+
+write_csv(
+  scm_forward_results,
+  file.path("Results", "scm_manual_forward_results.csv")
+)
+
+write_csv(
+  runtime_log,
+  file.path("Results", "scm_runtime_log.csv")
+)
+
+saveRDS(
+  scm_forward_results,
+  file.path("Results", "scm_manual_forward_results.rds")
+)
+```
+
+## Interpretation Guide
+
+A decrease in objective function indicates model improvement. Common approximate likelihood ratio cutoffs are:
+
+- `delta_OBJF <= -3.84`: improvement at approximately p < 0.05 for one additional parameter.
+- `delta_OBJF <= -6.63`: improvement at approximately p < 0.01 for one additional parameter.
+
+These cutoffs should not be used alone. Retained covariates should also be evaluated for biological plausibility, parameter precision, model stability, convergence behavior, and diagnostic improvement.
+
+```{r scm-interpretation-helper}
+scm_forward_results %>%
+  select(
+    model, priority, OBJF, delta_OBJF, AIC, delta_AIC, BIC, delta_BIC,
+    runtime_min, meaningful_drop_p05, strong_drop_p01
+  )
+```
+
+# Forward Inclusion SCM
+
+This section performs forward inclusion sequentially. The best single covariate model from forward screening is accepted first, then additional covariates are added one at a time and refit.
+
+## Forward Step 1: WT on Vc
+
+The strongest single-covariate candidate was `WT_on_Vc`. This model was already fit above as `fit_wt_vc`.
+
+```{r forward-step1-wt-vc}
+fit_forward_step1 <- fit_wt_vc
+
+saveRDS(
+  fit_forward_step1,
+  file.path("Results", "fit_forward_step1_wt_vc.rds")
+)
+
+cat("Forward Step 1 saved: WT on Vc\n")
+cat("Forward Step 1 OBJF:", safe_fit_stat(fit_forward_step1, "objf"), "\n")
+cat("Forward Step 1 AIC:", safe_fit_stat(fit_forward_step1, "aic"), "\n")
+cat("Forward Step 1 BIC:", safe_fit_stat(fit_forward_step1, "bic"), "\n")
+```
+
+## Forward Step 2 Alternative: WT on Vc + SEX on Vc
+
+This model keeps the retained Step 1 covariate, `WT_on_Vc`, and tests whether adding `SEX_on_Vc` further improves the SCM model.
+
+```{r define-forward-step2-sex-vc}
+two_cmt_forward_step2_sex_vc <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_wt_vc  <- 0.5
+    theta_sex_vc <- 0.1
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl)
+
+    Vc <- exp(tvc + eta.vc) *
+      (WT / 70)^theta_wt_vc *
+      (1 + theta_sex_vc * SEX_MALE)
+
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+```
+
+```{r fit-forward-step2-sex-vc}
+print_progress_box(1, 1, "Forward Step 2 Alternative: WT on Vc + SEX on Vc")
+start_forward_step2_sex_vc <- Sys.time()
+
+fit_forward_step2_sex_vc <- nlmixr2(
+  two_cmt_forward_step2_sex_vc,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(
+    nBurn = 300,
+    nEm = 500,
+    print = 50
+  )
+)
+
+finish_forward_step2_sex_vc <- finish_progress_box(
+  "Forward Step 2 Alternative: WT on Vc + SEX on Vc",
+  start_forward_step2_sex_vc
+)
+
+runtime_log <- append_runtime(
+  runtime_log,
+  "Forward_Step2_SEX_on_Vc",
+  "WT on Vc + SEX on Vc",
+  start_forward_step2_sex_vc,
+  finish_forward_step2_sex_vc
+)
+
+saveRDS(
+  fit_forward_step2_sex_vc,
+  file.path("Results", "fit_forward_step2_wt_vc_sex_vc.rds")
+)
+
+cat("Forward Step 2 Alternative saved: WT on Vc + SEX on Vc\n")
+cat("Forward Step 2 Alternative OBJF:", safe_fit_stat(fit_forward_step2_sex_vc, "objf"), "\n")
+cat("Forward Step 2 Alternative AIC:", safe_fit_stat(fit_forward_step2_sex_vc, "aic"), "\n")
+cat("Forward Step 2 Alternative BIC:", safe_fit_stat(fit_forward_step2_sex_vc, "bic"), "\n")
+```
+
+## Compare WT on Vc vs WT on Vc + SEX on Vc
+
+```{r compare-forward-step2-sex-vc}
+forward_step2_sex_vc_results <- tibble(
+  model = c(
+    "Forward Step 1: WT on Vc",
+    "Forward Step 2 Alternative: WT on Vc + SEX on Vc"
+  ),
+  OBJF = c(
+    safe_fit_stat(fit_forward_step1, "objf"),
+    safe_fit_stat(fit_forward_step2_sex_vc, "objf")
+  ),
+  AIC = c(
+    safe_fit_stat(fit_forward_step1, "aic"),
+    safe_fit_stat(fit_forward_step2_sex_vc, "aic")
+  ),
+  BIC = c(
+    safe_fit_stat(fit_forward_step1, "bic"),
+    safe_fit_stat(fit_forward_step2_sex_vc, "bic")
+  )
+) %>%
+  mutate(
+    delta_OBJF_vs_step1 = OBJF - OBJF[model == "Forward Step 1: WT on Vc"],
+    delta_AIC_vs_step1 = AIC - AIC[model == "Forward Step 1: WT on Vc"],
+    delta_BIC_vs_step1 = BIC - BIC[model == "Forward Step 1: WT on Vc"],
+    meaningful_drop_p05 = delta_OBJF_vs_step1 <= -3.84,
+    strong_drop_p01 = delta_OBJF_vs_step1 <= -6.63
+  )
+
+forward_step2_sex_vc_results
+
+write_csv(
+  forward_step2_sex_vc_results,
+  file.path("Results", "forward_step2_sex_vc_results.csv")
+)
+```
+
+## Forward Step 2 Alternative: WT on Vc + HGB on CL
+
+This model keeps the retained Step 1 covariate, `WT_on_Vc`, and tests whether adding exploratory `HGB_on_CL` further improves the SCM model.
+
+```{r define-forward-step2-hgb-cl}
+two_cmt_forward_step2_hgb_cl <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_wt_vc  <- 0.5
+    theta_hgb_cl <- 0.5
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * (HGB / 12)^theta_hgb_cl
+    Vc <- exp(tvc + eta.vc) * (WT / 70)^theta_wt_vc
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+```
+
+```{r fit-forward-step2-hgb-cl}
+print_progress_box(1, 1, "Forward Step 2 Alternative: WT on Vc + HGB on CL")
+start_forward_step2_hgb_cl <- Sys.time()
+
+fit_forward_step2_hgb_cl <- nlmixr2(
+  two_cmt_forward_step2_hgb_cl,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(
+    nBurn = 300,
+    nEm = 500,
+    print = 50
+  )
+)
+
+finish_forward_step2_hgb_cl <- finish_progress_box(
+  "Forward Step 2 Alternative: WT on Vc + HGB on CL",
+  start_forward_step2_hgb_cl
+)
+
+runtime_log <- append_runtime(
+  runtime_log,
+  "Forward_Step2_HGB_on_CL",
+  "WT on Vc + HGB on CL",
+  start_forward_step2_hgb_cl,
+  finish_forward_step2_hgb_cl
+)
+
+saveRDS(
+  fit_forward_step2_hgb_cl,
+  file.path("Results", "fit_forward_step2_wt_vc_hgb_cl.rds")
+)
+
+cat("Forward Step 2 Alternative saved: WT on Vc + HGB on CL\n")
+cat("Forward Step 2 Alternative OBJF:", safe_fit_stat(fit_forward_step2_hgb_cl, "objf"), "\n")
+cat("Forward Step 2 Alternative AIC:", safe_fit_stat(fit_forward_step2_hgb_cl, "aic"), "\n")
+cat("Forward Step 2 Alternative BIC:", safe_fit_stat(fit_forward_step2_hgb_cl, "bic"), "\n")
+```
+
+```{r compare-forward-step2-hgb-cl}
+forward_step2_hgb_cl_results <- tibble(
+  model = c(
+    "Forward Step 1: WT on Vc",
+    "Forward Step 2 Alternative: WT on Vc + HGB on CL"
+  ),
+  OBJF = c(
+    safe_fit_stat(fit_forward_step1, "objf"),
+    safe_fit_stat(fit_forward_step2_hgb_cl, "objf")
+  ),
+  AIC = c(
+    safe_fit_stat(fit_forward_step1, "aic"),
+    safe_fit_stat(fit_forward_step2_hgb_cl, "aic")
+  ),
+  BIC = c(
+    safe_fit_stat(fit_forward_step1, "bic"),
+    safe_fit_stat(fit_forward_step2_hgb_cl, "bic")
+  )
+) %>%
+  mutate(
+    delta_OBJF_vs_step1 = OBJF - OBJF[model == "Forward Step 1: WT on Vc"],
+    delta_AIC_vs_step1 = AIC - AIC[model == "Forward Step 1: WT on Vc"],
+    delta_BIC_vs_step1 = BIC - BIC[model == "Forward Step 1: WT on Vc"],
+    meaningful_drop_p05 = delta_OBJF_vs_step1 <= -3.84,
+    strong_drop_p01 = delta_OBJF_vs_step1 <= -6.63
+  )
+
+forward_step2_hgb_cl_results
+
+write_csv(
+  forward_step2_hgb_cl_results,
+  file.path("Results", "forward_step2_hgb_cl_results.csv")
+)
+```
+
+
+## Forward Step x2x: WT on Vc + CRCL on CL
+
+```{r define-forward-step2}
+two_cmt_forward_step2 <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_wt_vc   <- 0.5
+    theta_crcl_cl <- 0.5
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * (CRCL / 90)^theta_crcl_cl
+    Vc <- exp(tvc + eta.vc) * (WT / 70)^theta_wt_vc
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+```
+
+```{r fit-forward-step2}
+print_progress_box(1, 2, "Forward Step 2: WT on Vc + CRCL on CL")
+start_forward_step2 <- Sys.time()
+
+fit_forward_step2 <- nlmixr2(
+  two_cmt_forward_step2,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(
+    nBurn = 300,
+    nEm = 500,
+    print = 50
+  )
+)
+
+finish_forward_step2 <- finish_progress_box(
+  "Forward Step 2: WT on Vc + CRCL on CL",
+  start_forward_step2
+)
+
+runtime_log <- append_runtime(
+  runtime_log,
+  "Forward_Step2",
+  "WT on Vc + CRCL on CL",
+  start_forward_step2,
+  finish_forward_step2
+)
+
+saveRDS(
+  fit_forward_step2,
+  file.path("Results", "fit_forward_step2_wt_vc_crcl_cl.rds")
+)
+
+cat("Forward Step 2 saved: WT on Vc + CRCL on CL\n")
+cat("Forward Step 2 OBJF:", safe_fit_stat(fit_forward_step2, "objf"), "\n")
+cat("Forward Step 2 AIC:", safe_fit_stat(fit_forward_step2, "aic"), "\n")
+cat("Forward Step 2 BIC:", safe_fit_stat(fit_forward_step2, "bic"), "\n")
+```
+
+## Forward Step 3: WT on Vc + CRCL on CL + SEX on Vc
+
+```{r define-forward-step3}
+two_cmt_forward_step3 <- function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    theta_wt_vc   <- 0.5
+    theta_crcl_cl <- 0.5
+    theta_sex_vc  <- 0.1
+
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    KA <- exp(tka)
+
+    CL <- exp(tcl + eta.cl) * (CRCL / 90)^theta_crcl_cl
+
+    Vc <- exp(tvc + eta.vc) *
+      (WT / 70)^theta_wt_vc *
+      (1 + theta_sex_vc * SEX_MALE)
+
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    cp = centr / Vc
+
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+```
+
+```{r fit-forward-step3}
+print_progress_box(2, 2, "Forward Step 3: WT on Vc + CRCL on CL + SEX on Vc")
+start_forward_step3 <- Sys.time()
+
+fit_forward_step3 <- nlmixr2(
+  two_cmt_forward_step3,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(
+    nBurn = 300,
+    nEm = 500,
+    print = 50
+  )
+)
+
+finish_forward_step3 <- finish_progress_box(
+  "Forward Step 3: WT on Vc + CRCL on CL + SEX on Vc",
+  start_forward_step3
+)
+
+runtime_log <- append_runtime(
+  runtime_log,
+  "Forward_Step3",
+  "WT on Vc + CRCL on CL + SEX on Vc",
+  start_forward_step3,
+  finish_forward_step3
+)
+
+saveRDS(
+  fit_forward_step3,
+  file.path("Results", "fit_forward_step3_wt_vc_crcl_cl_sex_vc.rds")
+)
+
+cat("Forward Step 3 saved: WT on Vc + CRCL on CL + SEX on Vc\n")
+cat("Forward Step 3 OBJF:", safe_fit_stat(fit_forward_step3, "objf"), "\n")
+cat("Forward Step 3 AIC:", safe_fit_stat(fit_forward_step3, "aic"), "\n")
+cat("Forward Step 3 BIC:", safe_fit_stat(fit_forward_step3, "bic"), "\n")
+```
+
+## Compare Forward Inclusion Steps
+
+```{r compare-forward-steps}
+forward_step_results <- tibble(
+  model = c(
+    "Base",
+    "Forward Step 1: WT on Vc",
+    "Forward Step 2: WT on Vc + CRCL on CL",
+    "Forward Step 3: WT on Vc + CRCL on CL + SEX on Vc"
+  ),
+  OBJF = c(
+    safe_fit_stat(fit_base, "objf"),
+    safe_fit_stat(fit_forward_step1, "objf"),
+    safe_fit_stat(fit_forward_step2, "objf"),
+    safe_fit_stat(fit_forward_step3, "objf")
+  ),
+  AIC = c(
+    safe_fit_stat(fit_base, "aic"),
+    safe_fit_stat(fit_forward_step1, "aic"),
+    safe_fit_stat(fit_forward_step2, "aic"),
+    safe_fit_stat(fit_forward_step3, "aic")
+  ),
+  BIC = c(
+    safe_fit_stat(fit_base, "bic"),
+    safe_fit_stat(fit_forward_step1, "bic"),
+    safe_fit_stat(fit_forward_step2, "bic"),
+    safe_fit_stat(fit_forward_step3, "bic")
+  )
+) %>%
+  mutate(
+    delta_OBJF_vs_base = OBJF - OBJF[model == "Base"],
+    delta_AIC_vs_base = AIC - AIC[model == "Base"],
+    delta_BIC_vs_base = BIC - BIC[model == "Base"],
+    stepwise_delta_OBJF = OBJF - lag(OBJF),
+    meaningful_step_drop_p05 = stepwise_delta_OBJF <= -3.84,
+    strong_step_drop_p01 = stepwise_delta_OBJF <= -6.63
+  )
+
+forward_step_results
+
+write_csv(
+  forward_step_results,
+  file.path("Results", "forward_step_results.csv")
+)
+```
+
+## Select Tentative Final Forward SCM Model
+
+```{r select-forward-scm-model}
+if (
+  forward_step_results$meaningful_step_drop_p05[
+    forward_step_results$model == "Forward Step 3: WT on Vc + CRCL on CL + SEX on Vc"
+  ]
+) {
+  fit_forward_final <- fit_forward_step3
+  selected_forward_model <- "Forward Step 3: WT on Vc + CRCL on CL + SEX on Vc"
+} else if (
+  forward_step_results$meaningful_step_drop_p05[
+    forward_step_results$model == "Forward Step 2: WT on Vc + CRCL on CL"
+  ]
+) {
+  fit_forward_final <- fit_forward_step2
+  selected_forward_model <- "Forward Step 2: WT on Vc + CRCL on CL"
+} else {
+  fit_forward_final <- fit_forward_step1
+  selected_forward_model <- "Forward Step 1: WT on Vc"
+}
+
+saveRDS(
+  fit_forward_final,
+  file.path("Results", "fit_forward_final.rds")
+)
+
+cat("Selected tentative final forward SCM model:\n")
+cat(selected_forward_model, "\n")
+```
+
+
+
+
+
+
+
+
