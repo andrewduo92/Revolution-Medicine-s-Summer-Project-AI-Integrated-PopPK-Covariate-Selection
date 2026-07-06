@@ -12,4 +12,4 @@ Planned sections include:
 
 This model should be used with the original central-dose synthetic cohort generated in:
 
-Synthetic_Cohort/Updated Scaled Synthetic Cohort/
+Synthetic_Cohort/Updated_Scaled_Syn_Cohort_2_Cmpt_IV_Bolus/
