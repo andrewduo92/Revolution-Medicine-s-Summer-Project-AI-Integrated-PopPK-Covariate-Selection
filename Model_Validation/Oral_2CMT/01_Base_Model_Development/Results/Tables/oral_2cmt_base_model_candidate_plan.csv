@@ -1,0 +1,10 @@
+candidate_id,description,estimator,iiv_structure,residual_error
+FOCEi__additive__CL_Vc,FOCEi additive error; IIV CL_Vc,focei,CL_Vc,additive
+FOCEi__additive__CL_Vc_Q_Vp,FOCEi additive error; IIV CL_Vc_Q_Vp,focei,CL_Vc_Q_Vp,additive
+FOCEi__additive__CL_Vc_Q_Vp_KA,FOCEi additive error; IIV CL_Vc_Q_Vp_KA,focei,CL_Vc_Q_Vp_KA,additive
+FOCEi__combined__CL_Vc,FOCEi combined error; IIV CL_Vc,focei,CL_Vc,combined
+FOCEi__combined__CL_Vc_Q_Vp,FOCEi combined error; IIV CL_Vc_Q_Vp,focei,CL_Vc_Q_Vp,combined
+FOCEi__combined__CL_Vc_Q_Vp_KA,FOCEi combined error; IIV CL_Vc_Q_Vp_KA,focei,CL_Vc_Q_Vp_KA,combined
+FOCEi__proportional__CL_Vc,FOCEi proportional error; IIV CL_Vc,focei,CL_Vc,proportional
+FOCEi__proportional__CL_Vc_Q_Vp,FOCEi proportional error; IIV CL_Vc_Q_Vp,focei,CL_Vc_Q_Vp,proportional
+FOCEi__proportional__CL_Vc_Q_Vp_KA,FOCEi proportional error; IIV CL_Vc_Q_Vp_KA,focei,CL_Vc_Q_Vp_KA,proportional

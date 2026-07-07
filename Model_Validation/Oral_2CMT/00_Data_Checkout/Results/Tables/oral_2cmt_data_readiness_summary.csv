@@ -1,0 +1,6 @@
+checkout_item,status
+Required columns present,TRUE
+No missing DV values,TRUE
+Expected number of subjects,TRUE
+Expected oral PK parameters present,TRUE
+Dataset ready for base model development,TRUE

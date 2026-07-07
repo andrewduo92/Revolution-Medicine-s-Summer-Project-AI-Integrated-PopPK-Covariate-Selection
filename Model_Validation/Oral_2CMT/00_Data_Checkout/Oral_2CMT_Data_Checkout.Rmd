@@ -1,0 +1,560 @@
+---
+title: "Data Checkout: Oral Two-Compartment Synthetic PK Cohort"
+author: "AI-integrated PopPK Model Project"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# Overview
+
+This R Markdown performs a lightweight data checkout for the oral two-compartment synthetic PK cohort.
+
+This document does **not** regenerate the synthetic cohort and does **not** fit a PopPK model. It verifies that the saved oral cohort is ready for base model development.
+
+The source dataset is expected at:
+
+```text
+Synthetic_Cohort/Upd_Scaled_Syn_Cohort_2_Cmpt_oral/updated_sim_data.csv
+```
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(knitr)
+```
+
+# Directory setup
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate repository root containing Synthetic_Cohort and Model_Validation.")
+    }
+
+    current <- parent
+  }
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "Oral_2CMT",
+  "00_Data_Checkout"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+
+oral_cohort_dir <- file.path(
+  repo_root,
+  "Synthetic_Cohort",
+  "Upd_Scaled_Syn_Cohort_2_Cmpt_oral"
+)
+
+oral_data_file <- file.path(
+  oral_cohort_dir,
+  "updated_sim_data.csv"
+)
+
+if (!file.exists(oral_data_file)) {
+  stop("Could not find oral cohort file: ", oral_data_file)
+}
+
+cat("Repository root:", repo_root, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("Oral cohort directory:", oral_cohort_dir, "\n")
+cat("Oral data file:", oral_data_file, "\n")
+```
+
+# Load oral cohort
+
+```{r load-oral-cohort, message=FALSE, warning=FALSE}
+oral_data <- readr::read_csv(
+  oral_data_file,
+  show_col_types = FALSE
+)
+
+glimpse(oral_data)
+```
+
+# Required column check
+
+```{r required-column-check}
+required_columns <- c(
+  "ID",
+  "time",
+  "DV",
+  "AGE",
+  "SEX",
+  "WT",
+  "CRCL",
+  "ECOG",
+  "PRIOR_IO",
+  "PRIOR_DOCETAXEL",
+  "SMOKING_HISTORY",
+  "LIVER_METS",
+  "ALB",
+  "ALT",
+  "AST",
+  "HGB",
+  "TARGET_LESION_SUM",
+  "CL",
+  "Vc",
+  "Q",
+  "Vp",
+  "KA",
+  "cp"
+)
+
+required_column_check <- tibble(
+  column = required_columns,
+  present = required_columns %in% names(oral_data)
+)
+
+readr::write_csv(
+  required_column_check,
+  file.path(tables_dir, "oral_2cmt_required_column_check.csv")
+)
+
+kable(
+  required_column_check,
+  caption = "Required Column Check"
+)
+
+missing_required_columns <- required_column_check %>%
+  filter(!present) %>%
+  pull(column)
+
+if (length(missing_required_columns) > 0) {
+  stop("Missing required columns: ", paste(missing_required_columns, collapse = ", "))
+}
+```
+
+# Data checkout summary
+
+```{r data-checkout-summary}
+data_checkout_summary <- tibble(
+  source_file = oral_data_file,
+  n_subjects = n_distinct(oral_data$ID),
+  n_observations = nrow(oral_data),
+  observations_per_subject_median = median(as.numeric(table(oral_data$ID))),
+  min_time = min(oral_data$time, na.rm = TRUE),
+  max_time = max(oral_data$time, na.rm = TRUE),
+  min_DV = min(oral_data$DV, na.rm = TRUE),
+  max_DV = max(oral_data$DV, na.rm = TRUE),
+  mean_DV = mean(oral_data$DV, na.rm = TRUE),
+  median_DV = median(oral_data$DV, na.rm = TRUE)
+)
+
+readr::write_csv(
+  data_checkout_summary,
+  file.path(tables_dir, "oral_2cmt_data_checkout_summary.csv")
+)
+
+kable(
+  data_checkout_summary,
+  digits = 3,
+  caption = "Oral 2CMT Data Checkout Summary"
+)
+```
+
+# Missingness summary
+
+```{r missingness-summary}
+missingness_summary <- oral_data %>%
+  summarise(
+    across(
+      everything(),
+      ~ sum(is.na(.x))
+    )
+  ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "variable",
+    values_to = "n_missing"
+  ) %>%
+  mutate(
+    percent_missing = 100 * n_missing / nrow(oral_data)
+  ) %>%
+  arrange(desc(n_missing), variable)
+
+readr::write_csv(
+  missingness_summary,
+  file.path(tables_dir, "oral_2cmt_missingness_summary.csv")
+)
+
+kable(
+  missingness_summary,
+  digits = 2,
+  caption = "Missingness Summary"
+)
+```
+
+# Sampling time summary
+
+```{r sampling-time-summary}
+sampling_time_summary <- oral_data %>%
+  count(time, name = "n_records") %>%
+  mutate(
+    percent_records = 100 * n_records / sum(n_records)
+  ) %>%
+  arrange(time)
+
+readr::write_csv(
+  sampling_time_summary,
+  file.path(tables_dir, "oral_2cmt_sampling_time_summary.csv")
+)
+
+kable(
+  sampling_time_summary,
+  digits = 2,
+  caption = "Sampling Time Summary"
+)
+```
+
+# Subject-level dataset
+
+```{r subject-level-dataset}
+subject_level_data <- oral_data %>%
+  arrange(ID, time) %>%
+  group_by(ID) %>%
+  slice(1) %>%
+  ungroup()
+
+subject_level_summary <- tibble(
+  n_subjects = nrow(subject_level_data),
+  unique_subjects = n_distinct(subject_level_data$ID),
+  n_male = sum(subject_level_data$SEX == "Male", na.rm = TRUE),
+  n_female = sum(subject_level_data$SEX == "Female", na.rm = TRUE)
+)
+
+readr::write_csv(
+  subject_level_summary,
+  file.path(tables_dir, "oral_2cmt_subject_level_summary.csv")
+)
+
+kable(
+  subject_level_summary,
+  caption = "Subject-Level Dataset Summary"
+)
+```
+
+# Numeric covariate summary
+
+```{r numeric-covariate-summary}
+numeric_covariates <- c(
+  "AGE",
+  "WT",
+  "CRCL",
+  "ALB",
+  "ALT",
+  "AST",
+  "HGB",
+  "TARGET_LESION_SUM"
+)
+
+numeric_covariate_summary <- subject_level_data %>%
+  select(any_of(numeric_covariates)) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "covariate",
+    values_to = "value"
+  ) %>%
+  group_by(covariate) %>%
+  summarise(
+    n = sum(!is.na(value)),
+    mean = mean(value, na.rm = TRUE),
+    sd = sd(value, na.rm = TRUE),
+    median = median(value, na.rm = TRUE),
+    min = min(value, na.rm = TRUE),
+    max = max(value, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+readr::write_csv(
+  numeric_covariate_summary,
+  file.path(tables_dir, "oral_2cmt_numeric_covariate_summary.csv")
+)
+
+kable(
+  numeric_covariate_summary,
+  digits = 3,
+  caption = "Numeric Covariate Summary"
+)
+```
+
+# Categorical covariate summary
+
+```{r categorical-covariate-summary}
+categorical_covariates <- c(
+  "SEX",
+  "ECOG",
+  "PRIOR_IO",
+  "PRIOR_DOCETAXEL",
+  "SMOKING_HISTORY",
+  "LIVER_METS"
+)
+
+categorical_covariate_summary <- subject_level_data %>%
+  select(any_of(categorical_covariates)) %>%
+  mutate(
+    across(
+      everything(),
+      as.character
+    )
+  ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "covariate",
+    values_to = "category"
+  ) %>%
+  count(covariate, category, name = "n") %>%
+  group_by(covariate) %>%
+  mutate(
+    percent = 100 * n / sum(n)
+  ) %>%
+  ungroup() %>%
+  arrange(covariate, category)
+
+readr::write_csv(
+  categorical_covariate_summary,
+  file.path(tables_dir, "oral_2cmt_categorical_covariate_summary.csv")
+)
+
+kable(
+  categorical_covariate_summary,
+  digits = 2,
+  caption = "Categorical Covariate Summary"
+)
+```
+
+# PK parameter summary
+
+```{r pk-parameter-summary}
+pk_parameters <- c("KA", "CL", "Vc", "Q", "Vp")
+
+pk_parameter_summary <- subject_level_data %>%
+  select(any_of(pk_parameters)) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "parameter",
+    values_to = "value"
+  ) %>%
+  group_by(parameter) %>%
+  summarise(
+    n = sum(!is.na(value)),
+    mean = mean(value, na.rm = TRUE),
+    sd = sd(value, na.rm = TRUE),
+    median = median(value, na.rm = TRUE),
+    min = min(value, na.rm = TRUE),
+    max = max(value, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+readr::write_csv(
+  pk_parameter_summary,
+  file.path(tables_dir, "oral_2cmt_pk_parameter_summary.csv")
+)
+
+kable(
+  pk_parameter_summary,
+  digits = 3,
+  caption = "PK Parameter Summary"
+)
+```
+
+# Concentration-time summary
+
+```{r concentration-time-summary}
+mean_concentration_time <- oral_data %>%
+  group_by(time) %>%
+  summarise(
+    n = n(),
+    mean_DV = mean(DV, na.rm = TRUE),
+    sd_DV = sd(DV, na.rm = TRUE),
+    median_DV = median(DV, na.rm = TRUE),
+    q05 = quantile(DV, 0.05, na.rm = TRUE),
+    q25 = quantile(DV, 0.25, na.rm = TRUE),
+    q75 = quantile(DV, 0.75, na.rm = TRUE),
+    q95 = quantile(DV, 0.95, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+readr::write_csv(
+  mean_concentration_time,
+  file.path(tables_dir, "oral_2cmt_mean_concentration_time.csv")
+)
+
+kable(
+  mean_concentration_time,
+  digits = 3,
+  caption = "Concentration-Time Summary"
+)
+```
+
+# Observed concentration-time profiles
+
+```{r observed-profiles, message=FALSE, warning=FALSE, fig.width=8, fig.height=5}
+p_profiles <- oral_data %>%
+  ggplot(aes(x = time, y = DV, group = ID)) +
+  geom_line(alpha = 0.25) +
+  geom_point(alpha = 0.35) +
+  labs(
+    title = "Oral 2CMT Observed Concentration-Time Profiles",
+    x = "Time",
+    y = "Observed Concentration"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "oral_2cmt_observed_profiles.png"),
+  plot = p_profiles,
+  width = 8,
+  height = 5,
+  dpi = 300
+)
+
+print(p_profiles)
+```
+
+# Mean concentration-time profile
+
+```{r mean-concentration-time, message=FALSE, warning=FALSE, fig.width=7, fig.height=5}
+p_mean <- mean_concentration_time %>%
+  ggplot(aes(x = time, y = mean_DV)) +
+  geom_ribbon(aes(ymin = q05, ymax = q95), alpha = 0.2) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  labs(
+    title = "Oral 2CMT Mean Concentration-Time Profile",
+    subtitle = "Ribbon shows 5th to 95th percentile",
+    x = "Time",
+    y = "Observed Concentration"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "oral_2cmt_mean_concentration_time.png"),
+  plot = p_mean,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+
+print(p_mean)
+```
+
+# DV distribution
+
+```{r dv-distribution, message=FALSE, warning=FALSE, fig.width=7, fig.height=5}
+p_dv <- oral_data %>%
+  ggplot(aes(x = DV)) +
+  geom_histogram(bins = 30, alpha = 0.7) +
+  labs(
+    title = "Oral 2CMT Observed Concentration Distribution",
+    x = "Observed Concentration",
+    y = "Count"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "oral_2cmt_dv_distribution.png"),
+  plot = p_dv,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+
+print(p_dv)
+```
+
+# Log-scale concentration-time profile
+
+```{r log-concentration-time, message=FALSE, warning=FALSE, fig.width=7, fig.height=5}
+p_log <- oral_data %>%
+  filter(DV > 0) %>%
+  ggplot(aes(x = time, y = DV, group = ID)) +
+  geom_line(alpha = 0.25) +
+  geom_point(alpha = 0.35) +
+  scale_y_log10() +
+  labs(
+    title = "Oral 2CMT Observed Concentration-Time Profiles",
+    subtitle = "Log-scale concentration axis",
+    x = "Time",
+    y = "Observed Concentration, log10 scale"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "oral_2cmt_observed_profiles_log_scale.png"),
+  plot = p_log,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+
+print(p_log)
+```
+
+# Data readiness conclusion
+
+```{r data-readiness-conclusion}
+data_readiness <- tibble(
+  checkout_item = c(
+    "Required columns present",
+    "No missing DV values",
+    "Expected number of subjects",
+    "Expected oral PK parameters present",
+    "Dataset ready for base model development"
+  ),
+  status = c(
+    length(missing_required_columns) == 0,
+    sum(is.na(oral_data$DV)) == 0,
+    n_distinct(oral_data$ID) == 100,
+    all(c("KA", "CL", "Vc", "Q", "Vp") %in% names(oral_data)),
+    length(missing_required_columns) == 0 &&
+      sum(is.na(oral_data$DV)) == 0 &&
+      all(c("KA", "CL", "Vc", "Q", "Vp") %in% names(oral_data))
+  )
+)
+
+readr::write_csv(
+  data_readiness,
+  file.path(tables_dir, "oral_2cmt_data_readiness_summary.csv")
+)
+
+kable(
+  data_readiness,
+  caption = "Data Readiness Summary"
+)
+```
+
+# Session information
+
+```{r session-info}
+sessionInfo()
+```

@@ -1,0 +1,868 @@
+---
+title: "Parameter Uncertainty: Oral Two-Compartment Base Model"
+author: "AI-integrated PopPK Model Project"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# Overview
+
+This workflow evaluates parameter uncertainty for the selected oral two-compartment base PopPK model.
+
+The selected base model is:
+
+```text
+Oral two-compartment model
+First-order absorption
+Proportional residual error
+IIV on CL and Vc
+FOCEi estimation
+```
+
+This step asks whether the selected base model parameters are estimated reliably enough to support downstream covariate model development.
+
+# Objectives
+
+The objectives are to:
+
+1. Summarize final base model parameter estimates.
+2. Extract covariance-based precision information when available.
+3. Run a bootstrap sensitivity analysis.
+4. Compare bootstrap estimates against the final selected model.
+5. Compare estimates against the synthetic data-generating values.
+6. Identify parameters that may be unstable or poorly estimated.
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(nlmixr2)
+library(rxode2)
+library(knitr)
+```
+
+# Directory setup
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate repository root containing Synthetic_Cohort and Model_Validation.")
+    }
+
+    current <- parent
+  }
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "Oral_2CMT",
+  "03_Parameter_Uncertainty"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+fits_dir <- file.path(results_dir, "Fits")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(fits_dir, showWarnings = FALSE, recursive = TRUE)
+
+candidate_base_model_dirs <- c(
+  file.path(repo_root, "Model_Validation", "Oral_2CMT", "01_Base_Model_Development"),
+  file.path(repo_root, "Model_Validation", "Oral_2CMT", "Base_Model_Development")
+)
+
+candidate_fit_files <- file.path(
+  candidate_base_model_dirs,
+  "Results",
+  "Fits",
+  "selected_focei_base_model_oral_2cmt.rds"
+)
+
+selected_fit_file <- candidate_fit_files[file.exists(candidate_fit_files)][1]
+
+if (is.na(selected_fit_file)) {
+  stop(
+    "Could not find selected FOCEi base model RDS file. Checked: ",
+    paste(candidate_fit_files, collapse = "; ")
+  )
+}
+
+oral_data_file <- file.path(
+  repo_root,
+  "Synthetic_Cohort",
+  "Upd_Scaled_Syn_Cohort_2_Cmpt_oral",
+  "updated_sim_data.csv"
+)
+
+if (!file.exists(oral_data_file)) {
+  stop("Could not find oral synthetic cohort file: ", oral_data_file)
+}
+
+cat("Repository root:", repo_root, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("Selected fit file:", selected_fit_file, "\n")
+cat("Oral data file:", oral_data_file, "\n")
+```
+
+# Analysis settings
+
+```{r analysis-settings}
+set.seed(20260706)
+
+run_bootstrap_if_missing <- TRUE
+rerun_bootstrap <- FALSE
+
+n_bootstrap <- 20
+
+dose_amount <- 100
+
+bootstrap_estimates_file <- file.path(
+  fits_dir,
+  "oral_2cmt_bootstrap_parameter_estimates.rds"
+)
+
+bootstrap_status_file <- file.path(
+  fits_dir,
+  "oral_2cmt_bootstrap_status.rds"
+)
+
+cat("Bootstrap replicates:", n_bootstrap, "\n")
+cat("Run bootstrap if missing:", run_bootstrap_if_missing, "\n")
+cat("Rerun bootstrap:", rerun_bootstrap, "\n")
+```
+
+# Load selected base model
+
+```{r load-selected-base-model}
+selected_fit <- readRDS(selected_fit_file)
+
+cat("Selected model object loaded successfully.\n")
+cat("Object class:\n")
+print(class(selected_fit))
+```
+
+# Load oral cohort
+
+```{r load-oral-cohort, message=FALSE, warning=FALSE}
+oral_data <- readr::read_csv(
+  oral_data_file,
+  show_col_types = FALSE
+)
+
+required_columns <- c(
+  "ID",
+  "time",
+  "DV",
+  "KA",
+  "CL",
+  "Vc",
+  "Q",
+  "Vp"
+)
+
+missing_columns <- setdiff(required_columns, names(oral_data))
+
+if (length(missing_columns) > 0) {
+  stop("Missing required columns from oral_data: ", paste(missing_columns, collapse = ", "))
+}
+
+oral_data <- oral_data %>%
+  mutate(ID = as.integer(ID))
+
+oral_data_summary <- tibble(
+  n_subjects = n_distinct(oral_data$ID),
+  n_observations = nrow(oral_data),
+  min_time = min(oral_data$time, na.rm = TRUE),
+  max_time = max(oral_data$time, na.rm = TRUE),
+  min_DV = min(oral_data$DV, na.rm = TRUE),
+  max_DV = max(oral_data$DV, na.rm = TRUE)
+)
+
+readr::write_csv(
+  oral_data_summary,
+  file.path(tables_dir, "oral_2cmt_parameter_uncertainty_data_summary.csv")
+)
+
+kable(
+  oral_data_summary,
+  digits = 3,
+  caption = "Oral Data Summary for Parameter Uncertainty"
+)
+```
+
+# Helper functions
+
+```{r helper-functions}
+safe_fixef <- function(fit) {
+  tryCatch(
+    {
+      fixef(fit)
+    },
+    error = function(e) {
+      warning("Could not extract fixef: ", e$message)
+      numeric(0)
+    }
+  )
+}
+
+safe_varcorr <- function(fit) {
+  tryCatch(
+    {
+      as.matrix(VarCorr(fit))
+    },
+    error = function(e) {
+      warning("Could not extract VarCorr: ", e$message)
+      matrix(numeric(0), nrow = 0, ncol = 0)
+    }
+  )
+}
+
+extract_oral_2cmt_parameters <- function(fit) {
+  theta <- safe_fixef(fit)
+
+  get_theta <- function(name) {
+    if (name %in% names(theta)) {
+      as.numeric(theta[[name]])
+    } else {
+      NA_real_
+    }
+  }
+
+  fixed_parameters <- tibble(
+    parameter = c("KA", "CL", "Vc", "Q", "Vp", "prop.sd"),
+    estimate = c(
+      exp(get_theta("tka")),
+      exp(get_theta("tcl")),
+      exp(get_theta("tvc")),
+      exp(get_theta("tq")),
+      exp(get_theta("tvp")),
+      get_theta("prop.sd")
+    ),
+    parameter_type = c(
+      "fixed_effect",
+      "fixed_effect",
+      "fixed_effect",
+      "fixed_effect",
+      "fixed_effect",
+      "residual_error"
+    )
+  )
+
+  omega_matrix <- safe_varcorr(fit)
+
+  if (nrow(omega_matrix) > 0) {
+    omega_parameters <- tibble(
+      parameter = paste0("omega_", rownames(omega_matrix), "_var"),
+      estimate = as.numeric(diag(omega_matrix)),
+      parameter_type = "iiv_variance"
+    )
+  } else {
+    omega_parameters <- tibble(
+      parameter = character(),
+      estimate = numeric(),
+      parameter_type = character()
+    )
+  }
+
+  bind_rows(
+    fixed_parameters,
+    omega_parameters
+  )
+}
+
+make_nlmixr_dataset <- function(sim_data, dose = 100) {
+  obs_records <- sim_data %>%
+    transmute(
+      ID = as.integer(ID),
+      TIME = as.numeric(time),
+      DV = as.numeric(DV),
+      AMT = 0,
+      EVID = 0,
+      CMT = 2,
+      MDV = 0
+    )
+
+  dose_records <- sim_data %>%
+    distinct(ID) %>%
+    transmute(
+      ID = as.integer(ID),
+      TIME = 0,
+      DV = NA_real_,
+      AMT = dose,
+      EVID = 1,
+      CMT = 1,
+      MDV = 1
+    )
+
+  bind_rows(dose_records, obs_records) %>%
+    arrange(ID, TIME, desc(EVID))
+}
+
+make_bootstrap_dataset <- function(nlmixr_data) {
+  subject_ids <- sort(unique(nlmixr_data$ID))
+
+  sampled_ids <- sample(
+    subject_ids,
+    size = length(subject_ids),
+    replace = TRUE
+  )
+
+  purrr::map2_dfr(
+    seq_along(sampled_ids),
+    sampled_ids,
+    function(new_id, old_id) {
+      nlmixr_data %>%
+        filter(ID == old_id) %>%
+        mutate(ID = as.integer(new_id))
+    }
+  ) %>%
+    arrange(ID, TIME, desc(EVID))
+}
+```
+
+# Final parameter estimates
+
+```{r final-parameter-estimates}
+final_parameter_estimates <- extract_oral_2cmt_parameters(selected_fit)
+
+readr::write_csv(
+  final_parameter_estimates,
+  file.path(tables_dir, "oral_2cmt_parameter_uncertainty_base_estimates.csv")
+)
+
+kable(
+  final_parameter_estimates,
+  digits = 4,
+  caption = "Selected Base Model Parameter Estimates"
+)
+```
+
+# Covariance-based precision
+
+```{r covariance-based-precision}
+covariance_precision_summary <- tryCatch(
+  {
+    summary_df <- as.data.frame(summary(selected_fit))
+    summary_df <- summary_df %>%
+      tibble::rownames_to_column("parameter") %>%
+      as_tibble()
+    summary_df
+  },
+  error = function(e) {
+    tibble(
+      note = paste("summary(selected_fit) could not be converted to a table:", e$message)
+    )
+  }
+)
+
+readr::write_csv(
+  covariance_precision_summary,
+  file.path(tables_dir, "oral_2cmt_covariance_precision_summary.csv")
+)
+
+kable(
+  covariance_precision_summary,
+  digits = 4,
+  caption = "Covariance-Based Precision Summary"
+)
+```
+
+# Prepare bootstrap dataset
+
+```{r prepare-bootstrap-dataset}
+nlmixr_data <- make_nlmixr_dataset(
+  sim_data = oral_data,
+  dose = dose_amount
+)
+
+bootstrap_dataset_check <- nlmixr_data %>%
+  summarise(
+    n_subjects = n_distinct(ID),
+    n_records = n(),
+    n_dose_records = sum(EVID == 1),
+    n_observation_records = sum(EVID == 0),
+    n_missing_DV_observations = sum(EVID == 0 & is.na(DV))
+  )
+
+readr::write_csv(
+  bootstrap_dataset_check,
+  file.path(tables_dir, "oral_2cmt_bootstrap_dataset_check.csv")
+)
+
+kable(
+  bootstrap_dataset_check,
+  caption = "Bootstrap Dataset Check"
+)
+```
+
+# Selected oral 2CMT model definition
+
+```{r selected-model-definition}
+oral_2cmt_selected_model <- function() {
+  ini({
+    tka <- log(0.84)
+    tcl <- log(5.2)
+    tvc <- log(18.9)
+    tq  <- log(3.2)
+    tvp <- log(29.4)
+
+    eta.cl ~ 0.10
+    eta.vc ~ 0.10
+
+    prop.sd <- 0.16
+  })
+
+  model({
+    KA <- exp(tka)
+    CL <- exp(tcl + eta.cl)
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq)
+    Vp <- exp(tvp)
+
+    k10 <- CL / Vc
+    k12 <- Q / Vc
+    k21 <- Q / Vp
+
+    d/dt(depot) = -KA * depot
+    d/dt(centr) = KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  = k12 * centr - k21 * peri
+
+    cp = centr / Vc
+    cp ~ prop(prop.sd)
+  })
+}
+
+focei_control <- foceiControl(
+  print = 0,
+  maxOuterIterations = 1000,
+  maxInnerIterations = 1000
+)
+```
+
+# Run or load bootstrap fits
+
+```{r run-bootstrap-fits}
+should_run_bootstrap <- FALSE
+
+if (rerun_bootstrap) {
+  should_run_bootstrap <- TRUE
+} else if (
+  run_bootstrap_if_missing &&
+  (!file.exists(bootstrap_estimates_file) || !file.exists(bootstrap_status_file))
+) {
+  should_run_bootstrap <- TRUE
+}
+
+if (should_run_bootstrap) {
+  cat("Running bootstrap fits...\n")
+
+  bootstrap_estimates <- list()
+  bootstrap_status <- list()
+
+  for (b in seq_len(n_bootstrap)) {
+    cat("Bootstrap replicate", b, "of", n_bootstrap, "\n")
+
+    boot_data <- make_bootstrap_dataset(nlmixr_data)
+
+    fit_b <- tryCatch(
+      {
+        nlmixr2(
+          oral_2cmt_selected_model,
+          boot_data,
+          est = "focei",
+          control = focei_control
+        )
+      },
+      error = function(e) {
+        e
+      }
+    )
+
+    if (inherits(fit_b, "error")) {
+      bootstrap_status[[b]] <- tibble(
+        bootstrap_id = b,
+        success = FALSE,
+        message = fit_b$message
+      )
+    } else {
+      parameter_b <- extract_oral_2cmt_parameters(fit_b) %>%
+        mutate(bootstrap_id = b)
+
+      bootstrap_estimates[[b]] <- parameter_b
+
+      bootstrap_status[[b]] <- tibble(
+        bootstrap_id = b,
+        success = TRUE,
+        message = "successful"
+      )
+    }
+  }
+
+  bootstrap_estimates <- bind_rows(bootstrap_estimates)
+  bootstrap_status <- bind_rows(bootstrap_status)
+
+  saveRDS(bootstrap_estimates, bootstrap_estimates_file)
+  saveRDS(bootstrap_status, bootstrap_status_file)
+
+} else {
+  cat("Loading existing bootstrap results...\n")
+
+  bootstrap_estimates <- readRDS(bootstrap_estimates_file)
+  bootstrap_status <- readRDS(bootstrap_status_file)
+}
+
+readr::write_csv(
+  bootstrap_estimates,
+  file.path(tables_dir, "oral_2cmt_bootstrap_parameter_estimates.csv")
+)
+
+readr::write_csv(
+  bootstrap_status,
+  file.path(tables_dir, "oral_2cmt_bootstrap_status.csv")
+)
+```
+
+# Bootstrap fit success summary
+
+```{r bootstrap-success-summary}
+bootstrap_success_summary <- bootstrap_status %>%
+  summarise(
+    n_attempted = n(),
+    n_successful = sum(success),
+    n_failed = sum(!success),
+    percent_successful = 100 * n_successful / n_attempted
+  )
+
+readr::write_csv(
+  bootstrap_success_summary,
+  file.path(tables_dir, "oral_2cmt_bootstrap_success_summary.csv")
+)
+
+kable(
+  bootstrap_success_summary,
+  digits = 2,
+  caption = "Bootstrap Fit Success Summary"
+)
+```
+
+# Bootstrap parameter summary
+
+```{r bootstrap-parameter-summary}
+if (nrow(bootstrap_estimates) > 0) {
+  bootstrap_parameter_summary <- bootstrap_estimates %>%
+    group_by(parameter, parameter_type) %>%
+    summarise(
+      n_successful = sum(!is.na(estimate)),
+      bootstrap_mean = mean(estimate, na.rm = TRUE),
+      bootstrap_sd = sd(estimate, na.rm = TRUE),
+      bootstrap_median = median(estimate, na.rm = TRUE),
+      bootstrap_q025 = quantile(estimate, 0.025, na.rm = TRUE),
+      bootstrap_q975 = quantile(estimate, 0.975, na.rm = TRUE),
+      .groups = "drop"
+    ) %>%
+    left_join(
+      final_parameter_estimates %>%
+        select(parameter, final_estimate = estimate),
+      by = "parameter"
+    ) %>%
+    mutate(
+      percent_bias_from_final = 100 * (bootstrap_median - final_estimate) / final_estimate
+    )
+} else {
+  bootstrap_parameter_summary <- tibble(
+    parameter = character(),
+    parameter_type = character(),
+    n_successful = numeric(),
+    bootstrap_mean = numeric(),
+    bootstrap_sd = numeric(),
+    bootstrap_median = numeric(),
+    bootstrap_q025 = numeric(),
+    bootstrap_q975 = numeric(),
+    final_estimate = numeric(),
+    percent_bias_from_final = numeric()
+  )
+}
+
+readr::write_csv(
+  bootstrap_parameter_summary,
+  file.path(tables_dir, "oral_2cmt_bootstrap_parameter_summary.csv")
+)
+
+kable(
+  bootstrap_parameter_summary,
+  digits = 4,
+  caption = "Bootstrap Parameter Summary"
+)
+```
+
+# Compare with synthetic simulation values
+
+```{r simulation-truth-comparison}
+subject_level_truth <- oral_data %>%
+  arrange(ID, time) %>%
+  group_by(ID) %>%
+  slice(1) %>%
+  ungroup()
+
+simulation_truth <- subject_level_truth %>%
+  summarise(
+    KA = median(KA, na.rm = TRUE),
+    CL = median(CL, na.rm = TRUE),
+    Vc = median(Vc, na.rm = TRUE),
+    Q = median(Q, na.rm = TRUE),
+    Vp = median(Vp, na.rm = TRUE)
+  ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "parameter",
+    values_to = "simulation_median"
+  )
+
+bootstrap_truth_comparison <- final_parameter_estimates %>%
+  filter(parameter %in% c("KA", "CL", "Vc", "Q", "Vp")) %>%
+  select(parameter, final_estimate = estimate) %>%
+  left_join(
+    bootstrap_parameter_summary %>%
+      select(parameter, bootstrap_median, bootstrap_q025, bootstrap_q975),
+    by = "parameter"
+  ) %>%
+  left_join(
+    simulation_truth,
+    by = "parameter"
+  ) %>%
+  mutate(
+    percent_difference_final_vs_truth = 100 * (final_estimate - simulation_median) / simulation_median,
+    percent_difference_bootstrap_vs_truth = 100 * (bootstrap_median - simulation_median) / simulation_median
+  )
+
+readr::write_csv(
+  bootstrap_truth_comparison,
+  file.path(tables_dir, "oral_2cmt_bootstrap_truth_comparison.csv")
+)
+
+kable(
+  bootstrap_truth_comparison,
+  digits = 4,
+  caption = "Final and Bootstrap Estimates Compared with Synthetic Simulation Values"
+)
+```
+
+# Bootstrap diagnostic plots
+
+```{r bootstrap-diagnostic-plots, message=FALSE, warning=FALSE, fig.width=8, fig.height=5}
+if (nrow(bootstrap_estimates) > 0) {
+  p_boot_dist <- bootstrap_estimates %>%
+    left_join(
+      final_parameter_estimates %>%
+        select(parameter, final_estimate = estimate),
+      by = "parameter"
+    ) %>%
+    ggplot(aes(x = estimate)) +
+    geom_histogram(bins = 20, alpha = 0.7) +
+    geom_vline(aes(xintercept = final_estimate), linetype = "dashed") +
+    facet_wrap(~ parameter, scales = "free") +
+    labs(
+      title = "Oral 2CMT Bootstrap Parameter Distributions",
+      subtitle = "Dashed line shows final selected model estimate",
+      x = "Bootstrap Estimate",
+      y = "Count"
+    ) +
+    theme_bw()
+
+  ggsave(
+    filename = file.path(figures_dir, "oral_2cmt_bootstrap_parameter_distributions.png"),
+    plot = p_boot_dist,
+    width = 8,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_boot_dist)
+}
+```
+
+```{r bootstrap-ci-plot, message=FALSE, warning=FALSE, fig.width=8, fig.height=5}
+if (nrow(bootstrap_parameter_summary) > 0) {
+  p_boot_ci <- bootstrap_parameter_summary %>%
+    filter(parameter_type %in% c("fixed_effect", "residual_error")) %>%
+    ggplot(aes(x = reorder(parameter, final_estimate), y = bootstrap_median)) +
+    geom_point(size = 2) +
+    geom_errorbar(
+      aes(ymin = bootstrap_q025, ymax = bootstrap_q975),
+      width = 0.15
+    ) +
+    geom_point(
+      aes(y = final_estimate),
+      shape = 4,
+      size = 3
+    ) +
+    coord_flip() +
+    labs(
+      title = "Oral 2CMT Bootstrap 95% Confidence Intervals",
+      subtitle = "Circle = bootstrap median; X = final selected model estimate",
+      x = "Parameter",
+      y = "Estimate"
+    ) +
+    theme_bw()
+
+  ggsave(
+    filename = file.path(figures_dir, "oral_2cmt_bootstrap_parameter_ci.png"),
+    plot = p_boot_ci,
+    width = 8,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_boot_ci)
+}
+```
+
+```{r final-vs-bootstrap-plot, message=FALSE, warning=FALSE, fig.width=6, fig.height=5}
+if (nrow(bootstrap_parameter_summary) > 0) {
+  p_final_vs_boot <- bootstrap_parameter_summary %>%
+    filter(parameter_type %in% c("fixed_effect", "residual_error")) %>%
+    ggplot(aes(x = final_estimate, y = bootstrap_median, label = parameter)) +
+    geom_point(size = 2) +
+    geom_text(nudge_y = 0.05, check_overlap = TRUE) +
+    geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+    labs(
+      title = "Final Estimate vs Bootstrap Median",
+      x = "Final Selected Model Estimate",
+      y = "Bootstrap Median"
+    ) +
+    theme_bw()
+
+  ggsave(
+    filename = file.path(figures_dir, "oral_2cmt_final_vs_bootstrap_estimates.png"),
+    plot = p_final_vs_boot,
+    width = 6,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_final_vs_boot)
+}
+```
+
+# Parameter stability assessment
+
+```{r parameter-stability-assessment}
+if (nrow(bootstrap_parameter_summary) > 0) {
+  parameter_stability_assessment <- bootstrap_parameter_summary %>%
+    mutate(
+      bootstrap_cv = bootstrap_sd / abs(bootstrap_median),
+      ci_width_relative_to_final = (bootstrap_q975 - bootstrap_q025) / abs(final_estimate),
+      stability_flag = case_when(
+        n_successful < 0.8 * max(n_bootstrap, 1) ~ "Review: low bootstrap success",
+        abs(percent_bias_from_final) > 25 ~ "Review: bootstrap median differs from final estimate",
+        bootstrap_cv > 0.5 ~ "Review: high bootstrap variability",
+        ci_width_relative_to_final > 2 ~ "Review: wide bootstrap interval",
+        TRUE ~ "Stable"
+      )
+    )
+} else {
+  parameter_stability_assessment <- tibble(
+    parameter = character(),
+    parameter_type = character(),
+    stability_flag = character()
+  )
+}
+
+readr::write_csv(
+  parameter_stability_assessment,
+  file.path(tables_dir, "oral_2cmt_parameter_stability_assessment.csv")
+)
+
+kable(
+  parameter_stability_assessment,
+  digits = 4,
+  caption = "Parameter Stability Assessment"
+)
+```
+
+# Final interpretation
+
+```{r final-interpretation}
+overall_success_rate <- bootstrap_success_summary$percent_successful[1]
+
+n_review_flags <- parameter_stability_assessment %>%
+  filter(stability_flag != "Stable") %>%
+  nrow()
+
+final_interpretation <- tibble(
+  item = c(
+    "Bootstrap success rate",
+    "Number of parameters flagged for review",
+    "Base model suitable for next step"
+  ),
+  value = c(
+    paste0(round(overall_success_rate, 1), "%"),
+    as.character(n_review_flags),
+    ifelse(
+      overall_success_rate >= 80 && n_review_flags == 0,
+      "Yes",
+      "Review needed"
+    )
+  )
+)
+
+readr::write_csv(
+  final_interpretation,
+  file.path(tables_dir, "oral_2cmt_parameter_uncertainty_final_interpretation.csv")
+)
+
+kable(
+  final_interpretation,
+  caption = "Final Parameter Uncertainty Interpretation"
+)
+```
+
+# Output files
+
+This workflow creates parameter uncertainty outputs in:
+
+```text
+Model_Validation/Oral_2CMT/03_Parameter_Uncertainty/Results/
+```
+
+Main tables:
+
+```text
+Results/Tables/oral_2cmt_parameter_uncertainty_base_estimates.csv
+Results/Tables/oral_2cmt_covariance_precision_summary.csv
+Results/Tables/oral_2cmt_bootstrap_success_summary.csv
+Results/Tables/oral_2cmt_bootstrap_parameter_summary.csv
+Results/Tables/oral_2cmt_bootstrap_truth_comparison.csv
+Results/Tables/oral_2cmt_parameter_stability_assessment.csv
+Results/Tables/oral_2cmt_parameter_uncertainty_final_interpretation.csv
+```
+
+Main figures:
+
+```text
+Results/Figures/oral_2cmt_bootstrap_parameter_distributions.png
+Results/Figures/oral_2cmt_bootstrap_parameter_ci.png
+Results/Figures/oral_2cmt_final_vs_bootstrap_estimates.png
+```
