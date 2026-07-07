@@ -1,0 +1,8 @@
+TIME,n_observations,n_inside_90_prediction_interval,percent_inside_90_prediction_interval
+0.5,100,90,90
+1,100,92,92
+2,100,86,86
+4,100,85,85
+8,100,89,89
+12,100,90,90
+24,100,88,88

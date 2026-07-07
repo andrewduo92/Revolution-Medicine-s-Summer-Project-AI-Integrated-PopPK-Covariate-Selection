@@ -1,0 +1,2 @@
+n_rows_fit_table,n_observation_rows,n_subjects,min_time,max_time,has_pred,has_ipred,has_cwres,has_iwres
+700,700,100,0.5,24,TRUE,TRUE,TRUE,TRUE

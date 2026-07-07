@@ -1,0 +1,684 @@
+---
+title: "GOF Diagnostics: Oral Two-Compartment Base Model"
+author: "AI-integrated PopPK Model Project"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# Overview
+
+This workflow performs goodness-of-fit diagnostics for the selected oral two-compartment base PopPK model.
+
+The selected base model is:
+
+```text
+Oral two-compartment model
+First-order absorption
+Proportional residual error
+IIV on CL and Vc
+FOCEi estimation
+```
+
+This step evaluates whether the selected base model adequately describes the observed concentration-time data before proceeding to VPC and covariate model development.
+
+# Objectives
+
+The objectives are to:
+
+1. Load the selected FOCEi oral 2CMT base model.
+2. Extract the model fit table.
+3. Summarize prediction accuracy.
+4. Summarize residual behavior.
+5. Create standard goodness-of-fit plots.
+6. Identify potential outliers or systematic model misspecification.
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(nlmixr2)
+library(rxode2)
+library(knitr)
+```
+
+# Directory setup
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate repository root containing Synthetic_Cohort and Model_Validation.")
+    }
+
+    current <- parent
+  }
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "Oral_2CMT",
+  "04_GOF"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+
+candidate_base_model_dirs <- c(
+  file.path(repo_root, "Model_Validation", "Oral_2CMT", "01_Base_Model_Development"),
+  file.path(repo_root, "Model_Validation", "Oral_2CMT", "Base_Model_Development")
+)
+
+candidate_fit_files <- file.path(
+  candidate_base_model_dirs,
+  "Results",
+  "Fits",
+  "selected_focei_base_model_oral_2cmt.rds"
+)
+
+selected_fit_file <- candidate_fit_files[file.exists(candidate_fit_files)][1]
+
+if (is.na(selected_fit_file)) {
+  stop(
+    "Could not find selected FOCEi base model RDS file. Checked: ",
+    paste(candidate_fit_files, collapse = "; ")
+  )
+}
+
+cat("Repository root:", repo_root, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("Selected fit file:", selected_fit_file, "\n")
+```
+
+# Load selected model
+
+```{r load-selected-model}
+selected_fit <- readRDS(selected_fit_file)
+
+cat("Selected model object loaded successfully.\n")
+cat("Object class:\n")
+print(class(selected_fit))
+```
+
+# Extract fit table
+
+```{r extract-fit-table}
+selected_fit_table <- tryCatch(
+  {
+    as_tibble(selected_fit)
+  },
+  error = function(e) {
+    stop("Could not convert selected fit object to a tibble: ", e$message)
+  }
+)
+
+# Standardize common column names in case they are mixed-case.
+selected_fit_table <- selected_fit_table %>%
+  rename_with(toupper, any_of(c("id", "time", "dv", "pred", "ipred", "cwres", "iwres", "wres")))
+
+required_gof_columns <- c("ID", "TIME", "DV", "PRED", "IPRED")
+missing_gof_columns <- setdiff(required_gof_columns, names(selected_fit_table))
+
+if (length(missing_gof_columns) > 0) {
+  stop("Missing required GOF columns from fit table: ", paste(missing_gof_columns, collapse = ", "))
+}
+
+plot_data <- selected_fit_table %>%
+  filter(!is.na(DV)) %>%
+  mutate(
+    ID = as.integer(ID),
+    TIME = as.numeric(TIME),
+    DV = as.numeric(DV),
+    PRED = as.numeric(PRED),
+    IPRED = as.numeric(IPRED)
+  )
+
+fit_table_check <- tibble(
+  n_rows_fit_table = nrow(selected_fit_table),
+  n_observation_rows = nrow(plot_data),
+  n_subjects = n_distinct(plot_data$ID),
+  min_time = min(plot_data$TIME, na.rm = TRUE),
+  max_time = max(plot_data$TIME, na.rm = TRUE),
+  has_pred = "PRED" %in% names(plot_data),
+  has_ipred = "IPRED" %in% names(plot_data),
+  has_cwres = "CWRES" %in% names(plot_data),
+  has_iwres = "IWRES" %in% names(plot_data)
+)
+
+readr::write_csv(
+  fit_table_check,
+  file.path(tables_dir, "oral_2cmt_gof_fit_table_check.csv")
+)
+
+kable(
+  fit_table_check,
+  caption = "GOF Fit Table Check"
+)
+```
+
+# Prediction accuracy metrics
+
+```{r prediction-accuracy-metrics}
+prediction_metrics <- plot_data %>%
+  summarise(
+    n = n(),
+    pred_bias = mean(DV - PRED, na.rm = TRUE),
+    pred_mae = mean(abs(DV - PRED), na.rm = TRUE),
+    pred_rmse = sqrt(mean((DV - PRED)^2, na.rm = TRUE)),
+    ipred_bias = mean(DV - IPRED, na.rm = TRUE),
+    ipred_mae = mean(abs(DV - IPRED), na.rm = TRUE),
+    ipred_rmse = sqrt(mean((DV - IPRED)^2, na.rm = TRUE)),
+    cor_dv_pred = cor(DV, PRED, use = "complete.obs"),
+    cor_dv_ipred = cor(DV, IPRED, use = "complete.obs")
+  )
+
+readr::write_csv(
+  prediction_metrics,
+  file.path(tables_dir, "oral_2cmt_gof_prediction_metrics.csv")
+)
+
+kable(
+  prediction_metrics,
+  digits = 4,
+  caption = "Prediction Accuracy Metrics"
+)
+```
+
+# Residual summaries
+
+```{r residual-summaries}
+residual_columns <- intersect(
+  c("RES", "WRES", "IRES", "IWRES", "CRES", "CWRES"),
+  names(plot_data)
+)
+
+if (length(residual_columns) > 0) {
+  residual_summary <- plot_data %>%
+    select(any_of(residual_columns)) %>%
+    pivot_longer(
+      cols = everything(),
+      names_to = "residual_type",
+      values_to = "residual_value"
+    ) %>%
+    group_by(residual_type) %>%
+    summarise(
+      n = sum(!is.na(residual_value)),
+      mean = mean(residual_value, na.rm = TRUE),
+      sd = sd(residual_value, na.rm = TRUE),
+      median = median(residual_value, na.rm = TRUE),
+      q025 = quantile(residual_value, 0.025, na.rm = TRUE),
+      q975 = quantile(residual_value, 0.975, na.rm = TRUE),
+      min = min(residual_value, na.rm = TRUE),
+      max = max(residual_value, na.rm = TRUE),
+      .groups = "drop"
+    )
+} else {
+  residual_summary <- tibble(
+    residual_type = character(),
+    n = numeric(),
+    mean = numeric(),
+    sd = numeric(),
+    median = numeric(),
+    q025 = numeric(),
+    q975 = numeric(),
+    min = numeric(),
+    max = numeric()
+  )
+}
+
+readr::write_csv(
+  residual_summary,
+  file.path(tables_dir, "oral_2cmt_gof_residual_summary.csv")
+)
+
+kable(
+  residual_summary,
+  digits = 4,
+  caption = "Residual Summary"
+)
+```
+
+# Residual summary by time
+
+```{r residual-summary-by-time}
+if ("CWRES" %in% names(plot_data)) {
+  residual_by_time <- plot_data %>%
+    group_by(TIME) %>%
+    summarise(
+      n = n(),
+      mean_cwres = mean(CWRES, na.rm = TRUE),
+      sd_cwres = sd(CWRES, na.rm = TRUE),
+      median_cwres = median(CWRES, na.rm = TRUE),
+      q05_cwres = quantile(CWRES, 0.05, na.rm = TRUE),
+      q95_cwres = quantile(CWRES, 0.95, na.rm = TRUE),
+      percent_abs_cwres_gt_2 = 100 * mean(abs(CWRES) > 2, na.rm = TRUE),
+      percent_abs_cwres_gt_3 = 100 * mean(abs(CWRES) > 3, na.rm = TRUE),
+      .groups = "drop"
+    )
+} else {
+  residual_by_time <- tibble(
+    note = "CWRES column not available."
+  )
+}
+
+readr::write_csv(
+  residual_by_time,
+  file.path(tables_dir, "oral_2cmt_gof_residual_by_time.csv")
+)
+
+kable(
+  residual_by_time,
+  digits = 4,
+  caption = "CWRES Summary by Time"
+)
+```
+
+# Outlier summary
+
+```{r outlier-summary}
+if ("CWRES" %in% names(plot_data)) {
+  outlier_summary <- tibble(
+    n_observations = nrow(plot_data),
+    n_abs_cwres_gt_2 = sum(abs(plot_data$CWRES) > 2, na.rm = TRUE),
+    percent_abs_cwres_gt_2 = 100 * mean(abs(plot_data$CWRES) > 2, na.rm = TRUE),
+    n_abs_cwres_gt_3 = sum(abs(plot_data$CWRES) > 3, na.rm = TRUE),
+    percent_abs_cwres_gt_3 = 100 * mean(abs(plot_data$CWRES) > 3, na.rm = TRUE)
+  )
+
+  outlier_records <- plot_data %>%
+    filter(abs(CWRES) > 3) %>%
+    select(any_of(c("ID", "TIME", "DV", "PRED", "IPRED", "CWRES", "IWRES"))) %>%
+    arrange(desc(abs(CWRES)))
+} else {
+  outlier_summary <- tibble(
+    note = "CWRES column not available."
+  )
+
+  outlier_records <- tibble(
+    note = "CWRES column not available."
+  )
+}
+
+readr::write_csv(
+  outlier_summary,
+  file.path(tables_dir, "oral_2cmt_gof_outlier_summary.csv")
+)
+
+readr::write_csv(
+  outlier_records,
+  file.path(tables_dir, "oral_2cmt_gof_outlier_records_abs_cwres_gt_3.csv")
+)
+
+kable(
+  outlier_summary,
+  digits = 3,
+  caption = "CWRES Outlier Summary"
+)
+```
+
+# DV vs PRED
+
+```{r dv-vs-pred, message=FALSE, warning=FALSE, fig.width=6, fig.height=5}
+p_dv_pred <- plot_data %>%
+  filter(!is.na(PRED)) %>%
+  ggplot(aes(x = PRED, y = DV)) +
+  geom_point(alpha = 0.6) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Oral 2CMT GOF: DV vs PRED",
+    x = "Population Prediction",
+    y = "Observed Concentration"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "oral_2cmt_gof_dv_vs_pred.png"),
+  plot = p_dv_pred,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+print(p_dv_pred)
+```
+
+# DV vs IPRED
+
+```{r dv-vs-ipred, message=FALSE, warning=FALSE, fig.width=6, fig.height=5}
+p_dv_ipred <- plot_data %>%
+  filter(!is.na(IPRED)) %>%
+  ggplot(aes(x = IPRED, y = DV)) +
+  geom_point(alpha = 0.6) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Oral 2CMT GOF: DV vs IPRED",
+    x = "Individual Prediction",
+    y = "Observed Concentration"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "oral_2cmt_gof_dv_vs_ipred.png"),
+  plot = p_dv_ipred,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+print(p_dv_ipred)
+```
+
+# CWRES vs TIME
+
+```{r cwres-vs-time, message=FALSE, warning=FALSE, fig.width=7, fig.height=5}
+if ("CWRES" %in% names(plot_data)) {
+  p_cwres_time <- plot_data %>%
+    filter(!is.na(CWRES)) %>%
+    ggplot(aes(x = TIME, y = CWRES)) +
+    geom_point(alpha = 0.6) +
+    geom_hline(yintercept = 0, linetype = "solid") +
+    geom_hline(yintercept = c(-2, 2), linetype = "dashed") +
+    geom_smooth(se = FALSE, method = "loess") +
+    labs(
+      title = "Oral 2CMT GOF: CWRES vs TIME",
+      x = "Time",
+      y = "CWRES"
+    ) +
+    theme_bw()
+
+  ggsave(
+    filename = file.path(figures_dir, "oral_2cmt_gof_cwres_vs_time.png"),
+    plot = p_cwres_time,
+    width = 7,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_cwres_time)
+}
+```
+
+# CWRES vs PRED
+
+```{r cwres-vs-pred, message=FALSE, warning=FALSE, fig.width=7, fig.height=5}
+if ("CWRES" %in% names(plot_data)) {
+  p_cwres_pred <- plot_data %>%
+    filter(!is.na(CWRES), !is.na(PRED)) %>%
+    ggplot(aes(x = PRED, y = CWRES)) +
+    geom_point(alpha = 0.6) +
+    geom_hline(yintercept = 0, linetype = "solid") +
+    geom_hline(yintercept = c(-2, 2), linetype = "dashed") +
+    geom_smooth(se = FALSE, method = "loess") +
+    labs(
+      title = "Oral 2CMT GOF: CWRES vs PRED",
+      x = "Population Prediction",
+      y = "CWRES"
+    ) +
+    theme_bw()
+
+  ggsave(
+    filename = file.path(figures_dir, "oral_2cmt_gof_cwres_vs_pred.png"),
+    plot = p_cwres_pred,
+    width = 7,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_cwres_pred)
+}
+```
+
+# IWRES vs IPRED
+
+```{r iwres-vs-ipred, message=FALSE, warning=FALSE, fig.width=7, fig.height=5}
+if ("IWRES" %in% names(plot_data)) {
+  p_iwres_ipred <- plot_data %>%
+    filter(!is.na(IWRES), !is.na(IPRED)) %>%
+    ggplot(aes(x = IPRED, y = IWRES)) +
+    geom_point(alpha = 0.6) +
+    geom_hline(yintercept = 0, linetype = "solid") +
+    geom_hline(yintercept = c(-2, 2), linetype = "dashed") +
+    geom_smooth(se = FALSE, method = "loess") +
+    labs(
+      title = "Oral 2CMT GOF: IWRES vs IPRED",
+      x = "Individual Prediction",
+      y = "IWRES"
+    ) +
+    theme_bw()
+
+  ggsave(
+    filename = file.path(figures_dir, "oral_2cmt_gof_iwres_vs_ipred.png"),
+    plot = p_iwres_ipred,
+    width = 7,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_iwres_ipred)
+}
+```
+
+# CWRES distribution
+
+```{r cwres-distribution, message=FALSE, warning=FALSE, fig.width=7, fig.height=5}
+if ("CWRES" %in% names(plot_data)) {
+  p_cwres_hist <- plot_data %>%
+    filter(!is.na(CWRES)) %>%
+    ggplot(aes(x = CWRES)) +
+    geom_histogram(bins = 30, alpha = 0.7) +
+    geom_vline(xintercept = 0, linetype = "solid") +
+    geom_vline(xintercept = c(-2, 2), linetype = "dashed") +
+    labs(
+      title = "Oral 2CMT GOF: CWRES Distribution",
+      x = "CWRES",
+      y = "Count"
+    ) +
+    theme_bw()
+
+  ggsave(
+    filename = file.path(figures_dir, "oral_2cmt_gof_cwres_distribution.png"),
+    plot = p_cwres_hist,
+    width = 7,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_cwres_hist)
+}
+```
+
+# CWRES QQ plot
+
+```{r cwres-qq-plot, message=FALSE, warning=FALSE, fig.width=6, fig.height=5}
+if ("CWRES" %in% names(plot_data)) {
+  p_cwres_qq <- plot_data %>%
+    filter(!is.na(CWRES)) %>%
+    ggplot(aes(sample = CWRES)) +
+    stat_qq(alpha = 0.6) +
+    stat_qq_line(linetype = "dashed") +
+    labs(
+      title = "Oral 2CMT GOF: CWRES QQ Plot",
+      x = "Theoretical Quantiles",
+      y = "Observed CWRES Quantiles"
+    ) +
+    theme_bw()
+
+  ggsave(
+    filename = file.path(figures_dir, "oral_2cmt_gof_cwres_qq_plot.png"),
+    plot = p_cwres_qq,
+    width = 6,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_cwres_qq)
+}
+```
+
+# Observed and individual predicted profiles
+
+```{r observed-ipred-profiles, message=FALSE, warning=FALSE, fig.width=8, fig.height=5}
+set.seed(20260706)
+
+profile_ids <- sample(
+  unique(plot_data$ID),
+  size = min(24, n_distinct(plot_data$ID))
+)
+
+profile_data <- plot_data %>%
+  filter(ID %in% profile_ids)
+
+p_profiles <- profile_data %>%
+  ggplot(aes(x = TIME, group = ID)) +
+  geom_point(aes(y = DV), alpha = 0.6) +
+  geom_line(aes(y = IPRED), alpha = 0.8) +
+  facet_wrap(~ ID) +
+  labs(
+    title = "Oral 2CMT GOF: Observed DV and IPRED Profiles",
+    subtitle = "Subset of subjects for visual readability",
+    x = "Time",
+    y = "Concentration"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "oral_2cmt_gof_observed_ipred_profiles_subset.png"),
+  plot = p_profiles,
+  width = 8,
+  height = 5,
+  dpi = 300
+)
+
+print(p_profiles)
+```
+
+# GOF final interpretation
+
+```{r gof-final-interpretation}
+cwres_available <- "CWRES" %in% names(plot_data)
+
+if (cwres_available) {
+  mean_cwres <- mean(plot_data$CWRES, na.rm = TRUE)
+  sd_cwres <- sd(plot_data$CWRES, na.rm = TRUE)
+  pct_abs_cwres_gt_2 <- 100 * mean(abs(plot_data$CWRES) > 2, na.rm = TRUE)
+  pct_abs_cwres_gt_3 <- 100 * mean(abs(plot_data$CWRES) > 3, na.rm = TRUE)
+} else {
+  mean_cwres <- NA_real_
+  sd_cwres <- NA_real_
+  pct_abs_cwres_gt_2 <- NA_real_
+  pct_abs_cwres_gt_3 <- NA_real_
+}
+
+gof_interpretation <- tibble(
+  diagnostic_item = c(
+    "DV vs IPRED correlation",
+    "IPRED RMSE",
+    "Mean CWRES near zero",
+    "CWRES SD near one",
+    "Percent abs(CWRES) > 2",
+    "Percent abs(CWRES) > 3",
+    "Overall GOF status"
+  ),
+  value = c(
+    round(prediction_metrics$cor_dv_ipred, 4),
+    round(prediction_metrics$ipred_rmse, 4),
+    round(mean_cwres, 4),
+    round(sd_cwres, 4),
+    round(pct_abs_cwres_gt_2, 2),
+    round(pct_abs_cwres_gt_3, 2),
+    NA
+  ),
+  status = c(
+    ifelse(prediction_metrics$cor_dv_ipred >= 0.9, "Acceptable", "Review"),
+    "Descriptive",
+    ifelse(!is.na(mean_cwres) && abs(mean_cwres) <= 0.25, "Acceptable", "Review"),
+    ifelse(!is.na(sd_cwres) && sd_cwres >= 0.5 && sd_cwres <= 1.5, "Acceptable", "Review"),
+    ifelse(!is.na(pct_abs_cwres_gt_2) && pct_abs_cwres_gt_2 <= 10, "Acceptable", "Review"),
+    ifelse(!is.na(pct_abs_cwres_gt_3) && pct_abs_cwres_gt_3 <= 2, "Acceptable", "Review"),
+    NA
+  )
+)
+
+n_review <- gof_interpretation %>%
+  filter(!is.na(status), status == "Review") %>%
+  nrow()
+
+gof_interpretation <- gof_interpretation %>%
+  mutate(
+    status = ifelse(
+      diagnostic_item == "Overall GOF status",
+      ifelse(n_review == 0, "Acceptable for VPC", "Review before VPC"),
+      status
+    ),
+    value = ifelse(
+      diagnostic_item == "Overall GOF status",
+      paste0(n_review, " diagnostic item(s) flagged for review"),
+      as.character(value)
+    )
+  )
+
+readr::write_csv(
+  gof_interpretation,
+  file.path(tables_dir, "oral_2cmt_gof_final_interpretation.csv")
+)
+
+kable(
+  gof_interpretation,
+  caption = "GOF Final Interpretation"
+)
+```
+
+# Output files
+
+This workflow creates GOF outputs in:
+
+```text
+Model_Validation/Oral_2CMT/04_GOF/Results/
+```
+
+Main tables:
+
+```text
+Results/Tables/oral_2cmt_gof_fit_table_check.csv
+Results/Tables/oral_2cmt_gof_prediction_metrics.csv
+Results/Tables/oral_2cmt_gof_residual_summary.csv
+Results/Tables/oral_2cmt_gof_residual_by_time.csv
+Results/Tables/oral_2cmt_gof_outlier_summary.csv
+Results/Tables/oral_2cmt_gof_outlier_records_abs_cwres_gt_3.csv
+Results/Tables/oral_2cmt_gof_final_interpretation.csv
+```
+
+Main figures:
+
+```text
+Results/Figures/oral_2cmt_gof_dv_vs_pred.png
+Results/Figures/oral_2cmt_gof_dv_vs_ipred.png
+Results/Figures/oral_2cmt_gof_cwres_vs_time.png
+Results/Figures/oral_2cmt_gof_cwres_vs_pred.png
+Results/Figures/oral_2cmt_gof_iwres_vs_ipred.png
+Results/Figures/oral_2cmt_gof_cwres_distribution.png
+Results/Figures/oral_2cmt_gof_cwres_qq_plot.png
+Results/Figures/oral_2cmt_gof_observed_ipred_profiles_subset.png
+```
