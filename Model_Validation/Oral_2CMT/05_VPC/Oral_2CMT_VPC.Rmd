@@ -257,26 +257,113 @@ if (any(is.na(selected_model_parameters$estimate))) {
   stop("One or more required selected model parameters could not be extracted.")
 }
 
-omega_matrix <- safe_varcorr(selected_fit)
+omega_raw <- safe_varcorr(selected_fit)
 
-if (nrow(omega_matrix) == 0) {
-  stop("Could not extract IIV variance-covariance matrix from selected fit.")
+if (nrow(omega_raw) == 0) {
+  stop("Could not extract IIV variance information from selected fit.")
 }
 
-# Keep only the ETA terms used by the selected base model if they are available.
 eta_names_needed <- c("eta.cl", "eta.vc")
-available_eta_names <- intersect(eta_names_needed, rownames(omega_matrix))
 
-if (length(available_eta_names) == 0) {
-  stop("Could not identify eta.cl or eta.vc in the omega matrix.")
+extract_omega_variances <- function(omega_raw, eta_names_needed, repo_root) {
+
+  # Case 1: omega_raw is already a square covariance matrix
+  if (
+    is.matrix(omega_raw) &&
+    nrow(omega_raw) == ncol(omega_raw) &&
+    all(eta_names_needed %in% rownames(omega_raw)) &&
+    all(eta_names_needed %in% colnames(omega_raw))
+  ) {
+    omega_subset <- omega_raw[eta_names_needed, eta_names_needed, drop = FALSE]
+    return(diag(omega_subset))
+  }
+
+  # Case 2: omega_raw has ETA names as rows and a variance-like column
+  if (
+    is.matrix(omega_raw) &&
+    all(eta_names_needed %in% rownames(omega_raw))
+  ) {
+    possible_variance_cols <- colnames(omega_raw)[
+      grepl("var|variance|omega", colnames(omega_raw), ignore.case = TRUE)
+    ]
+
+    if (length(possible_variance_cols) > 0) {
+      variance_col <- possible_variance_cols[1]
+      out <- as.numeric(omega_raw[eta_names_needed, variance_col])
+      names(out) <- eta_names_needed
+      return(out)
+    }
+
+    if (ncol(omega_raw) == 1) {
+      out <- as.numeric(omega_raw[eta_names_needed, 1])
+      names(out) <- eta_names_needed
+      return(out)
+    }
+  }
+
+  # Case 3: fallback to parameter uncertainty base estimates if available
+  parameter_uncertainty_file <- file.path(
+    repo_root,
+    "Model_Validation",
+    "Oral_2CMT",
+    "03_Parameter_Uncertainty",
+    "Results",
+    "Tables",
+    "oral_2cmt_parameter_uncertainty_base_estimates.csv"
+  )
+
+  if (file.exists(parameter_uncertainty_file)) {
+    uncertainty_estimates <- readr::read_csv(
+      parameter_uncertainty_file,
+      show_col_types = FALSE
+    )
+
+    omega_from_uncertainty <- uncertainty_estimates %>%
+      filter(parameter %in% c("omega_eta.cl_var", "omega_eta.vc_var")) %>%
+      mutate(
+        eta = case_when(
+          parameter == "omega_eta.cl_var" ~ "eta.cl",
+          parameter == "omega_eta.vc_var" ~ "eta.vc",
+          TRUE ~ parameter
+        )
+      ) %>%
+      select(eta, estimate)
+
+    if (all(eta_names_needed %in% omega_from_uncertainty$eta)) {
+      out <- omega_from_uncertainty %>%
+        filter(eta %in% eta_names_needed) %>%
+        arrange(match(eta, eta_names_needed)) %>%
+        pull(estimate)
+
+      names(out) <- eta_names_needed
+      return(out)
+    }
+  }
+
+  stop(
+    "Could not extract omega variances for eta.cl and eta.vc. ",
+    "Inspect VarCorr(selected_fit) to confirm the ETA names."
+  )
 }
 
-omega_matrix <- omega_matrix[available_eta_names, available_eta_names, drop = FALSE]
+omega_variances <- extract_omega_variances(
+  omega_raw = omega_raw,
+  eta_names_needed = eta_names_needed,
+  repo_root = repo_root
+)
+
+omega_matrix <- diag(
+  as.numeric(omega_variances),
+  nrow = length(omega_variances)
+)
+
+rownames(omega_matrix) <- names(omega_variances)
+colnames(omega_matrix) <- names(omega_variances)
 
 omega_summary <- tibble(
-  eta = rownames(omega_matrix),
-  variance = diag(omega_matrix),
-  sd = sqrt(diag(omega_matrix))
+  eta = names(omega_variances),
+  variance = as.numeric(omega_variances),
+  sd = sqrt(as.numeric(omega_variances))
 )
 
 readr::write_csv(
