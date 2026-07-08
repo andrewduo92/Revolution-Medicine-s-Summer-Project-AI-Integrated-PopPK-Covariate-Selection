@@ -1,0 +1,7 @@
+item,value
+class,nlmixr2FitData; nlmixr2FitCore; nlmixr2.focei; tbl_df; tbl; data.frame
+names_available,ID; TIME; DV; PRED; RES; WRES; IPRED; IRES; IWRES; CPRED; CRES; CWRES; eta.cl; eta.vc; depot; centr; peri; KA; CL; Vc; Q; Vp; k10; k12; k21; tad; dosenum
+AIC,-246.028803153087
+BIC,-209.620160472739
+logLik,131.014401576543
+minus2_logLik,-262.028803153087

@@ -1,0 +1,14 @@
+candidate_id,parameter,covariate,covariate_type,covariate_model_column
+WT_on_CL,CL,WT,continuous,COV_WT_LOG
+CRCL_on_CL,CL,CRCL,continuous,COV_CRCL_LOG
+AGE_on_CL,CL,AGE,continuous,COV_AGE_LOG
+ALB_on_CL,CL,ALB,continuous,COV_ALB_LOG
+HGB_on_CL,CL,HGB,continuous,COV_HGB_LOG
+LIVER_METS_on_CL,CL,LIVER_METS,binary,COV_LIVER_METS
+WT_on_Vc,Vc,WT,continuous,COV_WT_LOG
+SEX_on_Vc,Vc,SEX,binary,COV_SEX_MALE
+ALB_on_Vc,Vc,ALB,continuous,COV_ALB_LOG
+WT_on_Q,Q,WT,continuous,COV_WT_LOG
+WT_on_Vp,Vp,WT,continuous,COV_WT_LOG
+AGE_on_KA,KA,AGE,continuous,COV_AGE_LOG
+SEX_on_KA,KA,SEX,binary,COV_SEX_MALE

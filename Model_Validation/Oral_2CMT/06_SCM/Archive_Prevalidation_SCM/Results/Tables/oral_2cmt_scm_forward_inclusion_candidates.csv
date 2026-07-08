@@ -1,0 +1,1 @@
+rank,candidate_id,parameter,covariate,covariate_type,fit_success,fit_message,candidate_objf,candidate_aic,candidate_bic,delta_ofv,p_value_lrt,theta_cov,fit_validity_notes,fit_valid,forward_inclusion_candidate,KA,CL,Vc,Q,Vp,prop.sd,scm_decision

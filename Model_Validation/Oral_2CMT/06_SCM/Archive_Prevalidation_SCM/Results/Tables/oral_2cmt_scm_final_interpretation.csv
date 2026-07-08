@@ -1,0 +1,5 @@
+interpretation_item,value
+Forward inclusion threshold,delta OFV > 3.84
+Backward elimination threshold,delta OFV > 6.63
+Validity filters,abs(theta_cov) <= 3; plausible residual error; plausible typical PK parameters
+Overall interpretation,No valid candidate met the forward inclusion threshold.

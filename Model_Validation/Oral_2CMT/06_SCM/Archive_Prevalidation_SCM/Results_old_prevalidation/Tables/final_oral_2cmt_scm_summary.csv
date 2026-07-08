@@ -1,0 +1,2 @@
+model,selected_covariates,n_selected_covariates,OBJF,AIC,BIC,fit_file,interpretation
+Final Oral 2CMT SCM Model,None,0,-1547.6828982445543,-241.16895175801255,-195.6581484075785,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/SCM/Results/Fits/final_oral_2cmt_scm_model.rds,No validated covariate met the forward inclusion criterion; final SCM model retained the base oral two-compartment model.
