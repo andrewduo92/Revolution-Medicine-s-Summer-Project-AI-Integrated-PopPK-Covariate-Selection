@@ -1,0 +1,1 @@
+candidate_id,parameter,covariate,covariate_model_column,fit_success,fit_valid,fit_validity_notes,base_objf,candidate_objf,delta_objf_corrected,base_AIC,candidate_AIC,delta_AIC,aic_sanity_pass,aic_sanity_notes,p_value,passes_forward_rule,forward_candidate,theta_cov,prop_sd,base_BIC,candidate_BIC,base_logLik,candidate_logLik

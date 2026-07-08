@@ -1,0 +1,9 @@
+item,value
+Method,Explicit nlmixr2 model refits
+Search type,First-pass single-covariate forward screen
+Parameters tested,"cl, vc"
+Forward inclusion p-value,0.05
+Forward chi-square cutoff,3.84145882069412
+Objective improvement calculation,delta_objf_corrected = base_objf - candidate_objf; positive values indicate improvement
+AIC sanity filter,candidate_AIC <= base_AIC
+Number of candidate terms,14

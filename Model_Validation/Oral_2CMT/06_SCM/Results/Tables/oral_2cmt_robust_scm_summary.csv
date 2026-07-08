@@ -1,0 +1,11 @@
+item,value
+Number of candidate terms tested,14
+Successful fits,14
+Valid fits,10
+AIC sanity-pass fits,1
+Forward inclusion candidates,0
+Top ranked valid/AIC-sane candidate,SEX_MALE_on_cl
+Top ranked candidate delta_objf_corrected,0.0142506914251044
+Top ranked candidate AIC sanity pass,FALSE
+Selected candidates,None
+Overall interpretation,No candidate met the corrected first-pass forward inclusion rules in this controlled CL/Vc covariate screen.
