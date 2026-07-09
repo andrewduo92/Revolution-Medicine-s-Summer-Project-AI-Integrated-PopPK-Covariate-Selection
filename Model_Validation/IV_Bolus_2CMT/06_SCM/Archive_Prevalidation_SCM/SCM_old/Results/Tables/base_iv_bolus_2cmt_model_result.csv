@@ -1,0 +1,2 @@
+stage,model_id,description,n_covariates,included_covariates,fit_success,fit_valid,fit_validity_notes,max_abs_theta,error_message,OBJF,AIC,BIC,CL_est,Vc_est,Q_est,Vp_est,prop_sd_est,runtime_min,fit_file
+base_model,Base,Base IV bolus two-compartment model,0,None,TRUE,TRUE,valid,NA,NA,-1488.6059452550135,-184.09199876847174,-143.1322757530811,5.224960843727507,21.78628781856983,2.998160454576311,30.253142919810383,0.16090643344414413,0.3367300311724345,/home/aduong/AI-integrated-PopPK-model/Model_Validation/IV_Bolus_2CMT/SCM/Results/Fits/Base.rds
