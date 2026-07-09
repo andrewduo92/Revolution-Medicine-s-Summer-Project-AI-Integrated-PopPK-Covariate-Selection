@@ -1,0 +1,3 @@
+item,value
+Overall interpretation,No candidate met the corrected first-pass forward inclusion rules in this controlled CL/Vc covariate screen.
+Recommended next step,"Review all controlled screen outputs. If no candidates were selected, document no reliable CL/Vc covariate signal. If candidates were selected, proceed to multivariable forward/backward SCM and then GOF/VPC."

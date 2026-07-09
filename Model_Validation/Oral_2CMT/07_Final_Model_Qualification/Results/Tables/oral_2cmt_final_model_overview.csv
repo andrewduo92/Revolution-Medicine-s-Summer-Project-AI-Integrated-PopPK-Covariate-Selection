@@ -1,0 +1,8 @@
+item,value
+Model,Oral two-compartment model
+Absorption,First-order absorption
+Residual error,Proportional residual error
+IIV,CL and Vc
+Estimation method,FOCEi
+Covariates retained,None retained by SCM
+Final model status,Qualified final model

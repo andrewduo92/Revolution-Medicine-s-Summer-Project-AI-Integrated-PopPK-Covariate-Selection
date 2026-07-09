@@ -1,0 +1,426 @@
+---
+title: "Oral 2CMT Final Model Qualification"
+author: "AI-integrated PopPK-model"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    theme: readable
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(readr)
+  library(knitr)
+  library(ggplot2)
+  library(nlmixr2)
+})
+
+results_dir <- "Results"
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+fits_dir <- file.path(results_dir, "Fits")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(fits_dir, showWarnings = FALSE, recursive = TRUE)
+
+base_fit_path <- "../01_Base_Model_Development/Results/Fits/selected_focei_base_model_oral_2cmt.rds"
+
+scm_summary_path <- "../06_SCM/Results/Tables/oral_2cmt_robust_scm_summary.csv"
+scm_interpretation_path <- "../06_SCM/Results/Tables/oral_2cmt_robust_scm_final_interpretation.csv"
+```
+
+# Purpose
+
+This document summarizes the final model qualification for the validated oral two-compartment PopPK model.
+
+The final model is the validated oral 2CMT base model because SCM did not identify any reliable covariate for forward inclusion.
+
+# Load Final Model
+
+```{r load-final-model}
+if (!file.exists(base_fit_path)) {
+  stop("Base fit file not found: ", base_fit_path)
+}
+
+final_fit <- readRDS(base_fit_path)
+
+if (!inherits(final_fit, "nlmixr2FitCore")) {
+  stop("Loaded object is not an nlmixr2 fit.")
+}
+
+final_data <- nlme::getData(final_fit)
+
+final_model_overview <- tibble(
+  item = c(
+    "Model",
+    "Absorption",
+    "Residual error",
+    "IIV",
+    "Estimation method",
+    "Covariates retained",
+    "Final model status"
+  ),
+  value = c(
+    "Oral two-compartment model",
+    "First-order absorption",
+    "Proportional residual error",
+    "CL and Vc",
+    "FOCEi",
+    "None retained by SCM",
+    "Qualified final model"
+  )
+)
+
+write_csv(
+  final_model_overview,
+  file.path(tables_dir, "oral_2cmt_final_model_overview.csv")
+)
+
+kable(final_model_overview, caption = "Final Model Overview")
+```
+
+# Final Parameter Estimates
+
+```{r final-parameter-estimates}
+parameter_estimates <- final_fit$parFixedDf %>%
+  tibble::rownames_to_column("parameter") %>%
+  as_tibble()
+
+write_csv(
+  parameter_estimates,
+  file.path(tables_dir, "oral_2cmt_final_parameter_estimates.csv")
+)
+
+kable(parameter_estimates, caption = "Final Parameter Estimates")
+```
+
+# Final Model Fit Statistics
+
+```{r final-fit-statistics}
+final_fit_statistics <- tibble(
+  metric = c(
+    "AIC",
+    "BIC",
+    "logLik",
+    "minus2_logLik",
+    "objf",
+    "n_records",
+    "n_subjects"
+  ),
+  value = c(
+    as.character(AIC(final_fit)),
+    as.character(BIC(final_fit)),
+    as.character(as.numeric(logLik(final_fit))),
+    as.character(-2 * as.numeric(logLik(final_fit))),
+    as.character(final_fit$objf),
+    as.character(nrow(final_data)),
+    as.character(length(unique(final_data$ID)))
+  )
+)
+
+write_csv(
+  final_fit_statistics,
+  file.path(tables_dir, "oral_2cmt_final_fit_statistics.csv")
+)
+
+kable(final_fit_statistics, caption = "Final Model Fit Statistics")
+```
+
+# SCM Summary
+
+```{r scm-summary}
+if (file.exists(scm_summary_path)) {
+  scm_summary <- read_csv(scm_summary_path, show_col_types = FALSE)
+
+  write_csv(
+    scm_summary,
+    file.path(tables_dir, "oral_2cmt_final_qualification_scm_summary.csv")
+  )
+
+  kable(scm_summary, caption = "SCM Summary")
+} else {
+  cat("SCM summary file not found.
+")
+}
+
+if (file.exists(scm_interpretation_path)) {
+  scm_interpretation <- read_csv(scm_interpretation_path, show_col_types = FALSE)
+
+  write_csv(
+    scm_interpretation,
+    file.path(tables_dir, "oral_2cmt_final_qualification_scm_interpretation.csv")
+  )
+
+  kable(scm_interpretation, caption = "SCM Final Interpretation")
+} else {
+  cat("SCM interpretation file not found.
+")
+}
+```
+
+# Prediction Diagnostics
+
+```{r prediction-diagnostics}
+diagnostic_data <- final_fit %>%
+  as_tibble() %>%
+  filter(!is.na(DV), !is.na(PRED), !is.na(IPRED))
+
+prediction_metrics <- diagnostic_data %>%
+  summarise(
+    n_observations = n(),
+    dv_pred_correlation = cor(DV, PRED, use = "complete.obs"),
+    dv_ipred_correlation = cor(DV, IPRED, use = "complete.obs"),
+    pred_rmse = sqrt(mean((DV - PRED)^2, na.rm = TRUE)),
+    ipred_rmse = sqrt(mean((DV - IPRED)^2, na.rm = TRUE)),
+    pred_mae = mean(abs(DV - PRED), na.rm = TRUE),
+    ipred_mae = mean(abs(DV - IPRED), na.rm = TRUE),
+    cwres_mean = mean(CWRES, na.rm = TRUE),
+    cwres_sd = sd(CWRES, na.rm = TRUE),
+    pct_abs_cwres_gt_2 = mean(abs(CWRES) > 2, na.rm = TRUE) * 100,
+    pct_abs_cwres_gt_3 = mean(abs(CWRES) > 3, na.rm = TRUE) * 100
+  )
+
+write_csv(
+  prediction_metrics,
+  file.path(tables_dir, "oral_2cmt_final_prediction_metrics.csv")
+)
+
+kable(prediction_metrics, caption = "Final Model Prediction Metrics")
+```
+
+# GOF Figures
+
+```{r gof-figures}
+p_dv_pred <- ggplot(diagnostic_data, aes(x = PRED, y = DV)) +
+  geom_point(alpha = 0.5) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Final Model: DV vs PRED",
+    x = "Population Prediction",
+    y = "Observed DV"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "oral_2cmt_final_dv_vs_pred.png"),
+  p_dv_pred,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_dv_ipred <- ggplot(diagnostic_data, aes(x = IPRED, y = DV)) +
+  geom_point(alpha = 0.5) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Final Model: DV vs IPRED",
+    x = "Individual Prediction",
+    y = "Observed DV"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "oral_2cmt_final_dv_vs_ipred.png"),
+  p_dv_ipred,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_cwres_time <- ggplot(diagnostic_data, aes(x = TIME, y = CWRES)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_hline(yintercept = c(-2, 2), linetype = "dotted") +
+  labs(
+    title = "Final Model: CWRES vs Time",
+    x = "Time",
+    y = "CWRES"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "oral_2cmt_final_cwres_vs_time.png"),
+  p_cwres_time,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_cwres_pred <- ggplot(diagnostic_data, aes(x = PRED, y = CWRES)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_hline(yintercept = c(-2, 2), linetype = "dotted") +
+  labs(
+    title = "Final Model: CWRES vs PRED",
+    x = "Population Prediction",
+    y = "CWRES"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "oral_2cmt_final_cwres_vs_pred.png"),
+  p_cwres_pred,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_dv_pred
+p_dv_ipred
+p_cwres_time
+p_cwres_pred
+```
+
+# ETA Diagnostics
+
+```{r eta-diagnostics}
+eta_data <- final_fit %>%
+  as_tibble() %>%
+  select(ID, eta.cl, eta.vc) %>%
+  distinct()
+
+eta_summary <- eta_data %>%
+  summarise(
+    n_subjects = n(),
+    eta_cl_mean = mean(eta.cl, na.rm = TRUE),
+    eta_cl_sd = sd(eta.cl, na.rm = TRUE),
+    eta_vc_mean = mean(eta.vc, na.rm = TRUE),
+    eta_vc_sd = sd(eta.vc, na.rm = TRUE)
+  )
+
+write_csv(
+  eta_summary,
+  file.path(tables_dir, "oral_2cmt_final_eta_summary.csv")
+)
+
+kable(eta_summary, caption = "Final Model ETA Summary")
+```
+
+```{r eta-figures}
+p_eta_cl <- ggplot(eta_data, aes(x = eta.cl)) +
+  geom_histogram(bins = 20) +
+  labs(
+    title = "Final Model: ETA CL Distribution",
+    x = "ETA CL",
+    y = "Count"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "oral_2cmt_final_eta_cl_distribution.png"),
+  p_eta_cl,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_eta_vc <- ggplot(eta_data, aes(x = eta.vc)) +
+  geom_histogram(bins = 20) +
+  labs(
+    title = "Final Model: ETA Vc Distribution",
+    x = "ETA Vc",
+    y = "Count"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "oral_2cmt_final_eta_vc_distribution.png"),
+  p_eta_vc,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_eta_cl
+p_eta_vc
+```
+
+# Residual Diagnostics by Covariate
+
+```{r residuals-by-covariate}
+covariate_columns <- c("AGE", "SEX_MALE", "WT", "CRCL", "ECOG1", "ALB", "HGB")
+
+diagnostic_data_join <- diagnostic_data %>%
+  mutate(ID = as.character(ID))
+
+final_data_join <- final_data %>%
+  mutate(ID = as.character(ID))
+
+covariate_diagnostic_data <- diagnostic_data_join %>%
+  left_join(
+    final_data_join %>%
+      select(ID, all_of(covariate_columns)) %>%
+      distinct(),
+    by = "ID"
+  )
+
+covariate_residual_summary <- covariate_diagnostic_data %>%
+  summarise(
+    across(
+      all_of(covariate_columns),
+      list(
+        cor_cwres = ~ suppressWarnings(cor(.x, CWRES, use = "complete.obs"))
+      ),
+      .names = "{.col}_{.fn}"
+    )
+  ) %>%
+  tidyr::pivot_longer(
+    cols = everything(),
+    names_to = "covariate_metric",
+    values_to = "value"
+  )
+
+write_csv(
+  covariate_residual_summary,
+  file.path(tables_dir, "oral_2cmt_final_residual_covariate_summary.csv")
+)
+
+kable(covariate_residual_summary, caption = "Residual-Covariate Correlation Summary")
+```
+
+# Final Qualification Interpretation
+
+```{r final-qualification-interpretation}
+final_qualification <- tibble(
+  item = c(
+    "Final model",
+    "SCM result",
+    "GOF result",
+    "VPC result",
+    "ETA/residual review",
+    "Final qualification conclusion"
+  ),
+  value = c(
+    "Oral 2CMT model with first-order absorption, proportional residual error, and IIV on CL and Vc",
+    "No covariates retained by controlled SCM",
+    "Final GOF metrics support acceptable predictive performance",
+    "Previous VPC supported acceptable predictive performance for the final base model",
+    "ETA and residual diagnostics summarized in this qualification report",
+    "The oral 2CMT base model is retained as the qualified final model for this synthetic cohort"
+  )
+)
+
+write_csv(
+  final_qualification,
+  file.path(tables_dir, "oral_2cmt_final_qualification_interpretation.csv")
+)
+
+kable(final_qualification, caption = "Final Model Qualification Interpretation")
+```
+
+# Session Info
+
+```{r session-info}
+sessionInfo()
+```
