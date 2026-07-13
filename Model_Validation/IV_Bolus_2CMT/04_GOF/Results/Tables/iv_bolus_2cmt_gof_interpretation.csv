@@ -1,0 +1,5 @@
+item,value
+Overall GOF status,Acceptable for VPC
+Prediction performance,DV-IPRED correlation = 0.981; DV-PRED correlation = 0.931
+Residual behavior,CWRES mean = -0.031; CWRES SD = 0.982; |CWRES| > 3 = 0.57%
+Recommended next step,Proceed to VPC.
