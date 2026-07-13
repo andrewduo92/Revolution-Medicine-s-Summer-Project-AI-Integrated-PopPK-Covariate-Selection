@@ -1,0 +1,7 @@
+metric,value
+n_records,800
+n_subjects,100
+n_observations,700
+n_dose_records,100
+selected_iiv_structure,CL_Vc
+selected_residual_error,proportional

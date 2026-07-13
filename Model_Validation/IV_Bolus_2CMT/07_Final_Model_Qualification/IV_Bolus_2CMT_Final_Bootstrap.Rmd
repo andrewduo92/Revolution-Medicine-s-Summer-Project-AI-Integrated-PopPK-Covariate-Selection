@@ -1,0 +1,621 @@
+---
+title: "IV Bolus 2CMT Final Model Bootstrap"
+author: "AI-integrated PopPK-model"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    theme: readable
+params:
+  n_boot: 500
+  seed: 20260713
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = TRUE,
+  warning = FALSE
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(readr)
+  library(tidyr)
+  library(purrr)
+  library(knitr)
+  library(ggplot2)
+  library(nlmixr2)
+})
+
+results_dir <- "Results"
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+fits_dir <- file.path(results_dir, "Fits")
+bootstrap_dir <- file.path(results_dir, "Bootstrap")
+bootstrap_fits_dir <- file.path(bootstrap_dir, "Fits")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(fits_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(bootstrap_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(bootstrap_fits_dir, showWarnings = FALSE, recursive = TRUE)
+
+base_fit_path <- "../01_Base_Model_Development/Results/Fits/selected_focei_base_model_iv_bolus_2cmt.rds"
+base_summary_path <- "../01_Base_Model_Development/Results/Tables/selected_focei_base_model_summary_iv_bolus_2cmt.csv"
+```
+
+# Purpose
+
+This document performs the final nonparametric bootstrap parameter uncertainty assessment for the qualified IV bolus two-compartment PopPK model.
+
+The final model is the selected IV bolus 2CMT base model because GOF, VPC, and controlled SCM did not identify a need to add covariates or alter the structure.
+
+The final model contains:
+
+```text
+IV bolus two-compartment disposition
+Dose input directly into the central compartment
+No depot compartment
+No absorption rate constant KA
+CL, Vc, Q, and Vp structural parameters
+Proportional residual error
+IIV on CL and Vc
+No retained covariates
+FOCEi estimation
+```
+
+# Bootstrap Settings
+
+```{r bootstrap-settings}
+n_boot <- params$n_boot
+seed_value <- params$seed
+set.seed(seed_value)
+
+bootstrap_settings <- tibble(
+  setting = c(
+    "Number of bootstrap replicates",
+    "Seed",
+    "Model",
+    "Estimation method",
+    "Final covariates",
+    "Resampling unit"
+  ),
+  value = c(
+    as.character(n_boot),
+    as.character(seed_value),
+    "IV bolus 2CMT with proportional residual error and IIV on CL and Vc",
+    "FOCEi",
+    "None retained by SCM",
+    "Subject ID"
+  )
+)
+
+write_csv(
+  bootstrap_settings,
+  file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_settings.csv")
+)
+
+kable(bootstrap_settings, caption = "Final Bootstrap Settings")
+```
+
+# Load Final Model and Data
+
+```{r load-final-model}
+if (!file.exists(base_fit_path)) {
+  stop("Base fit file not found: ", base_fit_path)
+}
+
+if (!file.exists(base_summary_path)) {
+  stop("Base summary file not found: ", base_summary_path)
+}
+
+final_fit <- readRDS(base_fit_path)
+base_summary <- read_csv(base_summary_path, show_col_types = FALSE)
+
+if (!inherits(final_fit, "nlmixr2FitCore")) {
+  stop("Loaded object is not an nlmixr2 fit.")
+}
+
+final_data <- nlme::getData(final_fit) %>%
+  as_tibble()
+
+subject_ids <- sort(unique(final_data$ID))
+
+final_data_summary <- tibble(
+  metric = c(
+    "n_records",
+    "n_subjects",
+    "n_observations",
+    "n_dose_records",
+    "selected_iiv_structure",
+    "selected_residual_error"
+  ),
+  value = c(
+    as.character(nrow(final_data)),
+    as.character(length(subject_ids)),
+    as.character(sum(final_data$EVID == 0 & final_data$MDV == 0, na.rm = TRUE)),
+    as.character(sum(final_data$EVID == 1, na.rm = TRUE)),
+    as.character(base_summary$iiv_structure[1]),
+    as.character(base_summary$residual_error[1])
+  )
+)
+
+write_csv(
+  final_data_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_data_summary.csv")
+)
+
+kable(final_data_summary, caption = "Final Model Data Summary")
+```
+
+# Helper Functions
+
+```{r helper-functions}
+focei_control <- foceiControl(
+  print = 0,
+  maxOuterIterations = 5000,
+  maxInnerIterations = 1000,
+  seed = seed_value
+)
+
+safe_fixef <- function(fit_object) {
+  tryCatch(fixef(fit_object), error = function(e) NULL)
+}
+
+safe_fixed_estimate <- function(fit_object, parameter_name) {
+  fx <- safe_fixef(fit_object)
+
+  if (!is.null(fx) && parameter_name %in% names(fx) && is.finite(fx[[parameter_name]])) {
+    return(as.numeric(fx[[parameter_name]]))
+  }
+
+  tryCatch(
+    {
+      as.numeric(fit_object$parFixedDf[parameter_name, "Estimate"])
+    },
+    error = function(e) NA_real_
+  )
+}
+
+safe_omega_value <- function(fit_object, eta_name) {
+  tryCatch(
+    {
+      omega_matrix <- as.matrix(omega(fit_object))
+      if (eta_name %in% rownames(omega_matrix) && eta_name %in% colnames(omega_matrix)) {
+        value <- as.numeric(omega_matrix[eta_name, eta_name])
+        if (is.finite(value)) return(value)
+      }
+      NA_real_
+    },
+    error = function(e) NA_real_
+  )
+}
+
+extract_final_parameters <- function(fit_object, replicate_id = NA_integer_, status = "success", error_message = NA_character_) {
+  tcl <- safe_fixed_estimate(fit_object, "tcl")
+  tvc <- safe_fixed_estimate(fit_object, "tvc")
+  tq <- safe_fixed_estimate(fit_object, "tq")
+  tvp <- safe_fixed_estimate(fit_object, "tvp")
+  prop_sd <- safe_fixed_estimate(fit_object, "prop.sd")
+  add_sd <- safe_fixed_estimate(fit_object, "add.sd")
+
+  tibble(
+    replicate = replicate_id,
+    status = status,
+    error_message = error_message,
+    CL = exp(tcl),
+    Vc = exp(tvc),
+    Q = exp(tq),
+    Vp = exp(tvp),
+    prop.sd = prop_sd,
+    add.sd = add_sd,
+    omega_eta_cl_var = safe_omega_value(fit_object, "eta.cl"),
+    omega_eta_vc_var = safe_omega_value(fit_object, "eta.vc"),
+    omega_eta_q_var = safe_omega_value(fit_object, "eta.q"),
+    omega_eta_vp_var = safe_omega_value(fit_object, "eta.vp"),
+    AIC = tryCatch(as.numeric(AIC(fit_object)), error = function(e) NA_real_),
+    BIC = tryCatch(as.numeric(BIC(fit_object)), error = function(e) NA_real_),
+    logLik = tryCatch(as.numeric(logLik(fit_object)), error = function(e) NA_real_),
+    objf = tryCatch(as.numeric(fit_object$objf), error = function(e) NA_real_)
+  )
+}
+
+make_bootstrap_dataset <- function(data, subject_ids) {
+  sampled_subjects <- sample(subject_ids, size = length(subject_ids), replace = TRUE)
+
+  lapply(seq_along(sampled_subjects), function(i) {
+    subject_id <- sampled_subjects[[i]]
+
+    data %>%
+      filter(ID == subject_id) %>%
+      mutate(ID = i)
+  }) %>%
+    bind_rows() %>%
+    arrange(ID, TIME, desc(EVID))
+}
+
+make_file_safe <- function(x) {
+  x %>%
+    stringr::str_replace_all("[^A-Za-z0-9_]+", "_") %>%
+    stringr::str_replace_all("_+", "_") %>%
+    stringr::str_replace_all("^_|_$", "")
+}
+
+get_start_value <- function(base_estimates, parameter, fallback) {
+  value <- base_estimates %>%
+    select(all_of(parameter)) %>%
+    pull(1)
+
+  if (length(value) == 1 && is.finite(value)) {
+    value
+  } else {
+    fallback
+  }
+}
+```
+
+# Base Estimate Reference
+
+```{r base-estimate-reference}
+base_estimates <- extract_final_parameters(final_fit, replicate_id = 0, status = "final_model") %>%
+  select(-error_message)
+
+truth_reference <- final_data %>%
+  summarise(
+    CL_truth_median = if ("CL" %in% names(.)) median(CL, na.rm = TRUE) else NA_real_,
+    Vc_truth_median = if ("Vc" %in% names(.)) median(Vc, na.rm = TRUE) else NA_real_,
+    Q_truth_median = if ("Q" %in% names(.)) median(Q, na.rm = TRUE) else NA_real_,
+    Vp_truth_median = if ("Vp" %in% names(.)) median(Vp, na.rm = TRUE) else NA_real_
+  )
+
+write_csv(
+  base_estimates,
+  file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_base_estimates.csv")
+)
+
+write_csv(
+  truth_reference,
+  file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_simulation_truth_reference.csv")
+)
+
+kable(base_estimates, digits = 4, caption = "Final Model Base Estimates")
+kable(truth_reference, digits = 4, caption = "Simulation Truth Reference")
+```
+
+# Define Final IV Bolus 2CMT Model
+
+```{r model-definition}
+CL_start <- get_start_value(base_estimates, "CL", 5.2)
+Vc_start <- get_start_value(base_estimates, "Vc", 22.0)
+Q_start <- get_start_value(base_estimates, "Q", 3.0)
+Vp_start <- get_start_value(base_estimates, "Vp", 30.0)
+prop_start <- get_start_value(base_estimates, "prop.sd", 0.165)
+omega_cl_start <- get_start_value(base_estimates, "omega_eta_cl_var", 0.05)
+omega_vc_start <- get_start_value(base_estimates, "omega_eta_vc_var", 0.05)
+
+if (!is.finite(omega_cl_start) || omega_cl_start <= 0) omega_cl_start <- 0.05
+if (!is.finite(omega_vc_start) || omega_vc_start <= 0) omega_vc_start <- 0.05
+
+model_text <- paste0(
+  "function() {\n",
+  "  ini({\n",
+  "    tcl <- log(", signif(CL_start, 8), ")\n",
+  "    tvc <- log(", signif(Vc_start, 8), ")\n",
+  "    tq  <- log(", signif(Q_start, 8), ")\n",
+  "    tvp <- log(", signif(Vp_start, 8), ")\n",
+  "\n",
+  "    eta.cl ~ ", signif(omega_cl_start, 8), "\n",
+  "    eta.vc ~ ", signif(omega_vc_start, 8), "\n",
+  "\n",
+  "    prop.sd <- ", signif(prop_start, 8), "\n",
+  "  })\n",
+  "  model({\n",
+  "    CL <- exp(tcl + eta.cl)\n",
+  "    Vc <- exp(tvc + eta.vc)\n",
+  "    Q  <- exp(tq)\n",
+  "    Vp <- exp(tvp)\n",
+  "\n",
+  "    k10 <- CL / Vc\n",
+  "    k12 <- Q / Vc\n",
+  "    k21 <- Q / Vp\n",
+  "\n",
+  "    d/dt(centr) = -k10 * centr - k12 * centr + k21 * peri\n",
+  "    d/dt(peri)  =  k12 * centr - k21 * peri\n",
+  "\n",
+  "    cp = centr / Vc\n",
+  "    cp ~ prop(prop.sd)\n",
+  "  })\n",
+  "}"
+)
+
+final_iv_bolus_2cmt_model <- eval(parse(text = model_text))
+cat(model_text)
+```
+
+# Run Bootstrap
+
+```{r run-bootstrap}
+bootstrap_results_path <- file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_replicate_results.csv")
+
+if (params$n_boot < 1) {
+  stop("params$n_boot must be at least 1.")
+}
+
+fit_one_bootstrap <- function(replicate_id) {
+  message("Starting bootstrap replicate ", replicate_id, " of ", n_boot)
+
+  set.seed(seed_value + replicate_id)
+  boot_data <- make_bootstrap_dataset(final_data, subject_ids)
+
+  fit_result <- tryCatch(
+    {
+      nlmixr2(
+        final_iv_bolus_2cmt_model,
+        boot_data,
+        est = "focei",
+        control = focei_control
+      )
+    },
+    error = function(e) e
+  )
+
+  if (inherits(fit_result, "nlmixr2FitCore")) {
+    saveRDS(
+      fit_result,
+      file.path(bootstrap_fits_dir, paste0("iv_bolus_2cmt_final_bootstrap_fit_", replicate_id, ".rds"))
+    )
+
+    extract_final_parameters(fit_result, replicate_id = replicate_id, status = "success")
+  } else {
+    tibble(
+      replicate = replicate_id,
+      status = "failed",
+      error_message = conditionMessage(fit_result),
+      CL = NA_real_,
+      Vc = NA_real_,
+      Q = NA_real_,
+      Vp = NA_real_,
+      prop.sd = NA_real_,
+      add.sd = NA_real_,
+      omega_eta_cl_var = NA_real_,
+      omega_eta_vc_var = NA_real_,
+      omega_eta_q_var = NA_real_,
+      omega_eta_vp_var = NA_real_,
+      AIC = NA_real_,
+      BIC = NA_real_,
+      logLik = NA_real_,
+      objf = NA_real_
+    )
+  }
+}
+
+bootstrap_results <- lapply(seq_len(n_boot), fit_one_bootstrap) %>%
+  bind_rows()
+
+write_csv(bootstrap_results, bootstrap_results_path)
+
+kable(head(bootstrap_results, 20), digits = 4, caption = "Bootstrap Replicate Results Preview")
+```
+
+# Bootstrap Summary
+
+```{r bootstrap-summary}
+bootstrap_summary <- bootstrap_results %>%
+  summarise(
+    attempted_replicates = n_boot,
+    successful_replicates = sum(status == "success", na.rm = TRUE),
+    failed_replicates = sum(status != "success", na.rm = TRUE),
+    success_rate_percent = 100 * successful_replicates / attempted_replicates
+  )
+
+write_csv(
+  bootstrap_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_summary.csv")
+)
+
+kable(bootstrap_summary, digits = 2, caption = "Final Bootstrap Summary")
+```
+
+# Bootstrap Parameter Uncertainty
+
+```{r bootstrap-parameter-uncertainty}
+parameter_columns <- c(
+  "CL",
+  "Vc",
+  "Q",
+  "Vp",
+  "prop.sd",
+  "omega_eta_cl_var",
+  "omega_eta_vc_var"
+)
+
+successful_bootstrap <- bootstrap_results %>%
+  filter(status == "success")
+
+bootstrap_uncertainty <- successful_bootstrap %>%
+  select(all_of(parameter_columns)) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "parameter",
+    values_to = "bootstrap_estimate"
+  ) %>%
+  group_by(parameter) %>%
+  summarise(
+    n_success = sum(is.finite(bootstrap_estimate)),
+    bootstrap_mean = mean(bootstrap_estimate, na.rm = TRUE),
+    bootstrap_median = median(bootstrap_estimate, na.rm = TRUE),
+    bootstrap_sd = sd(bootstrap_estimate, na.rm = TRUE),
+    bootstrap_p2_5 = quantile(bootstrap_estimate, 0.025, na.rm = TRUE),
+    bootstrap_p97_5 = quantile(bootstrap_estimate, 0.975, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+base_long <- base_estimates %>%
+  select(all_of(parameter_columns)) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "parameter",
+    values_to = "final_estimate"
+  )
+
+bootstrap_uncertainty <- bootstrap_uncertainty %>%
+  left_join(base_long, by = "parameter") %>%
+  mutate(
+    percent_bias_vs_final = 100 * (bootstrap_median - final_estimate) / final_estimate,
+    final_inside_95ci = final_estimate >= bootstrap_p2_5 & final_estimate <= bootstrap_p97_5
+  )
+
+write_csv(
+  bootstrap_uncertainty,
+  file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_parameter_uncertainty.csv")
+)
+
+kable(bootstrap_uncertainty, digits = 4, caption = "Final Bootstrap Parameter Uncertainty")
+```
+
+# Parameter Recovery versus Simulation Truth
+
+```{r parameter-recovery-vs-truth}
+truth_long <- truth_reference %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "truth_parameter",
+    values_to = "truth_median"
+  ) %>%
+  mutate(
+    parameter = case_when(
+      truth_parameter == "CL_truth_median" ~ "CL",
+      truth_parameter == "Vc_truth_median" ~ "Vc",
+      truth_parameter == "Q_truth_median" ~ "Q",
+      truth_parameter == "Vp_truth_median" ~ "Vp",
+      TRUE ~ truth_parameter
+    )
+  ) %>%
+  select(parameter, truth_median)
+
+parameter_recovery <- bootstrap_uncertainty %>%
+  filter(parameter %in% c("CL", "Vc", "Q", "Vp")) %>%
+  left_join(truth_long, by = "parameter") %>%
+  mutate(
+    final_percent_error_vs_truth = 100 * (final_estimate - truth_median) / truth_median,
+    bootstrap_median_percent_error_vs_truth = 100 * (bootstrap_median - truth_median) / truth_median
+  )
+
+write_csv(
+  parameter_recovery,
+  file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_parameter_recovery_vs_truth.csv")
+)
+
+kable(parameter_recovery, digits = 4, caption = "Parameter Recovery versus Simulation Truth")
+```
+
+# Bootstrap Distribution Figures
+
+```{r bootstrap-distribution-figures}
+bootstrap_long <- successful_bootstrap %>%
+  select(replicate, all_of(parameter_columns)) %>%
+  pivot_longer(
+    cols = all_of(parameter_columns),
+    names_to = "parameter",
+    values_to = "estimate"
+  )
+
+for (param in parameter_columns) {
+  plot_data <- bootstrap_long %>%
+    filter(parameter == param, is.finite(estimate))
+
+  if (nrow(plot_data) > 0) {
+    p <- ggplot(plot_data, aes(x = estimate)) +
+      geom_histogram(bins = 25) +
+      labs(
+        title = paste("Bootstrap Distribution:", param),
+        x = param,
+        y = "Count"
+      ) +
+      theme_bw()
+
+    ggsave(
+      file.path(figures_dir, paste0("iv_bolus_2cmt_final_bootstrap_distribution_", make.names(param), ".png")),
+      p,
+      width = 6,
+      height = 5,
+      dpi = 300
+    )
+
+    print(p)
+  }
+}
+```
+
+# Failed Bootstrap Log
+
+```{r failed-bootstrap-log}
+failed_bootstrap_log <- bootstrap_results %>%
+  filter(status != "success") %>%
+  select(replicate, status, error_message)
+
+write_csv(
+  failed_bootstrap_log,
+  file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_failed_replicates.csv")
+)
+
+if (nrow(failed_bootstrap_log) > 0) {
+  kable(failed_bootstrap_log, caption = "Failed Bootstrap Replicates")
+} else {
+  cat("No failed bootstrap replicates.\n")
+}
+```
+
+# Final Bootstrap Interpretation
+
+```{r final-bootstrap-interpretation}
+success_rate <- bootstrap_summary$success_rate_percent[[1]]
+
+bootstrap_status <- case_when(
+  success_rate >= 95 ~ "Acceptable bootstrap stability",
+  success_rate >= 80 ~ "Moderate bootstrap stability; review failed fits",
+  TRUE ~ "Bootstrap stability concern; review model and data resampling"
+)
+
+parameters_flagged <- bootstrap_uncertainty %>%
+  filter(
+    !final_inside_95ci |
+      abs(percent_bias_vs_final) > 20 |
+      !is.finite(bootstrap_median)
+  )
+
+final_bootstrap_interpretation <- tibble(
+  item = c(
+    "Bootstrap replicates attempted",
+    "Bootstrap success rate",
+    "Bootstrap status",
+    "Parameters flagged",
+    "Primary interpretation",
+    "Recommended next step"
+  ),
+  value = c(
+    as.character(n_boot),
+    paste0(round(success_rate, 1), "%"),
+    bootstrap_status,
+    as.character(nrow(parameters_flagged)),
+    "Bootstrap parameter uncertainty was estimated for the final IV bolus 2CMT model without retained covariates.",
+    "Review confidence intervals, failed replicate log, and parameter recovery table before finalizing the model qualification report."
+  )
+)
+
+write_csv(
+  final_bootstrap_interpretation,
+  file.path(tables_dir, "iv_bolus_2cmt_final_bootstrap_interpretation.csv")
+)
+
+kable(final_bootstrap_interpretation, caption = "Final Bootstrap Interpretation")
+```
+
+# Session Info
+
+```{r session-info}
+sessionInfo()
+```
