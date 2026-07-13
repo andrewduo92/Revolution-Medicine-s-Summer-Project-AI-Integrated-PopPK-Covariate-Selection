@@ -1,0 +1,14 @@
+parameter,base_estimate
+CL,5.213519453268904
+Vc,21.8307886087771
+Q,2.997985169225542
+Vp,30.50230427932698
+prop.sd,0.16454548537215535
+add.sd,NA
+omega_eta_cl_var,NA
+omega_eta_vc_var,NA
+omega_eta_q_var,NA
+omega_eta_vp_var,NA
+AIC,-188.72451205681068
+BIC,-156.86694971150683
+OBJF,-1489.2384585433524

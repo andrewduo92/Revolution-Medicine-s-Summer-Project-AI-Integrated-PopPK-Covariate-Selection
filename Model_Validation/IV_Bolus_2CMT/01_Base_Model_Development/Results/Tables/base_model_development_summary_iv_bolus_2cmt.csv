@@ -1,0 +1,2 @@
+workflow,selected_candidate_id,selected_iiv_structure,selected_residual_error,selected_estimator,selected_BIC,selected_AIC,selected_OBJF,selected_fit_file,next_step
+IV bolus 2CMT base model development,FOCEi__proportional__CL_Vc,CL_Vc,proportional,focei,-156.86694971150683,-188.72451205681068,-1489.2384585433524,/home/aduong/AI-integrated-PopPK-model/Model_Validation/IV_Bolus_2CMT/01_Base_Model_Development/Results/Fits/selected_focei_base_model_iv_bolus_2cmt.rds,Proceed to parameter uncertainty and formal GOF diagnostics before SCM.

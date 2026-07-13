@@ -1,0 +1,872 @@
+---
+title: "Base Model Development: IV Bolus Two-Compartment PopPK Model"
+author: "AI-integrated PopPK Model Project"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# Overview
+
+This R Markdown develops the base population pharmacokinetic model for the IV bolus two-compartment synthetic cohort.
+
+The IV bolus model is optimized as a two-compartment disposition model with dose input directly into the central compartment. Unlike the oral 2CMT model, this model does not include a depot compartment or first-order absorption parameter KA.
+
+The goals are to:
+
+1. Load the IV bolus synthetic cohort.
+2. Prepare the dataset for `nlmixr2`.
+3. Fit candidate IV bolus 2CMT base models with different residual error and IIV structures.
+4. Select the provisional FOCEi base model using fit quality, plausibility, and BIC.
+5. Save the selected base model for parameter uncertainty, GOF, VPC, SCM, and final qualification.
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(nlmixr2)
+library(rxode2)
+library(knitr)
+```
+
+# Directory setup
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate repository root containing Synthetic_Cohort and Model_Validation.")
+    }
+
+    current <- parent
+  }
+}
+
+locate_iv_data_file <- function(repo_root) {
+  iv_cohort_dir <- file.path(
+    repo_root,
+    "Synthetic_Cohort",
+    "Updated_Scaled_Syn_Cohort_2_Cmpt_IV_Bolus"
+  )
+
+  preferred_file <- file.path(iv_cohort_dir, "updated_sim_data.csv")
+
+  if (file.exists(preferred_file)) {
+    return(preferred_file)
+  }
+
+  if (!dir.exists(iv_cohort_dir)) {
+    stop("Could not find IV bolus cohort directory: ", iv_cohort_dir)
+  }
+
+  csv_files <- list.files(
+    iv_cohort_dir,
+    pattern = "\\.csv$",
+    full.names = TRUE,
+    recursive = TRUE
+  )
+
+  if (length(csv_files) == 0) {
+    stop("No CSV files found in IV bolus cohort directory: ", iv_cohort_dir)
+  }
+
+  csv_files[1]
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "01_Base_Model_Development"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+fits_dir <- file.path(results_dir, "Fits")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(fits_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+
+iv_data_file <- locate_iv_data_file(repo_root)
+
+cat("Repository root:", repo_root, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("IV data file:", iv_data_file, "\n")
+```
+
+# Load IV bolus synthetic cohort
+
+```{r load-data, message=FALSE, warning=FALSE}
+sim_data_raw <- readr::read_csv(iv_data_file, show_col_types = FALSE)
+
+required_columns <- c(
+  "ID", "time", "DV", "AGE", "SEX", "WT", "CRCL", "ECOG",
+  "ALB", "HGB", "CL", "Vc", "Q", "Vp"
+)
+
+missing_columns <- setdiff(required_columns, names(sim_data_raw))
+
+if (length(missing_columns) > 0) {
+  stop("Missing required columns: ", paste(missing_columns, collapse = ", "))
+}
+
+data_summary <- tibble(
+  source_file = iv_data_file,
+  n_subjects = n_distinct(sim_data_raw$ID),
+  n_observations = nrow(sim_data_raw),
+  min_time = min(sim_data_raw$time, na.rm = TRUE),
+  max_time = max(sim_data_raw$time, na.rm = TRUE),
+  min_DV = min(sim_data_raw$DV, na.rm = TRUE),
+  max_DV = max(sim_data_raw$DV, na.rm = TRUE)
+)
+
+readr::write_csv(
+  data_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_base_model_data_summary.csv")
+)
+
+kable(data_summary, digits = 3, caption = "IV Bolus 2CMT Data Summary")
+```
+
+# Prepare nlmixr2 dataset
+
+The IV bolus synthetic cohort is modeled with direct dose input into the central compartment.
+
+For `nlmixr2`, the dataset is prepared with:
+
+```text
+CMT = 1 for central compartment dose records
+CMT = 1 for central concentration observations
+EVID = 1 for dose records
+EVID = 0 for observation records
+```
+
+```{r prepare-nlmixr2-data, message=FALSE, warning=FALSE}
+optional_covariates <- c("ALT", "AST", "PRIOR_IO", "PRIOR_DOCETAXEL", "SMOKING_HISTORY", "LIVER_METS", "TARGET_LESION_SUM")
+missing_optional_covariates <- setdiff(optional_covariates, names(sim_data_raw))
+
+for (col in missing_optional_covariates) {
+  sim_data_raw[[col]] <- NA_real_
+}
+
+subject_covariates <- sim_data_raw %>%
+  arrange(ID, time) %>%
+  group_by(ID) %>%
+  slice(1) %>%
+  ungroup() %>%
+  transmute(
+    ID,
+    AGE,
+    SEX,
+    WT,
+    CRCL,
+    ECOG,
+    ALB,
+    HGB,
+    ALT,
+    AST,
+    PRIOR_IO,
+    PRIOR_DOCETAXEL,
+    SMOKING_HISTORY,
+    LIVER_METS,
+    TARGET_LESION_SUM,
+    CL,
+    Vc,
+    Q,
+    Vp
+  )
+
+subject_covariates <- subject_covariates %>%
+  mutate(
+    SEX_MALE = case_when(
+      as.character(SEX) %in% c("Male", "M", "1", "male", "MALE") ~ 1,
+      as.character(SEX) %in% c("Female", "F", "0", "female", "FEMALE") ~ 0,
+      TRUE ~ NA_real_
+    ),
+    ECOG1 = case_when(
+      as.character(ECOG) %in% c("1", "ECOG1", "PS1") ~ 1,
+      as.character(ECOG) %in% c("0", "ECOG0", "PS0") ~ 0,
+      TRUE ~ as.numeric(ECOG)
+    )
+  )
+
+dose_amount <- 100
+
+dose_records <- subject_covariates %>%
+  transmute(
+    ID,
+    TIME = 0,
+    DV = NA_real_,
+    AMT = dose_amount,
+    EVID = 1,
+    CMT = 1,
+    MDV = 1,
+    AGE,
+    SEX_MALE,
+    WT,
+    CRCL,
+    ECOG1,
+    ALB,
+    HGB,
+    CL,
+    Vc,
+    Q,
+    Vp
+  )
+
+obs_records <- sim_data_raw %>%
+  left_join(
+    subject_covariates %>%
+      select(ID, SEX_MALE, ECOG1),
+    by = "ID"
+  ) %>%
+  transmute(
+    ID,
+    TIME = time,
+    DV = DV,
+    AMT = 0,
+    EVID = 0,
+    CMT = 1,
+    MDV = 0,
+    AGE,
+    SEX_MALE,
+    WT,
+    CRCL,
+    ECOG1,
+    ALB,
+    HGB,
+    CL,
+    Vc,
+    Q,
+    Vp
+  )
+
+pk_data <- bind_rows(dose_records, obs_records) %>%
+  arrange(ID, TIME, desc(EVID)) %>%
+  mutate(
+    ID = as.integer(ID),
+    TIME = as.numeric(TIME),
+    DV = as.numeric(DV),
+    AMT = as.numeric(AMT),
+    EVID = as.integer(EVID),
+    CMT = as.integer(CMT),
+    MDV = as.integer(MDV)
+  )
+
+pk_data_check <- tibble(
+  n_subjects = n_distinct(pk_data$ID),
+  n_rows = nrow(pk_data),
+  n_dose_records = sum(pk_data$EVID == 1),
+  n_observation_records = sum(pk_data$EVID == 0),
+  dose_amount = dose_amount,
+  dose_cmt = 1,
+  observation_cmt = 1,
+  missing_DV_observations = sum(is.na(pk_data$DV[pk_data$EVID == 0]))
+)
+
+readr::write_csv(
+  pk_data_check,
+  file.path(tables_dir, "iv_bolus_2cmt_nlmixr2_dataset_check.csv")
+)
+
+kable(pk_data_check, caption = "nlmixr2 Dataset Check")
+```
+
+# Starting values from simulation truth
+
+```{r starting-values}
+pk_start_values <- subject_covariates %>%
+  summarise(
+    CL_pop = median(CL, na.rm = TRUE),
+    Vc_pop = median(Vc, na.rm = TRUE),
+    Q_pop  = median(Q, na.rm = TRUE),
+    Vp_pop = median(Vp, na.rm = TRUE)
+  )
+
+CL_pop <- pk_start_values$CL_pop
+Vc_pop <- pk_start_values$Vc_pop
+Q_pop  <- pk_start_values$Q_pop
+Vp_pop <- pk_start_values$Vp_pop
+
+readr::write_csv(
+  pk_start_values,
+  file.path(tables_dir, "iv_bolus_2cmt_starting_values.csv")
+)
+
+kable(pk_start_values, digits = 3, caption = "Starting Values from Simulation Truth Columns")
+```
+
+# Helper functions
+
+```{r helper-functions, message=FALSE, warning=FALSE}
+focei_control <- foceiControl(
+  print = 1,
+  maxOuterIterations = 5000,
+  maxInnerIterations = 1000,
+  seed = 20260706
+)
+
+saem_control <- saemControl(
+  seed = 20260706,
+  nBurn = 500,
+  nEm = 1000,
+  print = 100
+)
+
+safe_fit_stat <- function(fit, stat = c("objf", "aic", "bic")) {
+  stat <- match.arg(stat)
+
+  if (inherits(fit, "failed_fit")) {
+    return(NA_real_)
+  }
+
+  out <- tryCatch(
+    {
+      if (stat == "objf") {
+        if (!is.null(fit$objf)) {
+          fit$objf
+        } else if (!is.null(fit$objective)) {
+          fit$objective
+        } else {
+          NA_real_
+        }
+      } else if (stat == "aic") {
+        AIC(fit)
+      } else if (stat == "bic") {
+        BIC(fit)
+      }
+    },
+    error = function(e) NA_real_
+  )
+
+  as.numeric(out)
+}
+
+make_file_safe <- function(x) {
+  x %>%
+    stringr::str_replace_all("[^A-Za-z0-9_]+", "_") %>%
+    stringr::str_replace_all("_+", "_") %>%
+    stringr::str_replace_all("^_|_$", "")
+}
+
+extract_fixed_parameters <- function(fit) {
+  if (inherits(fit, "failed_fit")) {
+    return(
+      tibble(
+        CL_est = NA_real_,
+        Vc_est = NA_real_,
+        Q_est = NA_real_,
+        Vp_est = NA_real_,
+        prop_sd_est = NA_real_,
+        add_sd_est = NA_real_
+      )
+    )
+  }
+
+  fx <- tryCatch(fixef(fit), error = function(e) NULL)
+
+  if (is.null(fx)) {
+    return(
+      tibble(
+        CL_est = NA_real_,
+        Vc_est = NA_real_,
+        Q_est = NA_real_,
+        Vp_est = NA_real_,
+        prop_sd_est = NA_real_,
+        add_sd_est = NA_real_
+      )
+    )
+  }
+
+  get_exp_param <- function(name) {
+    if (name %in% names(fx) && is.finite(fx[[name]])) {
+      exp(fx[[name]])
+    } else {
+      NA_real_
+    }
+  }
+
+  get_param <- function(name) {
+    if (name %in% names(fx) && is.finite(fx[[name]])) {
+      as.numeric(fx[[name]])
+    } else {
+      NA_real_
+    }
+  }
+
+  tibble(
+    CL_est = get_exp_param("tcl"),
+    Vc_est = get_exp_param("tvc"),
+    Q_est = get_exp_param("tq"),
+    Vp_est = get_exp_param("tvp"),
+    prop_sd_est = get_param("prop.sd"),
+    add_sd_est = get_param("add.sd")
+  )
+}
+
+summarize_base_fit_validity <- function(fit) {
+  if (inherits(fit, "failed_fit")) {
+    return(
+      list(
+        valid = FALSE,
+        notes = paste0("fit_failed: ", fit$error)
+      )
+    )
+  }
+
+  params <- extract_fixed_parameters(fit)
+
+  notes <- c()
+
+  check_range <- function(value, lower, upper, label) {
+    if (!is.finite(value)) {
+      return(paste0(label, "_nonfinite"))
+    }
+
+    if (value <= lower || value >= upper) {
+      return(paste0(label, "_out_of_range_", signif(value, 4)))
+    }
+
+    NA_character_
+  }
+
+  range_notes <- c(
+    check_range(params$CL_est, 0.5, 20, "CL"),
+    check_range(params$Vc_est, 2, 100, "Vc"),
+    check_range(params$Q_est, 0.1, 20, "Q"),
+    check_range(params$Vp_est, 2, 150, "Vp")
+  )
+
+  if (!is.na(params$prop_sd_est)) {
+    range_notes <- c(
+      range_notes,
+      check_range(params$prop_sd_est, 0.001, 1, "prop_sd")
+    )
+  }
+
+  if (!is.na(params$add_sd_est)) {
+    range_notes <- c(
+      range_notes,
+      check_range(params$add_sd_est, 0.0001, 10, "add_sd")
+    )
+  }
+
+  notes <- c(notes, range_notes[!is.na(range_notes)])
+
+  valid <- length(notes) == 0
+
+  list(
+    valid = valid,
+    notes = ifelse(valid, "valid", paste(notes, collapse = "; "))
+  )
+}
+
+build_iv_bolus_2cmt_base_model <- function(
+  iiv_structure = c("CL_Vc", "CL_Vc_Q_Vp"),
+  residual_error = c("proportional", "additive", "combined")
+) {
+  iiv_structure <- match.arg(iiv_structure)
+  residual_error <- match.arg(residual_error)
+
+  has_eta_cl <- iiv_structure %in% c("CL_Vc", "CL_Vc_Q_Vp")
+  has_eta_vc <- iiv_structure %in% c("CL_Vc", "CL_Vc_Q_Vp")
+  has_eta_q  <- iiv_structure %in% c("CL_Vc_Q_Vp")
+  has_eta_vp <- iiv_structure %in% c("CL_Vc_Q_Vp")
+
+  ini_lines <- c(
+    "tcl <- log(CL_pop)",
+    "tvc <- log(Vc_pop)",
+    "tq  <- log(Q_pop)",
+    "tvp <- log(Vp_pop)"
+  )
+
+  omega_lines <- c()
+  if (has_eta_cl) omega_lines <- c(omega_lines, "eta.cl ~ 0.1")
+  if (has_eta_vc) omega_lines <- c(omega_lines, "eta.vc ~ 0.1")
+  if (has_eta_q)  omega_lines <- c(omega_lines, "eta.q  ~ 0.1")
+  if (has_eta_vp) omega_lines <- c(omega_lines, "eta.vp ~ 0.1")
+
+  residual_lines <- switch(
+    residual_error,
+    proportional = c("prop.sd <- 0.15"),
+    additive = c("add.sd <- 0.1"),
+    combined = c("prop.sd <- 0.15", "add.sd <- 0.1")
+  )
+
+  model_lines <- c(
+    if (has_eta_cl) "CL <- exp(tcl + eta.cl)" else "CL <- exp(tcl)",
+    if (has_eta_vc) "Vc <- exp(tvc + eta.vc)" else "Vc <- exp(tvc)",
+    if (has_eta_q)  "Q  <- exp(tq  + eta.q)"  else "Q  <- exp(tq)",
+    if (has_eta_vp) "Vp <- exp(tvp + eta.vp)" else "Vp <- exp(tvp)"
+  )
+
+  residual_model_line <- switch(
+    residual_error,
+    proportional = "cp ~ prop(prop.sd)",
+    additive = "cp ~ add(add.sd)",
+    combined = "cp ~ add(add.sd) + prop(prop.sd)"
+  )
+
+  ode_lines <- c(
+    "k10 <- CL / Vc",
+    "k12 <- Q  / Vc",
+    "k21 <- Q  / Vp",
+    "d/dt(centr) = -k10 * centr - k12 * centr + k21 * peri",
+    "d/dt(peri)  =  k12 * centr - k21 * peri",
+    "cp = centr / Vc",
+    residual_model_line
+  )
+
+  model_text <- paste0(
+    "function() {\n",
+    "  ini({\n",
+    paste0("    ", c(ini_lines, omega_lines, residual_lines), collapse = "\n"),
+    "\n  })\n",
+    "  model({\n",
+    paste0("    ", c(model_lines, ode_lines), collapse = "\n"),
+    "\n  })\n",
+    "}"
+  )
+
+  eval(parse(text = model_text))
+}
+
+fit_base_candidate <- function(
+  candidate_id,
+  description,
+  iiv_structure,
+  residual_error,
+  estimator = c("focei", "saem")
+) {
+  estimator <- match.arg(estimator)
+
+  model_fun <- build_iv_bolus_2cmt_base_model(
+    iiv_structure = iiv_structure,
+    residual_error = residual_error
+  )
+
+  cat("\n============================================================\n")
+  cat("IV BOLUS 2CMT BASE MODEL FIT\n")
+  cat("Candidate:", candidate_id, "\n")
+  cat("Description:", description, "\n")
+  cat("Estimator:", estimator, "\n")
+  cat("IIV structure:", iiv_structure, "\n")
+  cat("Residual error:", residual_error, "\n")
+  cat("Started:", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n")
+  cat("============================================================\n")
+
+  start_time <- Sys.time()
+
+  fit <- tryCatch(
+    {
+      nlmixr2(
+        model_fun,
+        data = pk_data,
+        est = estimator,
+        control = if (estimator == "focei") focei_control else saem_control
+      )
+    },
+    error = function(e) {
+      structure(
+        list(error = conditionMessage(e)),
+        class = "failed_fit"
+      )
+    }
+  )
+
+  finish_time <- Sys.time()
+  runtime_min <- as.numeric(difftime(finish_time, start_time, units = "mins"))
+
+  fit_file <- file.path(fits_dir, paste0(make_file_safe(candidate_id), ".rds"))
+  saveRDS(fit, fit_file)
+
+  fixed_params <- extract_fixed_parameters(fit)
+  validity <- summarize_base_fit_validity(fit)
+
+  result <- tibble(
+    candidate_id = candidate_id,
+    description = description,
+    estimator = estimator,
+    iiv_structure = iiv_structure,
+    residual_error = residual_error,
+    fit_success = !inherits(fit, "failed_fit"),
+    fit_valid = validity$valid,
+    fit_validity_notes = validity$notes,
+    error_message = ifelse(inherits(fit, "failed_fit"), fit$error, NA_character_),
+    OBJF = safe_fit_stat(fit, "objf"),
+    AIC = safe_fit_stat(fit, "aic"),
+    BIC = safe_fit_stat(fit, "bic"),
+    runtime_min = runtime_min,
+    fit_file = fit_file
+  ) %>%
+    bind_cols(fixed_params)
+
+  list(fit = fit, result = result)
+}
+```
+
+# Candidate base model plan
+
+The FOCEi grid is used for primary base model comparison. SAEM is used afterward as an estimator sensitivity check for the selected FOCEi candidate.
+
+```{r candidate-plan}
+focei_candidates <- tidyr::crossing(
+  residual_error = c("proportional", "additive", "combined"),
+  iiv_structure = c("CL_Vc", "CL_Vc_Q_Vp")
+) %>%
+  mutate(
+    candidate_id = paste("FOCEi", residual_error, iiv_structure, sep = "__"),
+    estimator = "focei",
+    description = paste("IV bolus 2CMT", residual_error, "error", iiv_structure, "IIV")
+  ) %>%
+  select(candidate_id, description, estimator, iiv_structure, residual_error)
+
+readr::write_csv(
+  focei_candidates,
+  file.path(tables_dir, "iv_bolus_2cmt_base_model_candidate_plan.csv")
+)
+
+kable(focei_candidates, caption = "FOCEi Base Model Candidate Plan")
+```
+
+# Fit FOCEi base model candidates
+
+```{r fit-focei-base-candidates, message=FALSE, warning=FALSE}
+focei_fit_results <- vector("list", nrow(focei_candidates))
+
+for (i in seq_len(nrow(focei_candidates))) {
+  candidate <- focei_candidates[i, ]
+
+  focei_fit_results[[i]] <- fit_base_candidate(
+    candidate_id = candidate$candidate_id,
+    description = candidate$description,
+    iiv_structure = candidate$iiv_structure,
+    residual_error = candidate$residual_error,
+    estimator = "focei"
+  )
+}
+
+focei_base_model_comparison <- purrr::map_dfr(focei_fit_results, "result") %>%
+  arrange(fit_valid, BIC)
+
+readr::write_csv(
+  focei_base_model_comparison,
+  file.path(tables_dir, "focei_base_model_comparison_iv_bolus_2cmt.csv")
+)
+
+kable(
+  focei_base_model_comparison %>%
+    select(candidate_id, fit_success, fit_valid, fit_validity_notes, OBJF, AIC, BIC, runtime_min, everything()),
+  digits = 3,
+  caption = "FOCEi Base Model Comparison"
+)
+```
+
+# Select provisional FOCEi base model
+
+The provisional FOCEi base model is selected as the valid candidate with the lowest BIC.
+
+```{r select-provisional-focei-base-model}
+valid_focei_candidates <- focei_base_model_comparison %>%
+  filter(
+    fit_success,
+    fit_valid,
+    is.finite(BIC)
+  )
+
+if (nrow(valid_focei_candidates) == 0) {
+  stop("No valid FOCEi base model candidates were available for selection.")
+}
+
+selected_focei_summary <- valid_focei_candidates %>%
+  arrange(BIC) %>%
+  slice(1) %>%
+  mutate(selection_rule = "Lowest BIC among valid FOCEi candidates")
+
+selected_focei_fit <- readRDS(selected_focei_summary$fit_file[1])
+
+selected_fit_file <- file.path(
+  fits_dir,
+  "selected_focei_base_model_iv_bolus_2cmt.rds"
+)
+
+saveRDS(selected_focei_fit, selected_fit_file)
+
+readr::write_csv(
+  selected_focei_summary,
+  file.path(tables_dir, "selected_focei_base_model_summary_iv_bolus_2cmt.csv")
+)
+
+kable(
+  selected_focei_summary,
+  digits = 3,
+  caption = "Selected FOCEi Base Model"
+)
+```
+
+# SAEM sensitivity fit for selected base model
+
+```{r saem-sensitivity-fit, message=FALSE, warning=FALSE}
+saem_candidate_id <- paste(
+  "SAEM",
+  selected_focei_summary$residual_error[1],
+  selected_focei_summary$iiv_structure[1],
+  sep = "__"
+)
+
+saem_sensitivity_fit_result <- fit_base_candidate(
+  candidate_id = saem_candidate_id,
+  description = "SAEM sensitivity fit using selected FOCEi base model structure",
+  iiv_structure = selected_focei_summary$iiv_structure[1],
+  residual_error = selected_focei_summary$residual_error[1],
+  estimator = "saem"
+)
+
+saem_sensitivity_summary <- saem_sensitivity_fit_result$result %>%
+  mutate(reference_focei_candidate_id = selected_focei_summary$candidate_id[1])
+
+readr::write_csv(
+  saem_sensitivity_summary,
+  file.path(tables_dir, "saem_sensitivity_summary_iv_bolus_2cmt.csv")
+)
+
+kable(saem_sensitivity_summary, digits = 3, caption = "SAEM Sensitivity Summary")
+```
+
+# Parameter plausibility for selected base model
+
+```{r selected-parameter-plausibility}
+selected_fixed_params <- extract_fixed_parameters(selected_focei_fit)
+selected_validity <- summarize_base_fit_validity(selected_focei_fit)
+
+selected_parameter_plausibility <- selected_fixed_params %>%
+  mutate(
+    candidate_id = selected_focei_summary$candidate_id[1],
+    fit_valid = selected_validity$valid,
+    fit_validity_notes = selected_validity$notes
+  ) %>%
+  select(candidate_id, fit_valid, fit_validity_notes, everything())
+
+readr::write_csv(
+  selected_parameter_plausibility,
+  file.path(tables_dir, "selected_base_model_parameter_plausibility_iv_bolus_2cmt.csv")
+)
+
+kable(selected_parameter_plausibility, digits = 3, caption = "Selected Base Model Parameter Plausibility")
+```
+
+# Quick base-model diagnostic plots
+
+```{r quick-diagnostic-plots, message=FALSE, warning=FALSE, fig.width=7, fig.height=5}
+selected_fit_table <- tryCatch(
+  as_tibble(selected_focei_fit),
+  error = function(e) tibble()
+)
+
+if (nrow(selected_fit_table) > 0) {
+  readr::write_csv(
+    selected_fit_table,
+    file.path(tables_dir, "selected_focei_base_model_fit_table_iv_bolus_2cmt.csv")
+  )
+
+  obs_fit_table <- selected_fit_table %>%
+    filter(!is.na(DV), !is.na(PRED), !is.na(IPRED))
+
+  p_dv_pred <- obs_fit_table %>%
+    ggplot(aes(x = PRED, y = DV)) +
+    geom_point(alpha = 0.5) +
+    geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+    labs(
+      title = "Selected IV Bolus 2CMT Base Model: DV vs PRED",
+      x = "Population Prediction",
+      y = "Observed DV"
+    ) +
+    theme_bw()
+
+  p_dv_ipred <- obs_fit_table %>%
+    ggplot(aes(x = IPRED, y = DV)) +
+    geom_point(alpha = 0.5) +
+    geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+    labs(
+      title = "Selected IV Bolus 2CMT Base Model: DV vs IPRED",
+      x = "Individual Prediction",
+      y = "Observed DV"
+    ) +
+    theme_bw()
+
+  p_cwres_time <- obs_fit_table %>%
+    ggplot(aes(x = TIME, y = CWRES)) +
+    geom_point(alpha = 0.5) +
+    geom_hline(yintercept = 0, linetype = "dashed") +
+    geom_hline(yintercept = c(-2, 2), linetype = "dotted") +
+    labs(
+      title = "Selected IV Bolus 2CMT Base Model: CWRES vs Time",
+      x = "Time",
+      y = "CWRES"
+    ) +
+    theme_bw()
+
+  ggsave(file.path(figures_dir, "selected_iv_bolus_2cmt_dv_vs_pred.png"), p_dv_pred, width = 7, height = 5, dpi = 300)
+  ggsave(file.path(figures_dir, "selected_iv_bolus_2cmt_dv_vs_ipred.png"), p_dv_ipred, width = 7, height = 5, dpi = 300)
+  ggsave(file.path(figures_dir, "selected_iv_bolus_2cmt_cwres_vs_time.png"), p_cwres_time, width = 7, height = 5, dpi = 300)
+
+  p_dv_pred
+  p_dv_ipred
+  p_cwres_time
+} else {
+  cat("Selected fit table could not be extracted.\n")
+}
+```
+
+# Base model development summary
+
+```{r base-model-development-summary}
+base_model_development_summary <- tibble(
+  workflow = "IV bolus 2CMT base model development",
+  selected_candidate_id = selected_focei_summary$candidate_id[1],
+  selected_iiv_structure = selected_focei_summary$iiv_structure[1],
+  selected_residual_error = selected_focei_summary$residual_error[1],
+  selected_estimator = "focei",
+  selected_BIC = selected_focei_summary$BIC[1],
+  selected_AIC = selected_focei_summary$AIC[1],
+  selected_OBJF = selected_focei_summary$OBJF[1],
+  selected_fit_file = selected_fit_file,
+  next_step = "Proceed to parameter uncertainty and formal GOF diagnostics before SCM."
+)
+
+readr::write_csv(
+  base_model_development_summary,
+  file.path(tables_dir, "base_model_development_summary_iv_bolus_2cmt.csv")
+)
+
+kable(
+  base_model_development_summary,
+  digits = 3,
+  caption = "Base Model Development Summary"
+)
+```
+
+# Session info
+
+```{r session-info}
+sessionInfo()
+```

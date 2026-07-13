@@ -1,0 +1,7 @@
+candidate_id,description,estimator,iiv_structure,residual_error
+FOCEi__additive__CL_Vc,IV bolus 2CMT additive error CL_Vc IIV,focei,CL_Vc,additive
+FOCEi__additive__CL_Vc_Q_Vp,IV bolus 2CMT additive error CL_Vc_Q_Vp IIV,focei,CL_Vc_Q_Vp,additive
+FOCEi__combined__CL_Vc,IV bolus 2CMT combined error CL_Vc IIV,focei,CL_Vc,combined
+FOCEi__combined__CL_Vc_Q_Vp,IV bolus 2CMT combined error CL_Vc_Q_Vp IIV,focei,CL_Vc_Q_Vp,combined
+FOCEi__proportional__CL_Vc,IV bolus 2CMT proportional error CL_Vc IIV,focei,CL_Vc,proportional
+FOCEi__proportional__CL_Vc_Q_Vp,IV bolus 2CMT proportional error CL_Vc_Q_Vp IIV,focei,CL_Vc_Q_Vp,proportional

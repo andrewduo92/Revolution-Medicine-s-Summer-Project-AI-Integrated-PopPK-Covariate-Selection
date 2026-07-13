@@ -1,0 +1,390 @@
+---
+title: "Data Checkout: IV Bolus Two-Compartment Synthetic PK Cohort"
+author: "AI-integrated PopPK Model Project"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# Overview
+
+This R Markdown performs a lightweight data checkout for the IV bolus two-compartment synthetic PK cohort.
+
+This document does not regenerate the synthetic cohort and does not fit a PopPK model. It verifies that the saved IV bolus cohort is ready for base model development.
+
+Expected source dataset location:
+
+```text
+Synthetic_Cohort/Updated_Scaled_Syn_Cohort_2_Cmpt_IV_Bolus/
+```
+
+The script searches this folder for the first CSV file if `updated_sim_data.csv` is not present.
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(knitr)
+```
+
+# Directory setup
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate repository root containing Synthetic_Cohort and Model_Validation.")
+    }
+
+    current <- parent
+  }
+}
+
+locate_iv_data_file <- function(repo_root) {
+  iv_cohort_dir <- file.path(
+    repo_root,
+    "Synthetic_Cohort",
+    "Updated_Scaled_Syn_Cohort_2_Cmpt_IV_Bolus"
+  )
+
+  preferred_file <- file.path(iv_cohort_dir, "updated_sim_data.csv")
+
+  if (file.exists(preferred_file)) {
+    return(preferred_file)
+  }
+
+  if (!dir.exists(iv_cohort_dir)) {
+    stop("Could not find IV bolus cohort directory: ", iv_cohort_dir)
+  }
+
+  csv_files <- list.files(
+    iv_cohort_dir,
+    pattern = "\\.csv$",
+    full.names = TRUE,
+    recursive = TRUE
+  )
+
+  if (length(csv_files) == 0) {
+    stop("No CSV files found in IV bolus cohort directory: ", iv_cohort_dir)
+  }
+
+  csv_files[1]
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "00_Data_Checkout"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+
+iv_data_file <- locate_iv_data_file(repo_root)
+
+cat("Repository root:", repo_root, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("IV bolus data file:", iv_data_file, "\n")
+```
+
+# Load IV bolus cohort
+
+```{r load-iv-cohort, message=FALSE, warning=FALSE}
+iv_data <- readr::read_csv(
+  iv_data_file,
+  show_col_types = FALSE
+)
+
+glimpse(iv_data)
+```
+
+# Required column check
+
+```{r required-column-check}
+required_columns <- c(
+  "ID",
+  "time",
+  "DV",
+  "AGE",
+  "SEX",
+  "WT",
+  "CRCL",
+  "ECOG",
+  "ALB",
+  "HGB",
+  "CL",
+  "Vc",
+  "Q",
+  "Vp",
+  "cp"
+)
+
+optional_columns <- c(
+  "PRIOR_IO",
+  "PRIOR_DOCETAXEL",
+  "SMOKING_HISTORY",
+  "LIVER_METS",
+  "ALT",
+  "AST",
+  "TARGET_LESION_SUM"
+)
+
+required_column_check <- tibble(
+  column = required_columns,
+  present = required_columns %in% names(iv_data),
+  required = TRUE
+)
+
+optional_column_check <- tibble(
+  column = optional_columns,
+  present = optional_columns %in% names(iv_data),
+  required = FALSE
+)
+
+column_check <- bind_rows(required_column_check, optional_column_check)
+
+readr::write_csv(
+  column_check,
+  file.path(tables_dir, "iv_bolus_2cmt_column_check.csv")
+)
+
+kable(
+  column_check,
+  caption = "Column Check"
+)
+
+missing_required_columns <- required_column_check %>%
+  filter(!present) %>%
+  pull(column)
+
+if (length(missing_required_columns) > 0) {
+  stop("Missing required columns: ", paste(missing_required_columns, collapse = ", "))
+}
+```
+
+# Data checkout summary
+
+```{r data-checkout-summary}
+data_checkout_summary <- tibble(
+  source_file = iv_data_file,
+  n_subjects = n_distinct(iv_data$ID),
+  n_observations = nrow(iv_data),
+  observations_per_subject_median = median(as.numeric(table(iv_data$ID))),
+  min_time = min(iv_data$time, na.rm = TRUE),
+  max_time = max(iv_data$time, na.rm = TRUE),
+  min_DV = min(iv_data$DV, na.rm = TRUE),
+  max_DV = max(iv_data$DV, na.rm = TRUE),
+  mean_DV = mean(iv_data$DV, na.rm = TRUE),
+  median_DV = median(iv_data$DV, na.rm = TRUE)
+)
+
+readr::write_csv(
+  data_checkout_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_data_checkout_summary.csv")
+)
+
+kable(
+  data_checkout_summary,
+  digits = 3,
+  caption = "IV Bolus 2CMT Data Checkout Summary"
+)
+```
+
+# Missingness summary
+
+```{r missingness-summary}
+missingness_summary <- iv_data %>%
+  summarise(
+    across(
+      everything(),
+      ~ sum(is.na(.x))
+    )
+  ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "variable",
+    values_to = "n_missing"
+  ) %>%
+  mutate(
+    pct_missing = 100 * n_missing / nrow(iv_data)
+  )
+
+readr::write_csv(
+  missingness_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_missingness_summary.csv")
+)
+
+kable(
+  missingness_summary,
+  digits = 2,
+  caption = "Missingness Summary"
+)
+```
+
+# Sampling schedule check
+
+```{r sampling-schedule-check}
+sampling_schedule <- iv_data %>%
+  count(time, name = "n_records") %>%
+  arrange(time)
+
+readr::write_csv(
+  sampling_schedule,
+  file.path(tables_dir, "iv_bolus_2cmt_sampling_schedule.csv")
+)
+
+kable(
+  sampling_schedule,
+  caption = "Sampling Schedule"
+)
+```
+
+# Concentration-time profile checks
+
+```{r concentration-summary}
+concentration_by_time <- iv_data %>%
+  group_by(time) %>%
+  summarise(
+    n = n(),
+    median_DV = median(DV, na.rm = TRUE),
+    mean_DV = mean(DV, na.rm = TRUE),
+    q05_DV = quantile(DV, 0.05, na.rm = TRUE),
+    q25_DV = quantile(DV, 0.25, na.rm = TRUE),
+    q75_DV = quantile(DV, 0.75, na.rm = TRUE),
+    q95_DV = quantile(DV, 0.95, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+readr::write_csv(
+  concentration_by_time,
+  file.path(tables_dir, "iv_bolus_2cmt_concentration_by_time.csv")
+)
+
+kable(
+  concentration_by_time,
+  digits = 3,
+  caption = "Concentration Summary by Time"
+)
+```
+
+```{r concentration-plots, fig.width=8, fig.height=5}
+set.seed(20260708)
+ids_to_plot <- sample(unique(iv_data$ID), size = min(40, n_distinct(iv_data$ID)))
+
+p_spaghetti <- iv_data %>%
+  filter(ID %in% ids_to_plot) %>%
+  ggplot(aes(x = time, y = DV, group = ID)) +
+  geom_line(alpha = 0.35) +
+  geom_point(alpha = 0.45, size = 0.8) +
+  labs(
+    title = "IV Bolus 2CMT: Individual Concentration-Time Profiles",
+    x = "Time",
+    y = "Concentration"
+  ) +
+  theme_bw()
+
+p_summary <- concentration_by_time %>%
+  ggplot(aes(x = time)) +
+  geom_ribbon(aes(ymin = q05_DV, ymax = q95_DV), alpha = 0.2) +
+  geom_ribbon(aes(ymin = q25_DV, ymax = q75_DV), alpha = 0.3) +
+  geom_line(aes(y = median_DV), linewidth = 1) +
+  geom_point(aes(y = median_DV), size = 1.5) +
+  labs(
+    title = "IV Bolus 2CMT: Median and Prediction Band by Time",
+    x = "Time",
+    y = "Concentration"
+  ) +
+  theme_bw()
+
+ggsave(file.path(figures_dir, "iv_bolus_2cmt_individual_profiles.png"), p_spaghetti, width = 8, height = 5, dpi = 300)
+ggsave(file.path(figures_dir, "iv_bolus_2cmt_concentration_summary_by_time.png"), p_summary, width = 8, height = 5, dpi = 300)
+
+p_spaghetti
+p_summary
+```
+
+# Simulation truth parameter summary
+
+```{r simulation-truth-summary}
+truth_parameter_summary <- iv_data %>%
+  group_by(ID) %>%
+  slice(1) %>%
+  ungroup() %>%
+  summarise(
+    CL_median = median(CL, na.rm = TRUE),
+    CL_mean = mean(CL, na.rm = TRUE),
+    Vc_median = median(Vc, na.rm = TRUE),
+    Vc_mean = mean(Vc, na.rm = TRUE),
+    Q_median = median(Q, na.rm = TRUE),
+    Q_mean = mean(Q, na.rm = TRUE),
+    Vp_median = median(Vp, na.rm = TRUE),
+    Vp_mean = mean(Vp, na.rm = TRUE)
+  )
+
+readr::write_csv(
+  truth_parameter_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_simulation_truth_parameter_summary.csv")
+)
+
+kable(
+  truth_parameter_summary,
+  digits = 3,
+  caption = "Simulation Truth Parameter Summary"
+)
+```
+
+# Checkout interpretation
+
+```{r checkout-interpretation}
+checkout_interpretation <- tibble(
+  item = c(
+    "Dataset status",
+    "Structural model implied by data",
+    "Dose input assumption",
+    "Required columns",
+    "Recommended next step"
+  ),
+  value = c(
+    "Dataset is available and passed required column checks.",
+    "Two-compartment IV bolus disposition model.",
+    "Dose should enter the central compartment directly; no depot or KA parameter is expected.",
+    ifelse(length(missing_required_columns) == 0, "All required columns present.", "Required columns missing."),
+    "Proceed to IV bolus 2CMT base model development."
+  )
+)
+
+readr::write_csv(
+  checkout_interpretation,
+  file.path(tables_dir, "iv_bolus_2cmt_data_checkout_interpretation.csv")
+)
+
+kable(checkout_interpretation, caption = "Data Checkout Interpretation")
+```
+
+# Session info
+
+```{r session-info}
+sessionInfo()
+```

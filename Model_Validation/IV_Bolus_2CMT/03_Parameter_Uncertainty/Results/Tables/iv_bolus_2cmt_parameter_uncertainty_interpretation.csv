@@ -1,0 +1,5 @@
+item,value
+Bootstrap success rate,100%
+Parameters flagged,5
+Overall parameter uncertainty interpretation,Parameter uncertainty requires review before proceeding.
+Recommended next step,Review GOF diagnostics and VPC after confirming bootstrap stability.
