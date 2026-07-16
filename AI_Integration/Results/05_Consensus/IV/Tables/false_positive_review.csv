@@ -1,0 +1,17 @@
+TARGET,FEATURE,CONSENSUS_RANK,CONSENSUS_STRENGTH,N_METHODS_TOP5,MEAN_RANK,RANK_SD,REVIEW_REASON
+ETA_CL,TARGET_LESION_SUM,7,Weak,0,7.75,2.0615528128088303,Low support across methods
+ETA_CL,ALT,8,Weak,0,9.25,2.217355782608345,Low support across methods
+ETA_CL,AST,8,Weak,0,9.25,2.8722813232690143,Low support across methods
+ETA_CL,SEX,8,Weak,0,9.25,0.9574271077563381,Low support across methods
+ETA_CL,PRIOR_IO,9,Weak,0,11.25,3.095695936834452,Low support across methods
+ETA_CL,PRIOR_DOCETAXEL,10,Weak,0,11.5,3.7859388972001824,Low support across methods
+ETA_CL,ECOG,11,Weak,0,12.0,0.816496580927726,Low support across methods
+ETA_CL,SMOKING_HISTORY,12,Weak,0,12.25,1.5,Low support across methods
+ETA_VC,ECOG,5,Single-method,1,5.75,2.0615528128088303,High rank in only one method
+ETA_VC,CRCL,7,Weak,0,8.5,2.0816659994661326,Low support across methods
+ETA_VC,ALT,8,Weak,0,9.5,2.0816659994661326,Low support across methods
+ETA_VC,LIVER_METS,8,Single-method,1,9.5,3.1091263510296048,High rank in only one method
+ETA_VC,TARGET_LESION_SUM,8,Weak,0,9.5,2.6457513110645907,Low support across methods
+ETA_VC,PRIOR_IO,9,Weak,0,11.5,1.9148542155126762,Low support across methods
+ETA_VC,SMOKING_HISTORY,10,Weak,0,12.25,3.5,Low support across methods
+ETA_VC,AGE,11,Weak,0,12.5,1.2909944487358056,Low support across methods

@@ -1,0 +1,71 @@
+{
+  "random_seed": 20260704,
+  "dataset": "AI_Integration/Results/01_Subject_Level_Integration/IV/iv_subject_level_ai_dataset.csv",
+  "predictors": [
+    "AGE",
+    "SEX",
+    "WT",
+    "CRCL",
+    "ECOG",
+    "PRIOR_IO",
+    "PRIOR_DOCETAXEL",
+    "SMOKING_HISTORY",
+    "LIVER_METS",
+    "ALB",
+    "ALT",
+    "AST",
+    "HGB",
+    "TARGET_LESION_SUM"
+  ],
+  "encoded_predictors": [
+    "AGE",
+    "WT",
+    "CRCL",
+    "ECOG",
+    "PRIOR_IO",
+    "PRIOR_DOCETAXEL",
+    "SMOKING_HISTORY",
+    "LIVER_METS",
+    "ALB",
+    "ALT",
+    "AST",
+    "HGB",
+    "TARGET_LESION_SUM",
+    "SEX_Male"
+  ],
+  "targets": [
+    "ETA_CL",
+    "ETA_VC"
+  ],
+  "excluded_columns": [
+    "ID",
+    "ROUTE",
+    "MODEL",
+    "DATASET_VERSION",
+    "SIM_TRUE_CL",
+    "SIM_TRUE_VC",
+    "SIM_TRUE_Q",
+    "SIM_TRUE_VP",
+    "ETA_CL",
+    "ETA_VC"
+  ],
+  "cross_validation": {
+    "n_splits": 5,
+    "n_repeats": 10
+  },
+  "xgboost_parameters": {
+    "objective": "reg:squarederror",
+    "n_estimators": 300,
+    "learning_rate": 0.03,
+    "max_depth": 2,
+    "min_child_weight": 3,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "reg_alpha": 0.1,
+    "reg_lambda": 1.0,
+    "random_state": 20260704,
+    "n_jobs": -1,
+    "verbosity": 0
+  },
+  "shap_explainer": "TreeExplainer"
+}

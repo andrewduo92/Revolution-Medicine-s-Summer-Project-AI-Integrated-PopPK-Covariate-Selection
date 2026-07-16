@@ -1,0 +1,28 @@
+function() {
+  ini({
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq <- log(Q_pop)
+    tvp <- log(Vp_pop)
+    theta_hgb_vc <- c(-1.5, 0, 1.5)
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    prop.sd <- 0.15
+  })
+  model({
+    KA <- exp(tka)
+    CL <- exp(tcl + eta.cl)
+    Vc <- exp(tvc + theta_hgb_vc * log(HGB / 11.3853414299) + eta.vc)
+    Q <- exp(tq)
+    Vp <- exp(tvp)
+    k10 <- CL / Vc
+    k12 <- Q / Vc
+    k21 <- Q / Vp
+    d/dt(depot) = -KA * depot
+    d/dt(centr) = KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri) = k12 * centr - k21 * peri
+    cp = centr / Vc
+    cp ~ prop(prop.sd)
+  })
+}

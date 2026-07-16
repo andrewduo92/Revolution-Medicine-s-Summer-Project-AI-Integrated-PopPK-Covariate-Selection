@@ -1,0 +1,48 @@
+{
+  "base_seed": 20260704,
+  "device": "cpu",
+  "n_splits": 5,
+  "n_repeats": 5,
+  "network_seeds_per_fold": 3,
+  "lambda_grid": [
+    0.01,
+    0.025,
+    0.05,
+    0.1
+  ],
+  "targets": [
+    "ETA_CL",
+    "ETA_VC"
+  ],
+  "real_features": [
+    "AGE",
+    "WT",
+    "CRCL",
+    "ALB",
+    "ALT",
+    "AST",
+    "HGB",
+    "TARGET_LESION_SUM",
+    "PRIOR_IO",
+    "PRIOR_DOCETAXEL",
+    "SMOKING_HISTORY",
+    "LIVER_METS",
+    "ECOG",
+    "SEX_Male"
+  ],
+  "null_features": [
+    "NULL_NORMAL_1",
+    "NULL_NORMAL_2",
+    "NULL_BINARY_1",
+    "NULL_PERMUTED_WT"
+  ],
+  "eligibility_rules": {
+    "top5_frequency_min": 0.5,
+    "median_rank_max": 5,
+    "mean_gate_probability_min": 0.5,
+    "sd_gate_probability_max": 0.2,
+    "must_exceed_null_95": true,
+    "lambda_top5_mean_min": 0.5
+  },
+  "note": "Eligibility is a stability screen, not a statistical significance test."
+}

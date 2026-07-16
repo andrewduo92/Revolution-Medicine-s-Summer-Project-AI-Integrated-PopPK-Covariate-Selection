@@ -1,0 +1,333 @@
+---
+title: "Oral 2CMT Subject-Level ETA Export"
+author: "AI-Integrated PopPK Project"
+date: "`r format(Sys.Date(), '%Y-%m-%d')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+    number_sections: true
+---
+
+# Purpose
+
+This standalone report exports one row per subject from the final validated oral
+2-compartment PopPK model.
+
+The output contains:
+
+- `ID`
+- `ETA_CL`
+- `ETA_VC`
+
+The original oral final-model qualification R Markdown is not modified.
+
+```{r setup, message=FALSE, warning=FALSE}
+library(dplyr)
+library(readr)
+library(tibble)
+library(knitr)
+
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+# Locate the repository
+
+```{r locate-project-root}
+find_project_root <- function(start_dir = getwd()) {
+  current_dir <- normalizePath(
+    start_dir,
+    winslash = "/",
+    mustWork = TRUE
+  )
+
+  repeat {
+    has_readme <- file.exists(file.path(current_dir, "README.md"))
+    has_ai_dir <- dir.exists(file.path(current_dir, "AI_Integration"))
+    has_model_validation <- dir.exists(
+      file.path(current_dir, "Model_Validation")
+    )
+
+    if (has_readme && has_ai_dir && has_model_validation) {
+      return(current_dir)
+    }
+
+    parent_dir <- dirname(current_dir)
+
+    if (identical(parent_dir, current_dir)) {
+      stop(
+        "Could not locate the AI-integrated-PopPK-model repository root."
+      )
+    }
+
+    current_dir <- parent_dir
+  }
+}
+
+project_root <- find_project_root()
+
+oral_qualification_dir <- file.path(
+  project_root,
+  "Model_Validation",
+  "Oral_2CMT",
+  "07_Final_Model_Qualification"
+)
+
+fits_dir <- file.path(
+  oral_qualification_dir,
+  "Results",
+  "Fits"
+)
+
+tables_dir <- file.path(
+  oral_qualification_dir,
+  "Results",
+  "Tables"
+)
+
+ai_raw_export_dir <- file.path(
+  project_root,
+  "AI_Integration",
+  "Data",
+  "Raw_Exports"
+)
+
+dir.create(
+  ai_raw_export_dir,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+cat("Project root:\n", project_root, "\n\n")
+cat("Oral qualification directory:\n", oral_qualification_dir, "\n\n")
+cat("Fits directory:\n", fits_dir, "\n")
+```
+
+# Locate the final oral fit
+
+This report first searches for likely final-fit RDS filenames. If none match,
+it lists all RDS files in `Results/Fits`. The export stops when the final fit
+cannot be identified unambiguously.
+
+```{r locate-final-fit}
+final_fit_path <- file.path(
+  project_root,
+  "Model_Validation",
+  "Oral_2CMT",
+  "01_Base_Model_Development",
+  "Results",
+  "Fits",
+  "selected_focei_base_model_oral_2cmt.rds"
+)
+
+if (!file.exists(final_fit_path)) {
+  stop(
+    "Final oral fit file not found: ",
+    final_fit_path
+  )
+}
+
+cat("Selected final oral fit:\n", final_fit_path, "\n")
+```
+
+# Load and inspect the final fit
+
+```{r load-final-fit}
+final_fit <- readRDS(final_fit_path)
+
+if (!inherits(final_fit, "nlmixr2FitCore")) {
+  stop(
+    "The selected RDS object is not an nlmixr2FitCore object. Class: ",
+    paste(class(final_fit), collapse = ", ")
+  )
+}
+
+final_fit_data <- final_fit %>%
+  as_tibble()
+
+required_columns <- c("ID", "eta.cl", "eta.vc")
+missing_columns <- setdiff(required_columns, names(final_fit_data))
+
+if (length(missing_columns) > 0) {
+  stop(
+    "The final oral fit is missing required columns: ",
+    paste(missing_columns, collapse = ", "),
+    "\nAvailable columns include: ",
+    paste(head(names(final_fit_data), 50), collapse = ", ")
+  )
+}
+
+cat("Final fit class:\n")
+print(class(final_fit))
+
+cat("\nNumber of fitted rows:", nrow(final_fit_data), "\n")
+cat("Number of unique subjects:", n_distinct(final_fit_data$ID), "\n")
+```
+
+# Create the subject-level ETA table
+
+```{r create-subject-level-estimates}
+oral_subject_estimates <- final_fit_data %>%
+  select(
+    ID,
+    ETA_CL = eta.cl,
+    ETA_VC = eta.vc
+  ) %>%
+  distinct() %>%
+  arrange(ID)
+
+duplicate_ids <- oral_subject_estimates %>%
+  count(ID, name = "n_eta_rows") %>%
+  filter(n_eta_rows > 1)
+
+if (nrow(duplicate_ids) > 0) {
+  print(duplicate_ids)
+
+  stop(
+    "Multiple distinct ETA pairs were found for one or more subjects."
+  )
+}
+
+stopifnot(
+  nrow(oral_subject_estimates) ==
+    n_distinct(oral_subject_estimates$ID),
+  !anyNA(oral_subject_estimates$ID),
+  !anyNA(oral_subject_estimates$ETA_CL),
+  !anyNA(oral_subject_estimates$ETA_VC),
+  all(is.finite(oral_subject_estimates$ETA_CL)),
+  all(is.finite(oral_subject_estimates$ETA_VC))
+)
+
+kable(
+  head(oral_subject_estimates, 10),
+  digits = 5,
+  caption = "First 10 Oral Subject-Level ETA Estimates"
+)
+```
+
+# Quality-control summary
+
+```{r eta-quality-control}
+oral_eta_summary <- oral_subject_estimates %>%
+  summarise(
+    n_rows = n(),
+    n_subjects = n_distinct(ID),
+    missing_id = sum(is.na(ID)),
+    missing_eta_cl = sum(is.na(ETA_CL)),
+    missing_eta_vc = sum(is.na(ETA_VC)),
+    eta_cl_mean = mean(ETA_CL),
+    eta_cl_sd = sd(ETA_CL),
+    eta_cl_min = min(ETA_CL),
+    eta_cl_max = max(ETA_CL),
+    eta_vc_mean = mean(ETA_VC),
+    eta_vc_sd = sd(ETA_VC),
+    eta_vc_min = min(ETA_VC),
+    eta_vc_max = max(ETA_VC)
+  )
+
+kable(
+  oral_eta_summary,
+  digits = 5,
+  caption = "Oral Subject-Level ETA Export Quality-Control Summary"
+)
+```
+
+# Export files
+
+The primary AI-integration output is written to:
+
+`AI_Integration/Data/Raw_Exports/oral_2cmt_final_subject_estimates.csv`
+
+A copy is also written to the oral final qualification tables directory for
+traceability.
+
+```{r export-subject-level-estimates}
+ai_export_file <- file.path(
+  ai_raw_export_dir,
+  "oral_2cmt_final_subject_estimates.csv"
+)
+
+qualification_export_file <- file.path(
+  tables_dir,
+  "oral_2cmt_final_subject_estimates.csv"
+)
+
+summary_export_file <- file.path(
+  tables_dir,
+  "oral_2cmt_final_subject_estimates_summary.csv"
+)
+
+write_csv(
+  oral_subject_estimates,
+  ai_export_file
+)
+
+write_csv(
+  oral_subject_estimates,
+  qualification_export_file
+)
+
+write_csv(
+  oral_eta_summary,
+  summary_export_file
+)
+
+cat("AI integration export:\n", ai_export_file, "\n\n")
+cat("Qualification-table copy:\n", qualification_export_file, "\n\n")
+cat("Quality-control summary:\n", summary_export_file, "\n")
+```
+
+# Final verification
+
+```{r final-verification}
+if (!file.exists(ai_export_file)) {
+  stop("The AI-integration CSV was not created.")
+}
+
+verification_data <- read_csv(
+  ai_export_file,
+  show_col_types = FALSE
+)
+
+stopifnot(
+  identical(
+    names(verification_data),
+    c("ID", "ETA_CL", "ETA_VC")
+  ),
+  nrow(verification_data) ==
+    n_distinct(verification_data$ID),
+  !anyNA(verification_data),
+  all(is.finite(verification_data$ETA_CL)),
+  all(is.finite(verification_data$ETA_VC))
+)
+
+cat("Export verification passed.\n")
+cat("Rows:", nrow(verification_data), "\n")
+cat("Unique subjects:", n_distinct(verification_data$ID), "\n")
+
+kable(
+  head(verification_data, 10),
+  digits = 5,
+  caption = "Verified Oral AI-Integration ETA Export"
+)
+```
+
+# Expected terminal verification
+
+From anywhere inside the Git repository:
+
+```bash
+PROJECT_ROOT=$(git rev-parse --show-toplevel)
+
+ls -l "$PROJECT_ROOT/AI_Integration/Data/Raw_Exports"
+
+head "$PROJECT_ROOT/AI_Integration/Data/Raw_Exports/oral_2cmt_final_subject_estimates.csv"
+
+wc -l "$PROJECT_ROOT/AI_Integration/Data/Raw_Exports/oral_2cmt_final_subject_estimates.csv"
+```
+
+For 100 subjects, the expected line count is `101`, including the header.

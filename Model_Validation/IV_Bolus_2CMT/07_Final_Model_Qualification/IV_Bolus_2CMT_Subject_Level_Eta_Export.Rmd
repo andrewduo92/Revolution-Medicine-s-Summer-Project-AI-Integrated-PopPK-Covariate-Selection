@@ -1,0 +1,333 @@
+---
+title: "IV Bolus 2CMT Subject-Level ETA Export"
+author: "AI-integrated PopPK Project"
+date: "`r format(Sys.Date(), '%Y-%m-%d')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+---
+
+# Purpose
+
+This standalone R Markdown exports one row per subject from the final validated IV bolus 2-compartment `nlmixr2` model. It does not modify the original final-model qualification report.
+
+The primary output is:
+
+`Results/Tables/iv_bolus_2cmt_final_subject_estimates.csv`
+
+with the columns:
+
+- `ID`
+- `ETA_CL`
+- `ETA_VC`
+
+```{r setup, message=FALSE, warning=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+
+library(dplyr)
+library(readr)
+library(tibble)
+library(knitr)
+```
+
+# File paths
+
+This file is intended to be saved and knitted from:
+
+`Model_Validation/IV_Bolus_2CMT/07_Final_Model_Qualification/`
+
+```{r file-paths}
+results_dir <- "Results"
+tables_dir <- file.path(results_dir, "Tables")
+
+final_fit_path <- file.path(
+  "..",
+  "01_Base_Model_Development",
+  "Results",
+  "Fits",
+  "selected_focei_base_model_iv_bolus_2cmt.rds"
+)
+
+output_file <- file.path(
+  tables_dir,
+  "iv_bolus_2cmt_final_subject_estimates.csv"
+)
+
+metadata_file <- file.path(
+  tables_dir,
+  "iv_bolus_2cmt_final_subject_estimates_metadata.csv"
+)
+
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+
+if (!file.exists(final_fit_path)) {
+  stop(
+    "Final fit file was not found at: ",
+    final_fit_path,
+    "\nConfirm that this R Markdown is located in 07_Final_Model_Qualification."
+  )
+}
+
+cat("Final fit path:", final_fit_path, "\n")
+cat("Output file:", output_file, "\n")
+```
+
+# Load the final IV model
+
+```{r load-final-fit}
+final_fit <- readRDS(final_fit_path)
+
+if (!inherits(final_fit, "nlmixr2FitCore")) {
+  stop(
+    "The loaded object is not an nlmixr2FitCore object. Class: ",
+    paste(class(final_fit), collapse = ", ")
+  )
+}
+
+cat("Loaded model class:", paste(class(final_fit), collapse = ", "), "\n")
+```
+
+# Inspect required subject-level columns
+
+```{r inspect-columns}
+fit_data <- final_fit %>%
+  as_tibble()
+
+required_columns <- c("ID", "eta.cl", "eta.vc")
+missing_columns <- setdiff(required_columns, names(fit_data))
+
+if (length(missing_columns) > 0) {
+  stop(
+    "The fitted model table is missing required columns: ",
+    paste(missing_columns, collapse = ", ")
+  )
+}
+
+kable(
+  head(fit_data %>% select(all_of(required_columns)), 10),
+  digits = 4,
+  caption = "First 10 observation-level rows containing subject ETAs"
+)
+```
+
+# Create one row per subject
+
+```{r create-subject-estimates}
+iv_subject_estimates <- fit_data %>%
+  select(
+    ID,
+    ETA_CL = eta.cl,
+    ETA_VC = eta.vc
+  ) %>%
+  distinct() %>%
+  arrange(ID)
+
+# Detect subjects with more than one distinct ETA pair.
+duplicate_eta_ids <- iv_subject_estimates %>%
+  count(ID, name = "n_distinct_eta_rows") %>%
+  filter(n_distinct_eta_rows > 1)
+
+if (nrow(duplicate_eta_ids) > 0) {
+  stop(
+    "Multiple distinct ETA pairs were found for subject IDs: ",
+    paste(duplicate_eta_ids$ID, collapse = ", ")
+  )
+}
+
+kable(
+  head(iv_subject_estimates, 10),
+  digits = 4,
+  caption = "First 10 subject-level ETA estimates"
+)
+```
+
+# Quality-control checks
+
+```{r quality-control}
+qc_summary <- tibble(
+  metric = c(
+    "Number of rows",
+    "Number of unique subjects",
+    "Duplicate subject IDs",
+    "Missing IDs",
+    "Missing ETA_CL",
+    "Missing ETA_VC",
+    "Non-finite ETA_CL",
+    "Non-finite ETA_VC",
+    "Mean ETA_CL",
+    "SD ETA_CL",
+    "Mean ETA_VC",
+    "SD ETA_VC"
+  ),
+  value = c(
+    nrow(iv_subject_estimates),
+    n_distinct(iv_subject_estimates$ID),
+    sum(duplicated(iv_subject_estimates$ID)),
+    sum(is.na(iv_subject_estimates$ID)),
+    sum(is.na(iv_subject_estimates$ETA_CL)),
+    sum(is.na(iv_subject_estimates$ETA_VC)),
+    sum(!is.finite(iv_subject_estimates$ETA_CL)),
+    sum(!is.finite(iv_subject_estimates$ETA_VC)),
+    mean(iv_subject_estimates$ETA_CL, na.rm = TRUE),
+    sd(iv_subject_estimates$ETA_CL, na.rm = TRUE),
+    mean(iv_subject_estimates$ETA_VC, na.rm = TRUE),
+    sd(iv_subject_estimates$ETA_VC, na.rm = TRUE)
+  )
+)
+
+if (nrow(iv_subject_estimates) != n_distinct(iv_subject_estimates$ID)) {
+  stop("The final subject-level table does not contain exactly one row per ID.")
+}
+
+if (anyNA(iv_subject_estimates$ID)) {
+  stop("Missing subject IDs were found.")
+}
+
+if (anyNA(iv_subject_estimates$ETA_CL) || anyNA(iv_subject_estimates$ETA_VC)) {
+  stop("Missing ETA_CL or ETA_VC values were found.")
+}
+
+if (
+  any(!is.finite(iv_subject_estimates$ETA_CL)) ||
+  any(!is.finite(iv_subject_estimates$ETA_VC))
+) {
+  stop("Non-finite ETA values were found.")
+}
+
+kable(qc_summary, digits = 6, caption = "Subject-level ETA export quality control")
+```
+
+# Export subject-level estimates
+
+```{r export-subject-estimates}
+write_csv(iv_subject_estimates, output_file)
+
+export_metadata <- tibble(
+  field = c(
+    "route",
+    "structural_model",
+    "source_fit",
+    "output_file",
+    "n_subjects",
+    "primary_targets",
+    "created_on"
+  ),
+  value = c(
+    "IV bolus",
+    "Two-compartment",
+    final_fit_path,
+    output_file,
+    as.character(n_distinct(iv_subject_estimates$ID)),
+    "ETA_CL; ETA_VC",
+    as.character(Sys.Date())
+  )
+)
+
+write_csv(export_metadata, metadata_file)
+
+cat("Subject-level ETA file written to:\n", output_file, "\n")
+cat("Metadata file written to:\n", metadata_file, "\n")
+```
+
+# Verify saved output
+
+```{r verify-output}
+if (!file.exists(output_file)) {
+  stop("The subject-level ETA output file was not created.")
+}
+
+saved_estimates <- read_csv(output_file, show_col_types = FALSE)
+
+if (nrow(saved_estimates) != nrow(iv_subject_estimates)) {
+  stop("The saved file row count does not match the in-memory table.")
+}
+
+kable(
+  head(saved_estimates, 10),
+  digits = 4,
+  caption = "Verified saved subject-level ETA estimates"
+)
+```
+
+# Output files
+
+This report creates:
+
+1. `Results/Tables/iv_bolus_2cmt_final_subject_estimates.csv`
+2. `Results/Tables/iv_bolus_2cmt_final_subject_estimates_metadata.csv`
+
+The first file is the IV model target input for the AI-integration subject-level dataset workflow.
+
+```{r export-iv-etas-to-ai-integration}
+# Locate the repository root by searching upward from the current directory
+find_project_root <- function(start_dir = getwd()) {
+  current_dir <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    has_readme <- file.exists(file.path(current_dir, "README.md"))
+    has_ai_dir <- dir.exists(file.path(current_dir, "AI_Integration"))
+    has_model_validation <- dir.exists(file.path(current_dir, "Model_Validation"))
+
+    if (has_readme && has_ai_dir && has_model_validation) {
+      return(current_dir)
+    }
+
+    parent_dir <- dirname(current_dir)
+
+    if (identical(parent_dir, current_dir)) {
+      stop("Could not locate the AI-integrated-PopPK-model repository root.")
+    }
+
+    current_dir <- parent_dir
+  }
+}
+
+project_root <- find_project_root()
+
+ai_raw_export_dir <- file.path(
+  project_root,
+  "AI_Integration",
+  "Data",
+  "Raw_Exports"
+)
+
+dir.create(
+  ai_raw_export_dir,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+ai_export_file <- file.path(
+  ai_raw_export_dir,
+  "iv_bolus_2cmt_final_subject_estimates.csv"
+)
+
+# Final checks before export
+stopifnot(
+  all(c("ID", "ETA_CL", "ETA_VC") %in% names(iv_subject_estimates)),
+  nrow(iv_subject_estimates) == dplyr::n_distinct(iv_subject_estimates$ID),
+  !anyNA(iv_subject_estimates$ID),
+  !anyNA(iv_subject_estimates$ETA_CL),
+  !anyNA(iv_subject_estimates$ETA_VC),
+  all(is.finite(iv_subject_estimates$ETA_CL)),
+  all(is.finite(iv_subject_estimates$ETA_VC))
+)
+
+readr::write_csv(
+  iv_subject_estimates,
+  ai_export_file
+)
+
+cat(
+  "IV subject-level estimates exported to:\n",
+  ai_export_file,
+  "\n"
+)
+```
+

@@ -12,3 +12,13 @@ Model_Validation/IV_Bolus_2CMT/SCM/Results/
 Model_Validation/IV_Bolus_2CMT/05_VPC/Results/Simulations/
 Model_Validation/IV_Bolus_2CMT/06_SCM/Results/Fits/
 Model_Validation/IV_Bolus_2CMT/07_Final_Model_Qualification/Results/Bootstrap/Fits/
+
+# Jupyter temporary files
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/
+
+# Generated AI-informed nlmixr2 fit objects
+AI_Integration/Results/06_AI_Informed_PopPK/*/Fits/*.rds
+
+# Rendered HTML reports
+*.html

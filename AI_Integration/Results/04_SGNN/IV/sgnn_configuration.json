@@ -1,0 +1,57 @@
+{
+  "random_seed": 20260704,
+  "dataset": "AI_Integration/Results/01_Subject_Level_Integration/IV/iv_subject_level_ai_dataset.csv",
+  "targets": [
+    "ETA_CL",
+    "ETA_VC"
+  ],
+  "continuous_covariates": [
+    "AGE",
+    "WT",
+    "CRCL",
+    "ALB",
+    "ALT",
+    "AST",
+    "HGB",
+    "TARGET_LESION_SUM"
+  ],
+  "binary_covariates": [
+    "PRIOR_IO",
+    "PRIOR_DOCETAXEL",
+    "SMOKING_HISTORY",
+    "LIVER_METS"
+  ],
+  "ordinal_covariates": [
+    "ECOG"
+  ],
+  "nominal_covariates": [
+    "SEX"
+  ],
+  "encoded_covariates": [
+    "AGE",
+    "WT",
+    "CRCL",
+    "ALB",
+    "ALT",
+    "AST",
+    "HGB",
+    "TARGET_LESION_SUM",
+    "PRIOR_IO",
+    "PRIOR_DOCETAXEL",
+    "SMOKING_HISTORY",
+    "LIVER_METS",
+    "ECOG",
+    "SEX_Male"
+  ],
+  "n_repeats": 20,
+  "test_size": 0.25,
+  "primary_settings": {
+    "hidden_dim": 24,
+    "dropout": 0.2,
+    "learning_rate": 0.005,
+    "epochs": 1500,
+    "lambda_gate": 0.05,
+    "patience": 150
+  },
+  "device": "cpu"
+}

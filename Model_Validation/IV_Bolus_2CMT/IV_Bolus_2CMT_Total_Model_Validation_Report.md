@@ -546,8 +546,6 @@ IV_Bolus_2CMT/IV_Bolus_2CMT_Total_Model_Validation_Report.md
 
 Large simulation caches and individual bootstrap/SCM fit objects can remain untracked unless intentionally archived.
 
-Suggested folders to keep untracked unless intentionally archived:
-
 ```text
 IV_Bolus_2CMT/05_VPC/Results/Simulations/
 IV_Bolus_2CMT/06_SCM/Results/Fits/
