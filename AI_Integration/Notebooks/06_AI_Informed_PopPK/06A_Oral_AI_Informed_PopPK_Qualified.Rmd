@@ -1067,8 +1067,6 @@ build_ai_model <- function(candidate_table) {
 
 # Fit and robustness helpers
 
-
-
 ```{r fit-helpers}
 focei_control <- foceiControl(
   print = 1,
@@ -1084,10 +1082,7 @@ extract_theta_diagnostics <- function(
   if (inherits(fit, "failed_fit")) {
     return(
       candidate_table %>%
-        transmute(
-          PARAMETER,
-          FEATURE,
-          THETA_NAME,
+        mutate(
           THETA_ESTIMATE = NA_real_,
           THETA_SE = NA_real_,
           THETA_RSE_PERCENT = NA_real_,
@@ -1098,57 +1093,158 @@ extract_theta_diagnostics <- function(
     )
   }
 
-  coefficient_table <- tryCatch(
-    as.data.frame(fit$parFixed),
+  coefficient_list <- tryCatch(
+    coef(fit),
     error = function(e) NULL
   )
+
+  if (
+    is.null(coefficient_list) ||
+    is.null(coefficient_list$fixed)
+  ) {
+    stop(
+      "Could not extract fixed effects from coef(fit)$fixed."
+    )
+  }
+
+  fixed_effects <- coefficient_list$fixed
+
+  extract_named_estimate <- function(theta_name) {
+    coefficient_names <- names(fixed_effects)
+
+    exact_index <- which(
+      coefficient_names == theta_name
+    )
+
+    if (length(exact_index) == 1) {
+      return(
+        as.numeric(
+          fixed_effects[exact_index]
+        )
+      )
+    }
+
+    insensitive_index <- which(
+      tolower(coefficient_names) ==
+        tolower(theta_name)
+    )
+
+    if (length(insensitive_index) == 1) {
+      return(
+        as.numeric(
+          fixed_effects[insensitive_index]
+        )
+      )
+    }
+
+    cleaned_names <- gsub(
+      "[^a-z0-9]",
+      "",
+      tolower(coefficient_names)
+    )
+
+    cleaned_theta <- gsub(
+      "[^a-z0-9]",
+      "",
+      tolower(theta_name)
+    )
+
+    cleaned_index <- which(
+      cleaned_names == cleaned_theta
+    )
+
+    if (length(cleaned_index) == 1) {
+      return(
+        as.numeric(
+          fixed_effects[cleaned_index]
+        )
+      )
+    }
+
+    warning(
+      "Could not match theta parameter: ",
+      theta_name,
+      ". Available fixed effects: ",
+      paste(
+        coefficient_names,
+        collapse = ", "
+      )
+    )
+
+    NA_real_
+  }
 
   candidate_table %>%
     rowwise() %>%
     mutate(
-      THETA_ESTIMATE = tryCatch(
-        as.numeric(coef(fit)[THETA_NAME]),
-        error = function(e) NA_real_
+      THETA_ESTIMATE = extract_named_estimate(
+        THETA_NAME
       ),
+
       THETA_SE = NA_real_,
+
       THETA_RSE_PERCENT = NA_real_,
+
       EFFECT_AT_P10 = {
         values <- subject_covariates[[MODEL_COVARIATE]]
 
-        if (MODEL_COVARIATE %in% binary_covariates) {
+        if (!is.finite(THETA_ESTIMATE)) {
+          NA_real_
+        } else if (
+          MODEL_COVARIATE %in%
+            binary_covariates
+        ) {
           exp(THETA_ESTIMATE)
         } else {
-          p10 <- quantile(
-            values,
-            0.10,
-            na.rm = TRUE
+          p10 <- as.numeric(
+            quantile(
+              values,
+              probs = 0.10,
+              na.rm = TRUE
+            )
           )
 
           exp(
             THETA_ESTIMATE *
-              log(p10 / REFERENCE_VALUE)
+              log(
+                p10 /
+                  REFERENCE_VALUE
+              )
           )
         }
       },
+
       EFFECT_AT_P90 = {
         values <- subject_covariates[[MODEL_COVARIATE]]
 
-        if (MODEL_COVARIATE %in% binary_covariates) {
+        if (!is.finite(THETA_ESTIMATE)) {
+          NA_real_
+        } else if (
+          MODEL_COVARIATE %in%
+            binary_covariates
+        ) {
           exp(THETA_ESTIMATE)
         } else {
-          p90 <- quantile(
-            values,
-            0.90,
-            na.rm = TRUE
+          p90 <- as.numeric(
+            quantile(
+              values,
+              probs = 0.90,
+              na.rm = TRUE
+            )
           )
 
           exp(
             THETA_ESTIMATE *
-              log(p90 / REFERENCE_VALUE)
+              log(
+                p90 /
+                  REFERENCE_VALUE
+              )
           )
         }
       },
+
       EFFECT_PLAUSIBLE = (
+        is.finite(THETA_ESTIMATE) &&
         is.finite(EFFECT_AT_P10) &&
         is.finite(EFFECT_AT_P90) &&
         EFFECT_AT_P10 >= 0.5 &&
@@ -1169,15 +1265,17 @@ fit_ai_candidate <- function(
     candidate_table
   )
 
+  model_log_file <- file.path(
+    logs_dir,
+    paste0(
+      model_id,
+      "_model.txt"
+    )
+  )
+
   writeLines(
     built$model_text,
-    file.path(
-      logs_dir,
-      paste0(
-        model_id,
-        "_model.txt"
-      )
-    )
+    model_log_file
   )
 
   start_time <- Sys.time()
@@ -1209,7 +1307,10 @@ fit_ai_candidate <- function(
 
   fit_file <- file.path(
     fits_dir,
-    paste0(model_id, ".rds")
+    paste0(
+      model_id,
+      ".rds"
+    )
   )
 
   saveRDS(
@@ -1218,24 +1319,59 @@ fit_ai_candidate <- function(
   )
 
   theta_diagnostics <- extract_theta_diagnostics(
-    fit,
-    built$specification
+    fit = fit,
+    candidate_table = built$specification
   )
 
-  write_csv(
+  theta_file <- file.path(
+    tables_dir,
+    paste0(
+      model_id,
+      "_theta_diagnostics.csv"
+    )
+  )
+
+  readr::write_csv(
     theta_diagnostics,
-    file.path(
-      tables_dir,
-      paste0(
-        model_id,
-        "_theta_diagnostics.csv"
+    theta_file
+  )
+
+  fit_success <- !inherits(
+    fit,
+    "failed_fit"
+  )
+
+  objf <- safe_fit_stat(
+    fit,
+    "objf"
+  )
+
+  aic <- safe_fit_stat(
+    fit,
+    "aic"
+  )
+
+  bic <- safe_fit_stat(
+    fit,
+    "bic"
+  )
+
+  all_effects_plausible <- (
+    nrow(theta_diagnostics) > 0 &&
+    all(
+      !is.na(
+        theta_diagnostics$EFFECT_PLAUSIBLE
       )
+    ) &&
+    all(
+      theta_diagnostics$EFFECT_PLAUSIBLE
     )
   )
 
   metric_row <- tibble(
     MODEL_ID = model_id,
     MODEL_TYPE = model_type,
+
     COVARIATES = paste(
       paste(
         candidate_table$PARAMETER,
@@ -1244,28 +1380,21 @@ fit_ai_candidate <- function(
       ),
       collapse = ";"
     ),
-    FIT_SUCCESS = !inherits(
-      fit,
-      "failed_fit"
-    ),
-    OBJF = safe_fit_stat(
-      fit,
-      "objf"
-    ),
-    AIC = safe_fit_stat(
-      fit,
-      "aic"
-    ),
-    BIC = safe_fit_stat(
-      fit,
-      "bic"
-    ),
+
+    FIT_SUCCESS = fit_success,
+
+    OBJF = objf,
+    AIC = aic,
+    BIC = bic,
+
     RUNTIME_MINUTES = runtime_minutes,
-    ALL_EFFECTS_PLAUSIBLE = all(
-      theta_diagnostics$EFFECT_PLAUSIBLE,
-      na.rm = TRUE
+
+    ALL_EFFECTS_PLAUSIBLE = (
+      all_effects_plausible
     ),
+
     FIT_FILE = fit_file,
+
     ERROR = if (
       inherits(
         fit,
@@ -1279,27 +1408,51 @@ fit_ai_candidate <- function(
   ) %>%
     mutate(
       DELTA_OBJF_VS_QUALIFIED = (
-        OBJF - qualified_metrics$OBJF[1]
+        OBJF -
+          qualified_metrics$OBJF[1]
       ),
+
       DELTA_AIC_VS_QUALIFIED = (
-        AIC - qualified_metrics$AIC[1]
+        AIC -
+          qualified_metrics$AIC[1]
       ),
+
       DELTA_BIC_VS_QUALIFIED = (
-        BIC - qualified_metrics$BIC[1]
+        BIC -
+          qualified_metrics$BIC[1]
       ),
-      PASSES_AUTOMATED_SCREEN = (
+
+      FIT_NUMERICALLY_VALID = (
         FIT_SUCCESS &&
+        is.finite(OBJF) &&
+        is.finite(AIC) &&
+        is.finite(BIC) &&
         is.finite(
           DELTA_OBJF_VS_QUALIFIED
         ) &&
-        is.finite(
-          DELTA_BIC_VS_QUALIFIED
-        ) &&
+        DELTA_OBJF_VS_QUALIFIED < 100
+      ),
+
+      PASSES_AUTOMATED_SCREEN = (
+        FIT_NUMERICALLY_VALID &&
         DELTA_OBJF_VS_QUALIFIED <= -3.84 &&
         DELTA_BIC_VS_QUALIFIED <= 0 &&
         ALL_EFFECTS_PLAUSIBLE
       )
     )
+
+  metrics_file <- file.path(
+    tables_dir,
+    paste0(
+      model_id,
+      "_metrics.csv"
+    )
+  )
+
+  readr::write_csv(
+    metric_row,
+    metrics_file
+  )
 
   list(
     fit = fit,
@@ -1530,7 +1683,7 @@ if (nrow(eligible_ai_models) > 0) {
 } else {
   final_decision <- qualified_metrics %>%
     mutate(
-      SELECTED_OVER_QUALIFIED_FINAL = TRUE,
+      SELECTED_OVER_QUALIFIED_FINAL = FALSE,
       FINAL_DECISION = paste0(
         "No AI-informed model passed the automated robustness screen. ",
         "Stage-07 qualified final model remains preferred."
@@ -1655,3 +1808,7 @@ kable(
 ```{r session-info}
 sessionInfo()
 ```
+
+
+
+

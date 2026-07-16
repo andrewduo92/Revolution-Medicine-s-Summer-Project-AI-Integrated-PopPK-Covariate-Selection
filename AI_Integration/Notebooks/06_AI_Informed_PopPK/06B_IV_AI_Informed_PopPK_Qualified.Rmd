@@ -1,5 +1,5 @@
 ---
-title: "06B — IV AI-Informed PopPK Qualification"
+title: "06B — IV Bolus AI-Informed PopPK Qualification"
 author: "AI-integrated PopPK Model Project"
 date: "`r Sys.Date()`"
 output:
@@ -31,6 +31,7 @@ library(knitr)
 # Repository and paths
 
 ```{r paths}
+
 find_repo_root <- function(start_dir = getwd()) {
   current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
 
@@ -51,6 +52,45 @@ find_repo_root <- function(start_dir = getwd()) {
 
     current <- parent
   }
+}
+
+find_one_file <- function(
+  root,
+  pattern,
+  description,
+  recursive = TRUE
+) {
+  matches <- list.files(
+    root,
+    pattern = pattern,
+    recursive = recursive,
+    full.names = TRUE,
+    ignore.case = TRUE
+  )
+
+  matches <- matches[file.exists(matches)]
+
+  if (length(matches) == 0) {
+    stop(
+      "Could not locate ",
+      description,
+      " under: ",
+      root,
+      "\nPattern: ",
+      pattern
+    )
+  }
+
+  if (length(matches) > 1) {
+    stop(
+      "Multiple files matched ",
+      description,
+      ":\n",
+      paste(matches, collapse = "\n")
+    )
+  }
+
+  matches[1]
 }
 
 repo_root <- find_repo_root()
@@ -108,26 +148,50 @@ base_fit_file <- file.path(
   "selected_focei_base_model_iv_bolus_2cmt.rds"
 )
 
-base_summary_file <- file.path(
-  base_dir,
-  "Results",
-  "Tables",
-  "selected_focei_base_model_summary_iv_bolus_2cmt.csv"
+if (!file.exists(base_fit_file)) {
+  base_fit_file <- find_one_file(
+    file.path(base_dir, "Results", "Fits"),
+    "selected.*focei.*iv.*bolus.*2cmt.*\\.rds$",
+    "IV bolus selected FOCEI base fit"
+  )
+}
+
+base_summary_file <- find_one_file(
+  file.path(base_dir, "Results", "Tables"),
+  "selected.*focei.*base.*summary.*iv.*bolus.*2cmt.*\\.csv$|iv.*bolus.*selected.*base.*summary.*\\.csv$",
+  "IV bolus base-model summary"
 )
 
-starting_values_file <- file.path(
-  base_dir,
-  "Results",
-  "Tables",
-  "iv_bolus_2cmt_starting_values.csv"
+starting_values_file <- find_one_file(
+  file.path(base_dir, "Results", "Tables"),
+  "iv.*bolus.*2cmt.*starting.*values.*\\.csv$|starting.*values.*iv.*bolus.*\\.csv$",
+  "IV bolus starting-values table"
 )
 
-cohort_file <- file.path(
-  repo_root,
-  "Synthetic_Cohort",
-  "Updated_Scaled_Syn_Cohort_2_Cmpt_IV_Bolus",
-  "updated_sim_data.csv"
+cohort_candidates <- list.files(
+  file.path(repo_root, "Synthetic_Cohort"),
+  pattern = "updated_sim_data\\.csv$",
+  recursive = TRUE,
+  full.names = TRUE,
+  ignore.case = TRUE
 )
+
+cohort_candidates <- cohort_candidates[
+  grepl(
+    "iv|bolus",
+    cohort_candidates,
+    ignore.case = TRUE
+  )
+]
+
+if (length(cohort_candidates) != 1) {
+  stop(
+    "Expected exactly one IV bolus updated_sim_data.csv file. Found:\n",
+    paste(cohort_candidates, collapse = "\n")
+  )
+}
+
+cohort_file <- cohort_candidates[1]
 
 result_dir <- file.path(
   repo_root,
@@ -166,6 +230,10 @@ if (length(missing_files) > 0) {
 
 cat("Route:", route_name, "\n")
 cat("Consensus:", consensus_file, "\n")
+cat("Base fit:", base_fit_file, "\n")
+cat("Base summary:", base_summary_file, "\n")
+cat("Starting values:", starting_values_file, "\n")
+cat("Cohort:", cohort_file, "\n")
 cat("SCM tables:", scm_dir, "\n")
 cat("Final qualification tables:", qualification_dir, "\n")
 cat("Results:", result_dir, "\n")
@@ -437,6 +505,7 @@ kable(
 # Prepare nlmixr2 data
 
 ```{r data-preparation}
+
 sim_data_raw <- read_csv(
   cohort_file,
   show_col_types = FALSE
@@ -605,8 +674,30 @@ if (length(missing_candidate_columns) > 0) {
 # Base model information
 
 ```{r base-model}
+
 selected_iiv_structure <- base_summary$iiv_structure[1]
 selected_residual_error <- base_summary$residual_error[1]
+
+required_start_columns <- c(
+  "CL_pop",
+  "Vc_pop",
+  "Q_pop",
+  "Vp_pop"
+)
+
+missing_start_columns <- setdiff(
+  required_start_columns,
+  names(start_values)
+)
+
+if (length(missing_start_columns) > 0) {
+  stop(
+    "Missing IV starting-value columns: ",
+    paste(missing_start_columns, collapse = ", "),
+    ". Available columns: ",
+    paste(names(start_values), collapse = ", ")
+  )
+}
 
 CL_pop <- start_values$CL_pop[1]
 Vc_pop <- start_values$Vc_pop[1]
@@ -667,7 +758,7 @@ qualified_metrics <- tibble(
 kable(
   bind_rows(base_metrics, qualified_metrics),
   digits = 3,
-  caption = "Base and Qualified Final Benchmarks"
+  caption = "IV Base and Qualified Final Benchmarks"
 )
 ```
 
@@ -736,7 +827,9 @@ build_effect_term <- function(
     ) {
       stop(
         "Invalid reference for ",
-        model_covariate
+        model_covariate,
+        ": ",
+        paste(reference, collapse = ", ")
       )
     }
 
@@ -762,19 +855,26 @@ build_effect_term <- function(
 
 build_ai_model <- function(candidate_table) {
   has_eta_cl <- selected_iiv_structure %in%
-    c("CL_Vc", "CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA")
+    c(
+      "CL_Vc",
+      "CL_Vc_Q_Vp"
+    )
 
   has_eta_vc <- selected_iiv_structure %in%
-    c("CL_Vc", "CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA")
+    c(
+      "CL_Vc",
+      "CL_Vc_Q_Vp"
+    )
 
   has_eta_q <- selected_iiv_structure %in%
-    c("CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA")
+    c(
+      "CL_Vc_Q_Vp"
+    )
 
   has_eta_vp <- selected_iiv_structure %in%
-    c("CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA")
-
-  has_eta_ka <- selected_iiv_structure %in%
-    c("CL_Vc_Q_Vp_KA")
+    c(
+      "CL_Vc_Q_Vp"
+    )
 
   effects <- pmap(
     candidate_table %>%
@@ -783,7 +883,17 @@ build_ai_model <- function(candidate_table) {
         FEATURE,
         MODEL_COVARIATE
       ),
-    build_effect_term
+    function(
+      PARAMETER,
+      FEATURE,
+      MODEL_COVARIATE
+    ) {
+      build_effect_term(
+        parameter = PARAMETER,
+        feature = FEATURE,
+        model_covariate = MODEL_COVARIATE
+      )
+    }
   )
 
   candidate_table <- candidate_table %>%
@@ -802,11 +912,19 @@ build_ai_model <- function(candidate_table) {
       ),
       REFERENCE_VALUE = map_dbl(
         effects,
-        ~ ifelse(
-          is.null(.x$reference),
-          NA_real_,
-          .x$reference
-        )
+        function(effect) {
+          reference <- effect$reference
+
+          if (
+            is.null(reference) ||
+            length(reference) == 0 ||
+            is.na(reference)
+          ) {
+            return(NA_real_)
+          }
+
+          as.numeric(reference)
+        }
       )
     )
 
@@ -818,7 +936,10 @@ build_ai_model <- function(candidate_table) {
     filter(PARAMETER == "Vc") %>%
     pull(EFFECT_EXPRESSION)
 
-  join_effects <- function(base, effects) {
+  join_effects <- function(
+    base,
+    effects
+  ) {
     if (length(effects) == 0) {
       base
     } else {
@@ -839,26 +960,39 @@ build_ai_model <- function(candidate_table) {
     vc_effects
   )
 
+  # Binary covariates use a small nonzero initial estimate.
+  # Continuous covariates remain centered at zero.
+  theta_ini_lines <- map2_chr(
+    candidate_table$THETA_NAME,
+    candidate_table$MODEL_COVARIATE,
+    function(
+      theta_name,
+      model_covariate
+    ) {
+      if (model_covariate %in% binary_covariates) {
+        paste0(
+          theta_name,
+          " <- c(-1.5, 0.01, 1.5)"
+        )
+      } else {
+        paste0(
+          theta_name,
+          " <- c(-1.5, 0, 1.5)"
+        )
+      }
+    }
+  )
+
   ini_lines <- c(
-    
     "tcl <- log(CL_pop)",
     "tvc <- log(Vc_pop)",
     "tq <- log(Q_pop)",
     "tvp <- log(Vp_pop)",
-    paste0(
-      candidate_table$THETA_NAME,
-      " <- 0"
-    )
+    theta_ini_lines
   )
 
   omega_lines <- c()
 
-  if (has_eta_ka) {
-    omega_lines <- c(
-      omega_lines,
-      "eta.ka ~ 0.05"
-    )
-  }
 
   if (has_eta_cl) {
     omega_lines <- c(
@@ -895,6 +1029,10 @@ build_ai_model <- function(candidate_table) {
     combined = c(
       "prop.sd <- 0.15",
       "add.sd <- 0.1"
+    ),
+    stop(
+      "Unsupported residual-error model: ",
+      selected_residual_error
     )
   )
 
@@ -902,11 +1040,14 @@ build_ai_model <- function(candidate_table) {
     selected_residual_error,
     proportional = "cp ~ prop(prop.sd)",
     additive = "cp ~ add(add.sd)",
-    combined = "cp ~ add(add.sd) + prop(prop.sd)"
+    combined = "cp ~ add(add.sd) + prop(prop.sd)",
+    stop(
+      "Unsupported residual-error model: ",
+      selected_residual_error
+    )
   )
 
   model_lines <- c(
-    
     if (has_eta_cl) {
       paste0(
         "CL <- exp(",
@@ -920,6 +1061,7 @@ build_ai_model <- function(candidate_table) {
         ")"
       )
     },
+
     if (has_eta_vc) {
       paste0(
         "Vc <- exp(",
@@ -933,11 +1075,13 @@ build_ai_model <- function(candidate_table) {
         ")"
       )
     },
+
     if (has_eta_q) {
       "Q <- exp(tq + eta.q)"
     } else {
       "Q <- exp(tq)"
     },
+
     if (has_eta_vp) {
       "Vp <- exp(tvp + eta.vp)"
     } else {
@@ -949,7 +1093,10 @@ build_ai_model <- function(candidate_table) {
     "k10 <- CL / Vc",
     "k12 <- Q / Vc",
     "k21 <- Q / Vp",
-    "d/dt(centr) = -k10 * centr - k12 * centr + k21 * peri",
+    paste0(
+      "d/dt(centr) = -k10 * centr - ",
+      "k12 * centr + k21 * peri"
+    ),
     "d/dt(peri) = k12 * centr - k21 * peri",
     "cp = centr / Vc",
     residual_model
@@ -982,7 +1129,9 @@ build_ai_model <- function(candidate_table) {
   )
 
   list(
-    model = eval(parse(text = model_text)),
+    model = eval(
+      parse(text = model_text)
+    ),
     specification = candidate_table,
     model_text = model_text
   )
@@ -1006,10 +1155,7 @@ extract_theta_diagnostics <- function(
   if (inherits(fit, "failed_fit")) {
     return(
       candidate_table %>%
-        transmute(
-          PARAMETER,
-          FEATURE,
-          THETA_NAME,
+        mutate(
           THETA_ESTIMATE = NA_real_,
           THETA_SE = NA_real_,
           THETA_RSE_PERCENT = NA_real_,
@@ -1020,57 +1166,158 @@ extract_theta_diagnostics <- function(
     )
   }
 
-  coefficient_table <- tryCatch(
-    as.data.frame(fit$parFixed),
+  coefficient_list <- tryCatch(
+    coef(fit),
     error = function(e) NULL
   )
+
+  if (
+    is.null(coefficient_list) ||
+    is.null(coefficient_list$fixed)
+  ) {
+    stop(
+      "Could not extract fixed effects from coef(fit)$fixed."
+    )
+  }
+
+  fixed_effects <- coefficient_list$fixed
+
+  extract_named_estimate <- function(theta_name) {
+    coefficient_names <- names(fixed_effects)
+
+    exact_index <- which(
+      coefficient_names == theta_name
+    )
+
+    if (length(exact_index) == 1) {
+      return(
+        as.numeric(
+          fixed_effects[exact_index]
+        )
+      )
+    }
+
+    insensitive_index <- which(
+      tolower(coefficient_names) ==
+        tolower(theta_name)
+    )
+
+    if (length(insensitive_index) == 1) {
+      return(
+        as.numeric(
+          fixed_effects[insensitive_index]
+        )
+      )
+    }
+
+    cleaned_names <- gsub(
+      "[^a-z0-9]",
+      "",
+      tolower(coefficient_names)
+    )
+
+    cleaned_theta <- gsub(
+      "[^a-z0-9]",
+      "",
+      tolower(theta_name)
+    )
+
+    cleaned_index <- which(
+      cleaned_names == cleaned_theta
+    )
+
+    if (length(cleaned_index) == 1) {
+      return(
+        as.numeric(
+          fixed_effects[cleaned_index]
+        )
+      )
+    }
+
+    warning(
+      "Could not match theta parameter: ",
+      theta_name,
+      ". Available fixed effects: ",
+      paste(
+        coefficient_names,
+        collapse = ", "
+      )
+    )
+
+    NA_real_
+  }
 
   candidate_table %>%
     rowwise() %>%
     mutate(
-      THETA_ESTIMATE = tryCatch(
-        as.numeric(coef(fit)[THETA_NAME]),
-        error = function(e) NA_real_
+      THETA_ESTIMATE = extract_named_estimate(
+        THETA_NAME
       ),
+
       THETA_SE = NA_real_,
+
       THETA_RSE_PERCENT = NA_real_,
+
       EFFECT_AT_P10 = {
         values <- subject_covariates[[MODEL_COVARIATE]]
 
-        if (MODEL_COVARIATE %in% binary_covariates) {
+        if (!is.finite(THETA_ESTIMATE)) {
+          NA_real_
+        } else if (
+          MODEL_COVARIATE %in%
+            binary_covariates
+        ) {
           exp(THETA_ESTIMATE)
         } else {
-          p10 <- quantile(
-            values,
-            0.10,
-            na.rm = TRUE
+          p10 <- as.numeric(
+            quantile(
+              values,
+              probs = 0.10,
+              na.rm = TRUE
+            )
           )
 
           exp(
             THETA_ESTIMATE *
-              log(p10 / REFERENCE_VALUE)
+              log(
+                p10 /
+                  REFERENCE_VALUE
+              )
           )
         }
       },
+
       EFFECT_AT_P90 = {
         values <- subject_covariates[[MODEL_COVARIATE]]
 
-        if (MODEL_COVARIATE %in% binary_covariates) {
+        if (!is.finite(THETA_ESTIMATE)) {
+          NA_real_
+        } else if (
+          MODEL_COVARIATE %in%
+            binary_covariates
+        ) {
           exp(THETA_ESTIMATE)
         } else {
-          p90 <- quantile(
-            values,
-            0.90,
-            na.rm = TRUE
+          p90 <- as.numeric(
+            quantile(
+              values,
+              probs = 0.90,
+              na.rm = TRUE
+            )
           )
 
           exp(
             THETA_ESTIMATE *
-              log(p90 / REFERENCE_VALUE)
+              log(
+                p90 /
+                  REFERENCE_VALUE
+              )
           )
         }
       },
+
       EFFECT_PLAUSIBLE = (
+        is.finite(THETA_ESTIMATE) &&
         is.finite(EFFECT_AT_P10) &&
         is.finite(EFFECT_AT_P90) &&
         EFFECT_AT_P10 >= 0.5 &&
@@ -1091,15 +1338,17 @@ fit_ai_candidate <- function(
     candidate_table
   )
 
+  model_log_file <- file.path(
+    logs_dir,
+    paste0(
+      model_id,
+      "_model.txt"
+    )
+  )
+
   writeLines(
     built$model_text,
-    file.path(
-      logs_dir,
-      paste0(
-        model_id,
-        "_model.txt"
-      )
-    )
+    model_log_file
   )
 
   start_time <- Sys.time()
@@ -1131,7 +1380,10 @@ fit_ai_candidate <- function(
 
   fit_file <- file.path(
     fits_dir,
-    paste0(model_id, ".rds")
+    paste0(
+      model_id,
+      ".rds"
+    )
   )
 
   saveRDS(
@@ -1140,24 +1392,59 @@ fit_ai_candidate <- function(
   )
 
   theta_diagnostics <- extract_theta_diagnostics(
-    fit,
-    built$specification
+    fit = fit,
+    candidate_table = built$specification
   )
 
-  write_csv(
+  theta_file <- file.path(
+    tables_dir,
+    paste0(
+      model_id,
+      "_theta_diagnostics.csv"
+    )
+  )
+
+  readr::write_csv(
     theta_diagnostics,
-    file.path(
-      tables_dir,
-      paste0(
-        model_id,
-        "_theta_diagnostics.csv"
+    theta_file
+  )
+
+  fit_success <- !inherits(
+    fit,
+    "failed_fit"
+  )
+
+  objf <- safe_fit_stat(
+    fit,
+    "objf"
+  )
+
+  aic <- safe_fit_stat(
+    fit,
+    "aic"
+  )
+
+  bic <- safe_fit_stat(
+    fit,
+    "bic"
+  )
+
+  all_effects_plausible <- (
+    nrow(theta_diagnostics) > 0 &&
+    all(
+      !is.na(
+        theta_diagnostics$EFFECT_PLAUSIBLE
       )
+    ) &&
+    all(
+      theta_diagnostics$EFFECT_PLAUSIBLE
     )
   )
 
   metric_row <- tibble(
     MODEL_ID = model_id,
     MODEL_TYPE = model_type,
+
     COVARIATES = paste(
       paste(
         candidate_table$PARAMETER,
@@ -1166,28 +1453,21 @@ fit_ai_candidate <- function(
       ),
       collapse = ";"
     ),
-    FIT_SUCCESS = !inherits(
-      fit,
-      "failed_fit"
-    ),
-    OBJF = safe_fit_stat(
-      fit,
-      "objf"
-    ),
-    AIC = safe_fit_stat(
-      fit,
-      "aic"
-    ),
-    BIC = safe_fit_stat(
-      fit,
-      "bic"
-    ),
+
+    FIT_SUCCESS = fit_success,
+
+    OBJF = objf,
+    AIC = aic,
+    BIC = bic,
+
     RUNTIME_MINUTES = runtime_minutes,
-    ALL_EFFECTS_PLAUSIBLE = all(
-      theta_diagnostics$EFFECT_PLAUSIBLE,
-      na.rm = TRUE
+
+    ALL_EFFECTS_PLAUSIBLE = (
+      all_effects_plausible
     ),
+
     FIT_FILE = fit_file,
+
     ERROR = if (
       inherits(
         fit,
@@ -1201,27 +1481,51 @@ fit_ai_candidate <- function(
   ) %>%
     mutate(
       DELTA_OBJF_VS_QUALIFIED = (
-        OBJF - qualified_metrics$OBJF[1]
+        OBJF -
+          qualified_metrics$OBJF[1]
       ),
+
       DELTA_AIC_VS_QUALIFIED = (
-        AIC - qualified_metrics$AIC[1]
+        AIC -
+          qualified_metrics$AIC[1]
       ),
+
       DELTA_BIC_VS_QUALIFIED = (
-        BIC - qualified_metrics$BIC[1]
+        BIC -
+          qualified_metrics$BIC[1]
       ),
-      PASSES_AUTOMATED_SCREEN = (
+
+      FIT_NUMERICALLY_VALID = (
         FIT_SUCCESS &&
+        is.finite(OBJF) &&
+        is.finite(AIC) &&
+        is.finite(BIC) &&
         is.finite(
           DELTA_OBJF_VS_QUALIFIED
         ) &&
-        is.finite(
-          DELTA_BIC_VS_QUALIFIED
-        ) &&
+        DELTA_OBJF_VS_QUALIFIED < 100
+      ),
+
+      PASSES_AUTOMATED_SCREEN = (
+        FIT_NUMERICALLY_VALID &&
         DELTA_OBJF_VS_QUALIFIED <= -3.84 &&
         DELTA_BIC_VS_QUALIFIED <= 0 &&
         ALL_EFFECTS_PLAUSIBLE
       )
     )
+
+  metrics_file <- file.path(
+    tables_dir,
+    paste0(
+      model_id,
+      "_metrics.csv"
+    )
+  )
+
+  readr::write_csv(
+    metric_row,
+    metrics_file
+  )
 
   list(
     fit = fit,
@@ -1306,19 +1610,31 @@ kable(
 # Cumulative AI-informed model
 
 ```{r cumulative-model, message=FALSE, warning=FALSE}
-passing_candidates <- single_specs %>%
-  filter(
-    MODEL_ID %in%
-      single_comparison %>%
-      filter(
-        PASSES_AUTOMATED_SCREEN
-      ) %>%
-      pull(MODEL_ID)
+
+passing_model_ids <- single_comparison %>%
+  dplyr::filter(
+    PASSES_AUTOMATED_SCREEN %in% TRUE
   ) %>%
-  arrange(
-    desc(CONSENSUS_SCORE),
+  dplyr::pull(MODEL_ID)
+
+passing_candidates <- single_specs %>%
+  dplyr::filter(
+    MODEL_ID %in% passing_model_ids
+  ) %>%
+  dplyr::arrange(
+    dplyr::desc(CONSENSUS_SCORE),
     CONSENSUS_RANK
   )
+
+cat(
+  "Passing single-covariate models:",
+  length(passing_model_ids),
+  "\n"
+)
+
+if (length(passing_model_ids) > 0) {
+  print(passing_model_ids)
+}
 
 if (nrow(passing_candidates) > 0) {
   cumulative_result <- fit_ai_candidate(
@@ -1350,7 +1666,7 @@ if (nrow(passing_candidates) > 0) {
   )
 }
 
-write_csv(
+readr::write_csv(
   cumulative_comparison,
   file.path(
     tables_dir,
@@ -1358,7 +1674,7 @@ write_csv(
   )
 )
 
-kable(
+knitr::kable(
   cumulative_comparison,
   digits = 3,
   caption = "Cumulative AI-Informed Model"
@@ -1440,7 +1756,7 @@ if (nrow(eligible_ai_models) > 0) {
 } else {
   final_decision <- qualified_metrics %>%
     mutate(
-      SELECTED_OVER_QUALIFIED_FINAL = TRUE,
+      SELECTED_OVER_QUALIFIED_FINAL = FALSE,
       FINAL_DECISION = paste0(
         "No AI-informed model passed the automated robustness screen. ",
         "Stage-07 qualified final model remains preferred."
@@ -1565,3 +1881,7 @@ kable(
 ```{r session-info}
 sessionInfo()
 ```
+
+
+
+

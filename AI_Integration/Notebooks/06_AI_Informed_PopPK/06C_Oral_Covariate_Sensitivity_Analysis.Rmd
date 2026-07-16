@@ -1,0 +1,1738 @@
+---
+title: "06C Oral Covariate Sensitivity Analysis"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# 06C — Oral AI-Informed PopPK Covariate Sensitivity Analysis
+
+This notebook performs an automated, reusable sensitivity review for any oral covariate model produced by `06A_Oral_AI_Informed_PopPK_Qualified.Rmd`.
+
+The notebook:
+
+- automatically selects the strongest eligible oral candidate;
+- permits a manual `MODEL_ID` override;
+- compares the candidate with the stage-07 qualified model;
+- evaluates theta magnitude and precision;
+- compares IIV, shrinkage, convergence, and fit metrics where available;
+- generates focused GOF and ETA–covariate plots;
+- writes standardized tables, figures, and a final sensitivity decision.
+
+The analysis is intentionally generic. It is not hard-coded to `Vc–SEX`.
+
+## 1. Setup
+
+Run this notebook from the repository root or from any subdirectory inside the repository.  
+The code searches upward for the `AI_Integration` directory.
+
+```{r chunk-01, message=FALSE, warning=FALSE}
+required_packages <- c(
+  "dplyr",
+  "tidyr",
+  "purrr",
+  "readr",
+  "stringr",
+  "ggplot2",
+  "tibble",
+  "knitr",
+  "nlmixr2"
+)
+
+missing_packages <- required_packages[
+  !vapply(
+    required_packages,
+    requireNamespace,
+    quietly = TRUE,
+    FUN.VALUE = logical(1)
+  )
+]
+
+if (length(missing_packages) > 0) {
+  stop(
+    "Install the following packages before continuing: ",
+    paste(missing_packages, collapse = ", ")
+  )
+}
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(purrr)
+  library(readr)
+  library(stringr)
+  library(ggplot2)
+  library(tibble)
+  library(knitr)
+  library(nlmixr2)
+})
+```
+
+```{r chunk-02, message=FALSE, warning=FALSE}
+find_repo_root <- function(start = getwd()) {
+  current <- normalizePath(start, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "AI_Integration")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop(
+        "Repository root not found. Expected AI_Integration/ and Model_Validation/."
+      )
+    }
+
+    current <- parent
+  }
+}
+
+repo_root <- find_repo_root()
+
+stage06_root <- file.path(
+  repo_root,
+  "AI_Integration",
+  "Results",
+  "06_AI_Informed_PopPK",
+  "Oral"
+)
+
+tables_dir <- file.path(stage06_root, "Tables")
+fits_dir <- file.path(stage06_root, "Fits")
+
+sensitivity_root <- file.path(
+  stage06_root,
+  "Sensitivity_Analysis"
+)
+
+sensitivity_tables_dir <- file.path(
+  sensitivity_root,
+  "Tables"
+)
+
+sensitivity_figures_dir <- file.path(
+  sensitivity_root,
+  "Figures"
+)
+
+dir.create(
+  sensitivity_tables_dir,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+dir.create(
+  sensitivity_figures_dir,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+qualified_fit_file <- file.path(
+  repo_root,
+  "Model_Validation",
+  "Oral_2CMT",
+  "01_Base_Model_Development",
+  "Results",
+  "Fits",
+  "selected_focei_base_model_oral_2cmt.rds"
+)
+
+comparison_file <- file.path(
+  tables_dir,
+  "single_covariate_fit_comparison.csv"
+)
+
+candidate_file <- file.path(
+  repo_root,
+  "AI_Integration",
+  "Results",
+  "05_Consensus",
+  "Oral",
+  "Tables",
+  "stage_06_candidate_covariates.csv"
+)
+
+stopifnot(
+  file.exists(comparison_file),
+  file.exists(candidate_file),
+  file.exists(qualified_fit_file)
+)
+
+cat("Repository root:", repo_root, "\n")
+cat("Sensitivity results:", sensitivity_root, "\n")
+```
+
+## 2. Configuration
+
+Leave `manual_model_id <- NULL` for automatic selection.
+
+Automatic priority:
+
+1. model passing the full automated screen;
+2. numerically valid model with plausible effect and ΔOBJF ≤ −3.84;
+3. best numerically valid model by ΔOBJF.
+
+Set `manual_model_id` to a value such as `"SINGLE__Vc__SEX"` to force a specific candidate.
+
+```{r chunk-03, message=FALSE, warning=FALSE}
+manual_model_id <- NULL
+
+run_optional_vpc <- FALSE
+run_optional_bootstrap <- FALSE
+
+objf_threshold <- -3.84
+bic_threshold <- 0
+effect_lower_bound <- 0.5
+effect_upper_bound <- 2.0
+
+bootstrap_replicates <- 200
+simulation_replicates <- 500
+random_seed <- 20260716
+```
+
+## 3. Helper functions
+
+```{r chunk-04, message=FALSE, warning=FALSE}
+safe_read_csv <- function(path) {
+  if (!file.exists(path)) {
+    return(tibble())
+  }
+
+  readr::read_csv(
+    path,
+    show_col_types = FALSE
+  )
+}
+
+safe_fit_stat <- function(fit, stat = c("objf", "aic", "bic")) {
+  stat <- match.arg(stat)
+
+  candidates <- switch(
+    stat,
+    objf = c("objf", "objective", "OBJF"),
+    aic = c("aic", "AIC"),
+    bic = c("bic", "BIC")
+  )
+
+  for (candidate in candidates) {
+    value <- tryCatch(
+      fit[[candidate]],
+      error = function(e) NULL
+    )
+
+    if (
+      !is.null(value) &&
+      length(value) >= 1 &&
+      is.finite(as.numeric(value[1]))
+    ) {
+      return(as.numeric(value[1]))
+    }
+  }
+
+  tryCatch(
+    {
+      value <- stats::AIC(fit)
+
+      if (stat == "aic") {
+        as.numeric(value)
+      } else {
+        NA_real_
+      }
+    },
+    error = function(e) NA_real_
+  )
+}
+
+extract_fixed_effects <- function(fit) {
+  coefficient_list <- tryCatch(
+    coef(fit),
+    error = function(e) NULL
+  )
+
+  if (
+    is.list(coefficient_list) &&
+    !is.null(coefficient_list$fixed)
+  ) {
+    fixed <- coefficient_list$fixed
+  } else if (
+    is.numeric(coefficient_list)
+  ) {
+    fixed <- coefficient_list
+  } else {
+    fixed <- tryCatch(
+      fit$parFixed,
+      error = function(e) NULL
+    )
+  }
+
+  if (
+    is.null(fixed) ||
+    length(fixed) == 0
+  ) {
+    return(
+      tibble(
+        TERM = character(),
+        ESTIMATE = numeric()
+      )
+    )
+  }
+
+  tibble(
+    TERM = names(fixed),
+    ESTIMATE = as.numeric(fixed)
+  )
+}
+
+extract_parameter_table <- function(fit) {
+  summary_object <- tryCatch(
+    summary(fit),
+    error = function(e) NULL
+  )
+
+  candidate_tables <- list(
+    tryCatch(summary_object$coefficients, error = function(e) NULL),
+    tryCatch(summary_object$coef, error = function(e) NULL),
+    tryCatch(fit$parFixedDf, error = function(e) NULL),
+    tryCatch(fit$coefTable, error = function(e) NULL)
+  )
+
+  candidate_tables <- compact(candidate_tables)
+
+  for (candidate in candidate_tables) {
+    table <- tryCatch(
+      as.data.frame(candidate),
+      error = function(e) NULL
+    )
+
+    if (
+      !is.null(table) &&
+      nrow(table) > 0
+    ) {
+      table <- tibble::rownames_to_column(
+        table,
+        var = "TERM"
+      )
+
+      names(table) <- make.names(
+        names(table),
+        unique = TRUE
+      )
+
+      estimate_column <- names(table)[
+        str_detect(
+          tolower(names(table)),
+          "estimate|value"
+        )
+      ][1]
+
+      se_column <- names(table)[
+        str_detect(
+          tolower(names(table)),
+          "std|se"
+        )
+      ][1]
+
+      if (!is.na(estimate_column)) {
+        output <- table %>%
+          transmute(
+            TERM,
+            ESTIMATE = suppressWarnings(
+              as.numeric(.data[[estimate_column]])
+            ),
+            SE = if (!is.na(se_column)) {
+              suppressWarnings(
+                as.numeric(.data[[se_column]])
+              )
+            } else {
+              NA_real_
+            }
+          )
+
+        return(output)
+      }
+    }
+  }
+
+  extract_fixed_effects(fit) %>%
+    mutate(SE = NA_real_)
+}
+
+extract_omega_diagonal <- function(fit) {
+  omega_candidates <- list(
+    tryCatch(fit$omega, error = function(e) NULL),
+    tryCatch(fit$omegaR, error = function(e) NULL),
+    tryCatch(fit$omegaMat, error = function(e) NULL)
+  )
+
+  omega_candidates <- compact(omega_candidates)
+
+  for (omega in omega_candidates) {
+    matrix_value <- tryCatch(
+      as.matrix(omega),
+      error = function(e) NULL
+    )
+
+    if (
+      !is.null(matrix_value) &&
+      nrow(matrix_value) > 0 &&
+      ncol(matrix_value) > 0
+    ) {
+      diagonal <- diag(matrix_value)
+      terms <- rownames(matrix_value)
+
+      if (is.null(terms)) {
+        terms <- paste0("ETA", seq_along(diagonal))
+      }
+
+      return(
+        tibble(
+          ETA = terms,
+          OMEGA_VARIANCE = as.numeric(diagonal),
+          IIV_CV_PERCENT = 100 *
+            sqrt(
+              pmax(
+                exp(as.numeric(diagonal)) - 1,
+                0
+              )
+            )
+        )
+      )
+    }
+  }
+
+  tibble(
+    ETA = character(),
+    OMEGA_VARIANCE = numeric(),
+    IIV_CV_PERCENT = numeric()
+  )
+}
+
+extract_shrinkage <- function(fit) {
+  shrink_candidates <- list(
+    tryCatch(fit$shrink, error = function(e) NULL),
+    tryCatch(fit$shrinkage, error = function(e) NULL),
+    tryCatch(fit$etaShrink, error = function(e) NULL)
+  )
+
+  shrink_candidates <- compact(shrink_candidates)
+
+  for (shrink in shrink_candidates) {
+    if (is.numeric(shrink) && length(shrink) > 0) {
+      return(
+        tibble(
+          ETA = if (!is.null(names(shrink))) {
+            names(shrink)
+          } else {
+            paste0("ETA", seq_along(shrink))
+          },
+          SHRINKAGE = as.numeric(shrink)
+        )
+      )
+    }
+
+    table <- tryCatch(
+      as.data.frame(shrink),
+      error = function(e) NULL
+    )
+
+    if (
+      !is.null(table) &&
+      nrow(table) > 0
+    ) {
+      return(
+        tibble::rownames_to_column(
+          table,
+          var = "ETA"
+        )
+      )
+    }
+  }
+
+  tibble(
+    ETA = character(),
+    SHRINKAGE = numeric()
+  )
+}
+
+extract_fit_data <- function(fit) {
+  candidates <- list(
+    tryCatch(as.data.frame(fit), error = function(e) NULL),
+    tryCatch(as.data.frame(fit$par), error = function(e) NULL),
+    tryCatch(as.data.frame(fit$data), error = function(e) NULL)
+  )
+
+  candidates <- compact(candidates)
+
+  for (candidate in candidates) {
+    if (
+      nrow(candidate) > 0 &&
+      ncol(candidate) > 0
+    ) {
+      return(candidate)
+    }
+  }
+
+  data.frame()
+}
+
+find_column <- function(data, candidates) {
+  if (ncol(data) == 0) {
+    return(NA_character_)
+  }
+
+  original_names <- names(data)
+  normalized_names <- tolower(original_names)
+
+  for (candidate in candidates) {
+    index <- which(
+      normalized_names == tolower(candidate)
+    )
+
+    if (length(index) >= 1) {
+      return(original_names[index[1]])
+    }
+  }
+
+  NA_character_
+}
+
+safe_write_csv <- function(data, filename) {
+  readr::write_csv(
+    data,
+    file.path(
+      sensitivity_tables_dir,
+      filename
+    )
+  )
+}
+```
+
+## 4. Automatically select the candidate
+
+```{r chunk-05, message=FALSE, warning=FALSE}
+single_comparison <- safe_read_csv(
+  comparison_file
+)
+
+stage06_candidates <- safe_read_csv(
+  candidate_file
+)
+
+# Standardize candidate-table columns.
+if (!"PARAMETER" %in% names(stage06_candidates)) {
+  if (!"TARGET" %in% names(stage06_candidates)) {
+    stop(
+      "The candidate file contains neither PARAMETER nor TARGET. ",
+      "Available columns are: ",
+      paste(
+        names(stage06_candidates),
+        collapse = ", "
+      )
+    )
+  }
+
+  stage06_candidates <- stage06_candidates %>%
+    mutate(
+      PARAMETER = case_when(
+        toupper(TARGET) == "ETA_CL" ~ "CL",
+        toupper(TARGET) == "ETA_VC" ~ "Vc",
+        toupper(TARGET) == "ETA_Q" ~ "Q",
+        toupper(TARGET) == "ETA_VP" ~ "Vp",
+        toupper(TARGET) == "ETA_KA" ~ "KA",
+        TRUE ~ NA_character_
+      )
+    )
+
+  unknown_targets <- stage06_candidates %>%
+    filter(
+      is.na(PARAMETER)
+    ) %>%
+    distinct(TARGET) %>%
+    pull(TARGET)
+
+  if (length(unknown_targets) > 0) {
+    stop(
+      "Could not map the following TARGET values to PopPK parameters: ",
+      paste(
+        unknown_targets,
+        collapse = ", "
+      )
+    )
+  }
+}
+
+if (!"MODEL_COVARIATE" %in% names(stage06_candidates)) {
+  stage06_candidates <- stage06_candidates %>%
+    mutate(
+      MODEL_COVARIATE = case_when(
+        FEATURE == "SEX" ~ "SEX_MALE",
+        FEATURE == "ECOG" ~ "ECOG1",
+        TRUE ~ FEATURE
+      )
+    )
+}
+
+if (!"MODEL_ID" %in% names(stage06_candidates)) {
+  stage06_candidates <- stage06_candidates %>%
+    mutate(
+      MODEL_ID = paste0(
+        "SINGLE__",
+        PARAMETER,
+        "__",
+        FEATURE
+      )
+    )
+}
+
+required_comparison_columns <- c(
+  "MODEL_ID",
+  "FIT_SUCCESS",
+  "OBJF",
+  "AIC",
+  "BIC",
+  "DELTA_OBJF_VS_QUALIFIED",
+  "DELTA_BIC_VS_QUALIFIED",
+  "ALL_EFFECTS_PLAUSIBLE"
+)
+
+missing_columns <- setdiff(
+  required_comparison_columns,
+  names(single_comparison)
+)
+
+if (length(missing_columns) > 0) {
+  stop(
+    "Missing required columns in single_covariate_fit_comparison.csv: ",
+    paste(
+      missing_columns,
+      collapse = ", "
+    )
+  )
+}
+
+if (!"FIT_NUMERICALLY_VALID" %in% names(single_comparison)) {
+  single_comparison <- single_comparison %>%
+    mutate(
+      FIT_NUMERICALLY_VALID = (
+        FIT_SUCCESS %in% TRUE &
+        is.finite(OBJF) &
+        is.finite(AIC) &
+        is.finite(BIC) &
+        is.finite(
+          DELTA_OBJF_VS_QUALIFIED
+        ) &
+        DELTA_OBJF_VS_QUALIFIED < 100
+      )
+    )
+}
+
+if (!"PASSES_AUTOMATED_SCREEN" %in% names(single_comparison)) {
+  single_comparison <- single_comparison %>%
+    mutate(
+      PASSES_AUTOMATED_SCREEN = (
+        FIT_NUMERICALLY_VALID %in% TRUE &
+        DELTA_OBJF_VS_QUALIFIED <= objf_threshold &
+        DELTA_BIC_VS_QUALIFIED <= bic_threshold &
+        ALL_EFFECTS_PLAUSIBLE %in% TRUE
+      )
+    )
+}
+
+candidate_priority <- single_comparison %>%
+  mutate(
+    SELECTION_TIER = case_when(
+      PASSES_AUTOMATED_SCREEN %in% TRUE ~ 1L,
+
+      FIT_NUMERICALLY_VALID %in% TRUE &
+        ALL_EFFECTS_PLAUSIBLE %in% TRUE &
+        DELTA_OBJF_VS_QUALIFIED <=
+          objf_threshold ~ 2L,
+
+      FIT_NUMERICALLY_VALID %in% TRUE ~ 3L,
+
+      TRUE ~ 4L
+    )
+  ) %>%
+  arrange(
+    SELECTION_TIER,
+    DELTA_OBJF_VS_QUALIFIED,
+    DELTA_BIC_VS_QUALIFIED
+  )
+
+if (!is.null(manual_model_id)) {
+  if (
+    !manual_model_id %in%
+      candidate_priority$MODEL_ID
+  ) {
+    stop(
+      "manual_model_id not found in stage-06 comparison: ",
+      manual_model_id
+    )
+  }
+
+  selected_model_id <- manual_model_id
+  selection_mode <- "manual"
+} else {
+  selected_model_id <-
+    candidate_priority$MODEL_ID[1]
+
+  selection_mode <- "automatic"
+}
+
+selected_comparison <- candidate_priority %>%
+  dplyr::filter(
+    MODEL_ID == selected_model_id
+  )
+
+selected_candidate <- stage06_candidates %>%
+  dplyr::filter(
+    MODEL_ID == selected_model_id
+  )
+
+if (nrow(selected_candidate) == 0) {
+  stop(
+    "Selected model was not found in the candidate table: ",
+    selected_model_id,
+    ". Available MODEL_ID values are: ",
+    paste(
+      stage06_candidates$MODEL_ID,
+      collapse = ", "
+    )
+  )
+}
+
+selected_fit_file <- file.path(
+  fits_dir,
+  paste0(
+    selected_model_id,
+    ".rds"
+  )
+)
+
+selected_theta_file <- file.path(
+  tables_dir,
+  paste0(
+    selected_model_id,
+    "_theta_diagnostics.csv"
+  )
+)
+
+if (!file.exists(selected_fit_file)) {
+  stop(
+    "Selected fit file does not exist: ",
+    selected_fit_file
+  )
+}
+
+if (!file.exists(selected_theta_file)) {
+  stop(
+    "Selected theta diagnostic file does not exist: ",
+    selected_theta_file
+  )
+}
+
+cat(
+  "Selection mode:",
+  selection_mode,
+  "\n"
+)
+
+cat(
+  "Selected model:",
+  selected_model_id,
+  "\n"
+)
+
+cat(
+  "Selected parameter:",
+  selected_candidate$PARAMETER[1],
+  "\n"
+)
+
+cat(
+  "Selected feature:",
+  selected_candidate$FEATURE[1],
+  "\n"
+)
+
+knitr::kable(
+  selected_comparison,
+  digits = 3,
+  caption = "Automatically selected sensitivity candidate"
+)
+```
+
+## 5. Load the candidate and qualified fits
+
+```{r chunk-06, message=FALSE, warning=FALSE}
+candidate_fit <- readRDS(
+  selected_fit_file
+)
+
+qualified_fit <- readRDS(
+  qualified_fit_file
+)
+
+theta_diagnostics <- safe_read_csv(
+  selected_theta_file
+)
+
+candidate_parameter <- selected_candidate$PARAMETER[1]
+candidate_feature <- selected_candidate$FEATURE[1]
+candidate_model_covariate <- selected_candidate$MODEL_COVARIATE[1]
+
+cat("Parameter:", candidate_parameter, "\n")
+cat("Feature:", candidate_feature, "\n")
+cat("Model covariate:", candidate_model_covariate, "\n")
+```
+
+## 6. Primary fit comparison
+
+```{r chunk-07, message=FALSE, warning=FALSE}
+fit_comparison <- tibble(
+  MODEL = c(
+    "Stage-07 qualified model",
+    selected_model_id
+  ),
+  OBJF = c(
+    safe_fit_stat(qualified_fit, "objf"),
+    safe_fit_stat(candidate_fit, "objf")
+  ),
+  AIC = c(
+    safe_fit_stat(qualified_fit, "aic"),
+    safe_fit_stat(candidate_fit, "aic")
+  ),
+  BIC = c(
+    safe_fit_stat(qualified_fit, "bic"),
+    safe_fit_stat(candidate_fit, "bic")
+  )
+) %>%
+  mutate(
+    DELTA_OBJF = OBJF - OBJF[MODEL == "Stage-07 qualified model"],
+    DELTA_AIC = AIC - AIC[MODEL == "Stage-07 qualified model"],
+    DELTA_BIC = BIC - BIC[MODEL == "Stage-07 qualified model"]
+  )
+
+safe_write_csv(
+  fit_comparison,
+  "sensitivity_fit_comparison.csv"
+)
+
+knitr::kable(
+  fit_comparison,
+  digits = 3,
+  caption = "Candidate versus qualified model"
+)
+```
+
+## 7. Theta estimate and precision
+
+```{r chunk-08, message=FALSE, warning=FALSE}
+candidate_parameter_table <- extract_parameter_table(
+  candidate_fit
+)
+
+qualified_parameter_table <- extract_parameter_table(
+  qualified_fit
+)
+
+theta_name <- theta_diagnostics$THETA_NAME[1]
+
+theta_precision <- candidate_parameter_table %>%
+  filter(
+    tolower(TERM) == tolower(theta_name)
+  ) %>%
+  mutate(
+    RSE_PERCENT = if_else(
+      is.finite(SE) &
+        is.finite(ESTIMATE) &
+        ESTIMATE != 0,
+      100 * abs(SE / ESTIMATE),
+      NA_real_
+    ),
+    CI95_LOWER = if_else(
+      is.finite(SE),
+      ESTIMATE - 1.96 * SE,
+      NA_real_
+    ),
+    CI95_UPPER = if_else(
+      is.finite(SE),
+      ESTIMATE + 1.96 * SE,
+      NA_real_
+    ),
+    EFFECT_RATIO = exp(ESTIMATE),
+    EFFECT_RATIO_CI95_LOWER = exp(CI95_LOWER),
+    EFFECT_RATIO_CI95_UPPER = exp(CI95_UPPER)
+  )
+
+if (nrow(theta_precision) == 0) {
+  theta_precision <- theta_diagnostics %>%
+    transmute(
+      TERM = THETA_NAME,
+      ESTIMATE = THETA_ESTIMATE,
+      SE = THETA_SE,
+      RSE_PERCENT = THETA_RSE_PERCENT,
+      CI95_LOWER = NA_real_,
+      CI95_UPPER = NA_real_,
+      EFFECT_RATIO = exp(THETA_ESTIMATE),
+      EFFECT_RATIO_CI95_LOWER = NA_real_,
+      EFFECT_RATIO_CI95_UPPER = NA_real_
+    )
+}
+
+safe_write_csv(
+  theta_precision,
+  "selected_theta_precision.csv"
+)
+
+knitr::kable(
+  theta_precision,
+  digits = 4,
+  caption = "Selected covariate effect and precision"
+)
+```
+
+## 8. IIV comparison
+
+```{r chunk-09, message=FALSE, warning=FALSE}
+qualified_omega <- extract_omega_diagonal(
+  qualified_fit
+) %>%
+  mutate(MODEL = "Qualified")
+
+candidate_omega <- extract_omega_diagonal(
+  candidate_fit
+) %>%
+  mutate(MODEL = selected_model_id)
+
+iiv_comparison <- bind_rows(
+  qualified_omega,
+  candidate_omega
+) %>%
+  select(
+    MODEL,
+    everything()
+  )
+
+safe_write_csv(
+  iiv_comparison,
+  "iiv_comparison.csv"
+)
+
+if (nrow(iiv_comparison) > 0) {
+  knitr::kable(
+    iiv_comparison,
+    digits = 3,
+    caption = "Interindividual variability comparison"
+  )
+} else {
+  cat(
+    "IIV matrix could not be extracted automatically from these fit objects.\n"
+  )
+}
+```
+
+```{r chunk-10, message=FALSE, warning=FALSE}
+if (nrow(iiv_comparison) > 0) {
+  iiv_plot <- ggplot(
+    iiv_comparison,
+    aes(
+      x = ETA,
+      y = IIV_CV_PERCENT,
+      fill = MODEL
+    )
+  ) +
+    geom_col(
+      position = "dodge"
+    ) +
+    labs(
+      title = "IIV comparison",
+      x = NULL,
+      y = "Approximate IIV CV (%)"
+    ) +
+    theme_minimal()
+
+  print(iiv_plot)
+
+  ggsave(
+    file.path(
+      sensitivity_figures_dir,
+      "iiv_comparison.png"
+    ),
+    iiv_plot,
+    width = 8,
+    height = 5,
+    dpi = 300
+  )
+}
+```
+
+## 9. Shrinkage comparison
+
+```{r chunk-11, message=FALSE, warning=FALSE}
+qualified_shrinkage <- extract_shrinkage(
+  qualified_fit
+) %>%
+  mutate(MODEL = "Qualified")
+
+candidate_shrinkage <- extract_shrinkage(
+  candidate_fit
+) %>%
+  mutate(MODEL = selected_model_id)
+
+shrinkage_comparison <- bind_rows(
+  qualified_shrinkage,
+  candidate_shrinkage
+) %>%
+  select(
+    MODEL,
+    everything()
+  )
+
+safe_write_csv(
+  shrinkage_comparison,
+  "shrinkage_comparison.csv"
+)
+
+if (nrow(shrinkage_comparison) > 0) {
+  knitr::kable(
+    shrinkage_comparison,
+    digits = 3,
+    caption = "ETA shrinkage comparison"
+  )
+} else {
+  cat(
+    "Shrinkage was not available in a recognized fit-object field.\n"
+  )
+}
+```
+
+## 10. Convergence and covariance audit
+
+```{r chunk-12, message=FALSE, warning=FALSE}
+extract_status_value <- function(fit, paths) {
+  for (path in paths) {
+    value <- tryCatch(
+      {
+        current <- fit
+
+        for (component in path) {
+          current <- current[[component]]
+        }
+
+        current
+      },
+      error = function(e) NULL
+    )
+
+    if (!is.null(value) && length(value) > 0) {
+      return(
+        paste(
+          capture.output(
+            print(value)
+          ),
+          collapse = " "
+        )
+      )
+    }
+  }
+
+  NA_character_
+}
+
+convergence_audit <- tibble(
+  MODEL = c(
+    "Qualified",
+    selected_model_id
+  ),
+  CONVERGENCE_STATUS = c(
+    extract_status_value(
+      qualified_fit,
+      list(
+        c("conv"),
+        c("convergence"),
+        c("optim", "convergence")
+      )
+    ),
+    extract_status_value(
+      candidate_fit,
+      list(
+        c("conv"),
+        c("convergence"),
+        c("optim", "convergence")
+      )
+    )
+  ),
+  COVARIANCE_STATUS = c(
+    extract_status_value(
+      qualified_fit,
+      list(
+        c("covMethod"),
+        c("covariance"),
+        c("cov")
+      )
+    ),
+    extract_status_value(
+      candidate_fit,
+      list(
+        c("covMethod"),
+        c("covariance"),
+        c("cov")
+      )
+    )
+  )
+)
+
+safe_write_csv(
+  convergence_audit,
+  "convergence_covariance_audit.csv"
+)
+
+knitr::kable(
+  convergence_audit,
+  caption = "Convergence and covariance audit"
+)
+```
+
+## 11. Focused goodness-of-fit plots
+
+The code searches the fitted dataset for common nlmixr2 column names and skips plots that cannot be generated.
+
+```{r chunk-13, message=FALSE, warning=FALSE}
+candidate_data <- extract_fit_data(
+  candidate_fit
+)
+
+dv_column <- find_column(
+  candidate_data,
+  c("DV", "dv")
+)
+
+pred_column <- find_column(
+  candidate_data,
+  c("PRED", "pred")
+)
+
+ipred_column <- find_column(
+  candidate_data,
+  c("IPRED", "ipred")
+)
+
+cwres_column <- find_column(
+  candidate_data,
+  c("CWRES", "cwres", "CWRESI", "cwresi")
+)
+
+time_column <- find_column(
+  candidate_data,
+  c("TIME", "time")
+)
+
+id_column <- find_column(
+  candidate_data,
+  c("ID", "id")
+)
+
+cat(
+  "Detected columns:",
+  paste(
+    c(
+      DV = dv_column,
+      PRED = pred_column,
+      IPRED = ipred_column,
+      CWRES = cwres_column,
+      TIME = time_column,
+      ID = id_column
+    ),
+    collapse = "; "
+  ),
+  "\n"
+)
+```
+
+```{r chunk-14, message=FALSE, warning=FALSE}
+save_gof_plot <- function(plot, filename) {
+  print(plot)
+
+  ggsave(
+    file.path(
+      sensitivity_figures_dir,
+      filename
+    ),
+    plot,
+    width = 7,
+    height = 5,
+    dpi = 300
+  )
+}
+
+if (
+  !is.na(dv_column) &&
+  !is.na(pred_column)
+) {
+  plot_data <- candidate_data %>%
+    filter(
+      is.finite(.data[[dv_column]]),
+      is.finite(.data[[pred_column]])
+    )
+
+  p <- ggplot(
+    plot_data,
+    aes(
+      x = .data[[pred_column]],
+      y = .data[[dv_column]]
+    )
+  ) +
+    geom_point(alpha = 0.5) +
+    geom_abline(
+      slope = 1,
+      intercept = 0,
+      linetype = 2
+    ) +
+    geom_smooth(
+      method = "loess",
+      se = FALSE
+    ) +
+    labs(
+      title = paste(selected_model_id, "DV versus PRED"),
+      x = "Population prediction",
+      y = "Observed concentration"
+    ) +
+    theme_minimal()
+
+  save_gof_plot(
+    p,
+    "dv_vs_pred.png"
+  )
+}
+
+if (
+  !is.na(dv_column) &&
+  !is.na(ipred_column)
+) {
+  plot_data <- candidate_data %>%
+    filter(
+      is.finite(.data[[dv_column]]),
+      is.finite(.data[[ipred_column]])
+    )
+
+  p <- ggplot(
+    plot_data,
+    aes(
+      x = .data[[ipred_column]],
+      y = .data[[dv_column]]
+    )
+  ) +
+    geom_point(alpha = 0.5) +
+    geom_abline(
+      slope = 1,
+      intercept = 0,
+      linetype = 2
+    ) +
+    geom_smooth(
+      method = "loess",
+      se = FALSE
+    ) +
+    labs(
+      title = paste(selected_model_id, "DV versus IPRED"),
+      x = "Individual prediction",
+      y = "Observed concentration"
+    ) +
+    theme_minimal()
+
+  save_gof_plot(
+    p,
+    "dv_vs_ipred.png"
+  )
+}
+
+if (
+  !is.na(cwres_column) &&
+  !is.na(pred_column)
+) {
+  plot_data <- candidate_data %>%
+    filter(
+      is.finite(.data[[cwres_column]]),
+      is.finite(.data[[pred_column]])
+    )
+
+  p <- ggplot(
+    plot_data,
+    aes(
+      x = .data[[pred_column]],
+      y = .data[[cwres_column]]
+    )
+  ) +
+    geom_point(alpha = 0.5) +
+    geom_hline(
+      yintercept = 0,
+      linetype = 2
+    ) +
+    geom_smooth(
+      method = "loess",
+      se = FALSE
+    ) +
+    labs(
+      title = paste(selected_model_id, "CWRES versus PRED"),
+      x = "Population prediction",
+      y = "CWRES"
+    ) +
+    theme_minimal()
+
+  save_gof_plot(
+    p,
+    "cwres_vs_pred.png"
+  )
+}
+
+if (
+  !is.na(cwres_column) &&
+  !is.na(time_column)
+) {
+  plot_data <- candidate_data %>%
+    filter(
+      is.finite(.data[[cwres_column]]),
+      is.finite(.data[[time_column]])
+    )
+
+  p <- ggplot(
+    plot_data,
+    aes(
+      x = .data[[time_column]],
+      y = .data[[cwres_column]]
+    )
+  ) +
+    geom_point(alpha = 0.5) +
+    geom_hline(
+      yintercept = 0,
+      linetype = 2
+    ) +
+    geom_smooth(
+      method = "loess",
+      se = FALSE
+    ) +
+    labs(
+      title = paste(selected_model_id, "CWRES versus time"),
+      x = "Time",
+      y = "CWRES"
+    ) +
+    theme_minimal()
+
+  save_gof_plot(
+    p,
+    "cwres_vs_time.png"
+  )
+}
+```
+
+## 12. ETA–covariate relationship
+
+This section searches for the ETA corresponding to the selected structural parameter and plots it against the selected covariate when both are present.
+
+```{r chunk-15, message=FALSE, warning=FALSE}
+eta_candidates <- switch(
+  tolower(candidate_parameter),
+  cl = c("ETA_CL", "eta.cl", "eta_cl", "ETA1"),
+  vc = c("ETA_VC", "eta.vc", "eta_vc", "ETA2"),
+  q = c("ETA_Q", "eta.q", "eta_q"),
+  vp = c("ETA_VP", "eta.vp", "eta_vp"),
+  ka = c("ETA_KA", "eta.ka", "eta_ka"),
+  character()
+)
+
+eta_column <- find_column(
+  candidate_data,
+  eta_candidates
+)
+
+covariate_column <- find_column(
+  candidate_data,
+  c(
+    candidate_model_covariate,
+    candidate_feature
+  )
+)
+
+if (
+  !is.na(eta_column) &&
+  !is.na(covariate_column)
+) {
+  eta_covariate_data <- candidate_data %>%
+    filter(
+      is.finite(.data[[eta_column]]),
+      !is.na(.data[[covariate_column]])
+    )
+
+  if (
+    candidate_model_covariate %in%
+      c(
+        "SEX_MALE",
+        "ECOG1",
+        "PRIOR_IO",
+        "PRIOR_DOCETAXEL",
+        "SMOKING_HISTORY",
+        "LIVER_METS"
+      )
+  ) {
+    p <- ggplot(
+      eta_covariate_data,
+      aes(
+        x = factor(.data[[covariate_column]]),
+        y = .data[[eta_column]]
+      )
+    ) +
+      geom_boxplot() +
+      geom_jitter(
+        width = 0.1,
+        alpha = 0.4
+      )
+  } else {
+    p <- ggplot(
+      eta_covariate_data,
+      aes(
+        x = .data[[covariate_column]],
+        y = .data[[eta_column]]
+      )
+    ) +
+      geom_point(alpha = 0.5) +
+      geom_smooth(
+        method = "loess",
+        se = TRUE
+      )
+  }
+
+  p <- p +
+    labs(
+      title = paste(
+        candidate_parameter,
+        "ETA versus",
+        candidate_feature
+      ),
+      x = candidate_feature,
+      y = eta_column
+    ) +
+    theme_minimal()
+
+  save_gof_plot(
+    p,
+    "eta_vs_selected_covariate.png"
+  )
+} else {
+  cat(
+    "ETA–covariate plot skipped because the required columns were not found.\n"
+  )
+}
+```
+
+## 13. Optional VPC
+
+This section is disabled by default. It attempts to use `nlmixr2plot::vpcPlot()` only when the package and function are available.
+
+```{r chunk-16, message=FALSE, warning=FALSE}
+if (run_optional_vpc) {
+  if (
+    requireNamespace(
+      "nlmixr2plot",
+      quietly = TRUE
+    ) &&
+    exists(
+      "vpcPlot",
+      where = asNamespace("nlmixr2plot"),
+      mode = "function"
+    )
+  ) {
+    set.seed(random_seed)
+
+    vpc_result <- tryCatch(
+      nlmixr2plot::vpcPlot(
+        candidate_fit,
+        n = simulation_replicates
+      ),
+      error = function(e) {
+        warning(
+          "VPC failed: ",
+          conditionMessage(e)
+        )
+
+        NULL
+      }
+    )
+
+    if (!is.null(vpc_result)) {
+      print(vpc_result)
+
+      ggsave(
+        file.path(
+          sensitivity_figures_dir,
+          "optional_vpc.png"
+        ),
+        vpc_result,
+        width = 8,
+        height = 6,
+        dpi = 300
+      )
+    }
+  } else {
+    warning(
+      "Optional VPC skipped: nlmixr2plot::vpcPlot() is unavailable."
+    )
+  }
+} else {
+  cat(
+    "Optional VPC disabled. Set run_optional_vpc <- TRUE to attempt it.\n"
+  )
+}
+```
+
+## 14. Optional bootstrap
+
+Bootstrap interfaces differ across nlmixr2 installations. This section records the request and safely skips execution unless a recognized bootstrap function is available.
+
+```{r chunk-17, message=FALSE, warning=FALSE}
+bootstrap_status <- tibble(
+  REQUESTED = run_optional_bootstrap,
+  REPLICATES = bootstrap_replicates,
+  STATUS = "Not requested"
+)
+
+if (run_optional_bootstrap) {
+  bootstrap_function <- NULL
+  bootstrap_namespace <- NULL
+
+  candidate_functions <- list(
+    c("nlmixr2est", "bootstrapFit"),
+    c("nlmixr2", "bootstrapFit"),
+    c("nlmixr2extra", "bootstrapFit")
+  )
+
+  for (candidate in candidate_functions) {
+    package_name <- candidate[1]
+    function_name <- candidate[2]
+
+    if (
+      requireNamespace(
+        package_name,
+        quietly = TRUE
+      ) &&
+      exists(
+        function_name,
+        where = asNamespace(package_name),
+        mode = "function"
+      )
+    ) {
+      bootstrap_namespace <- package_name
+      bootstrap_function <- get(
+        function_name,
+        envir = asNamespace(package_name)
+      )
+
+      break
+    }
+  }
+
+  if (is.null(bootstrap_function)) {
+    bootstrap_status$STATUS <- paste(
+      "Skipped: no recognized bootstrapFit function",
+      "was available in this R installation."
+    )
+  } else {
+    set.seed(random_seed)
+
+    bootstrap_result <- tryCatch(
+      bootstrap_function(
+        candidate_fit,
+        n = bootstrap_replicates
+      ),
+      error = function(e) e
+    )
+
+    if (inherits(bootstrap_result, "error")) {
+      bootstrap_status$STATUS <- paste(
+        "Failed:",
+        conditionMessage(bootstrap_result)
+      )
+    } else {
+      bootstrap_status$STATUS <- paste(
+        "Completed using",
+        paste0(
+          bootstrap_namespace,
+          "::bootstrapFit"
+        )
+      )
+
+      saveRDS(
+        bootstrap_result,
+        file.path(
+          sensitivity_root,
+          "optional_bootstrap_result.rds"
+        )
+      )
+    }
+  }
+}
+
+safe_write_csv(
+  bootstrap_status,
+  "optional_bootstrap_status.csv"
+)
+
+knitr::kable(
+  bootstrap_status,
+  caption = "Optional bootstrap status"
+)
+```
+
+## 15. Automated sensitivity decision
+
+The final decision distinguishes:
+
+- **supported** — passes OBJF, BIC, plausibility, and numerical-validity criteria;
+- **borderline** — meaningful OBJF improvement with plausible effect, but fails BIC or precision;
+- **not supported** — fails likelihood, plausibility, or numerical-validity criteria.
+
+```{r chunk-18, message=FALSE, warning=FALSE}
+selected_theta_plausible <- (
+  nrow(theta_diagnostics) > 0 &&
+  all(
+    theta_diagnostics$EFFECT_PLAUSIBLE %in% TRUE
+  )
+)
+
+selected_fit_valid <- (
+  selected_comparison$FIT_NUMERICALLY_VALID[1] %in% TRUE
+)
+
+selected_delta_objf <- selected_comparison$DELTA_OBJF_VS_QUALIFIED[1]
+selected_delta_bic <- selected_comparison$DELTA_BIC_VS_QUALIFIED[1]
+
+theta_rse <- if (
+  nrow(theta_precision) > 0
+) {
+  theta_precision$RSE_PERCENT[1]
+} else {
+  NA_real_
+}
+
+precision_acceptable <- (
+  is.na(theta_rse) ||
+  theta_rse <= 50
+)
+
+sensitivity_classification <- case_when(
+  selected_fit_valid &&
+    selected_theta_plausible &&
+    selected_delta_objf <= objf_threshold &&
+    selected_delta_bic <= bic_threshold &&
+    precision_acceptable ~ "SUPPORTED",
+
+  selected_fit_valid &&
+    selected_theta_plausible &&
+    selected_delta_objf <= objf_threshold ~ "BORDERLINE",
+
+  TRUE ~ "NOT_SUPPORTED"
+)
+
+decision_text <- case_when(
+  sensitivity_classification == "SUPPORTED" ~ paste(
+    selected_model_id,
+    "is supported by the automated sensitivity criteria.",
+    "Full model qualification is still required before final adoption."
+  ),
+
+  sensitivity_classification == "BORDERLINE" ~ paste(
+    selected_model_id,
+    "shows a plausible likelihood signal but does not satisfy all",
+    "prespecified robustness criteria.",
+    "Retain the qualified model and report this candidate as exploratory."
+  ),
+
+  TRUE ~ paste(
+    selected_model_id,
+    "is not supported by the automated sensitivity criteria.",
+    "Retain the stage-07 qualified oral model."
+  )
+)
+
+sensitivity_decision <- tibble(
+  MODEL_ID = selected_model_id,
+  PARAMETER = candidate_parameter,
+  FEATURE = candidate_feature,
+  MODEL_COVARIATE = candidate_model_covariate,
+  SELECTION_MODE = selection_mode,
+  FIT_NUMERICALLY_VALID = selected_fit_valid,
+  EFFECT_PLAUSIBLE = selected_theta_plausible,
+  DELTA_OBJF_VS_QUALIFIED = selected_delta_objf,
+  DELTA_BIC_VS_QUALIFIED = selected_delta_bic,
+  THETA_RSE_PERCENT = theta_rse,
+  PRECISION_ACCEPTABLE = precision_acceptable,
+  SENSITIVITY_CLASSIFICATION = sensitivity_classification,
+  DECISION = decision_text
+)
+
+safe_write_csv(
+  sensitivity_decision,
+  "oral_covariate_sensitivity_decision.csv"
+)
+
+knitr::kable(
+  sensitivity_decision,
+  digits = 3,
+  caption = "Automated oral covariate sensitivity decision"
+)
+
+cat("\n", decision_text, "\n")
+```
+
+## 16. Workflow audit
+
+```{r chunk-19, message=FALSE, warning=FALSE}
+workflow_audit <- tibble(
+  RUN_TIMESTAMP = as.character(Sys.time()),
+  REPOSITORY_ROOT = repo_root,
+  SELECTED_MODEL_ID = selected_model_id,
+  SELECTION_MODE = selection_mode,
+  QUALIFIED_FIT_FILE = qualified_fit_file,
+  CANDIDATE_FIT_FILE = selected_fit_file,
+  THETA_DIAGNOSTICS_FILE = selected_theta_file,
+  RUN_OPTIONAL_VPC = run_optional_vpc,
+  RUN_OPTIONAL_BOOTSTRAP = run_optional_bootstrap,
+  RANDOM_SEED = random_seed,
+  OUTPUT_DIRECTORY = sensitivity_root
+)
+
+safe_write_csv(
+  workflow_audit,
+  "sensitivity_workflow_audit.csv"
+)
+
+knitr::kable(
+  workflow_audit,
+  caption = "Sensitivity workflow audit"
+)
+```
+
+## Expected outputs
+
+The notebook writes standardized outputs under:
+
+`AI_Integration/Results/06_AI_Informed_PopPK/Oral/Sensitivity_Analysis/`
+
+Key tables:
+
+- `sensitivity_fit_comparison.csv`
+- `selected_theta_precision.csv`
+- `iiv_comparison.csv`
+- `shrinkage_comparison.csv`
+- `convergence_covariance_audit.csv`
+- `oral_covariate_sensitivity_decision.csv`
+- `sensitivity_workflow_audit.csv`
+
+Key figures are generated only when the necessary columns are available.
+
