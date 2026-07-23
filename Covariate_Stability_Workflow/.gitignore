@@ -1,0 +1,7 @@
+# Generated analysis outputs
+Oral/Results/*
+IV/Results/*
+
+# Keep the Results directories in Git
+!Oral/Results/.gitkeep
+!IV/Results/.gitkeep
