@@ -142,53 +142,170 @@ final_fit <- readRDS(final_fit_path)
 if (!inherits(final_fit, "nlmixr2FitCore")) {
   stop(
     "The selected RDS object is not an nlmixr2FitCore object. Class: ",
-    paste(class(final_fit), collapse = ", ")
+    paste(
+      class(final_fit),
+      collapse = ", "
+    )
   )
 }
 
 final_fit_data <- final_fit %>%
   as_tibble()
 
-required_columns <- c("ID", "eta.cl", "eta.vc")
-missing_columns <- setdiff(required_columns, names(final_fit_data))
-
-if (length(missing_columns) > 0) {
+if (!"ID" %in% names(final_fit_data)) {
   stop(
-    "The final oral fit is missing required columns: ",
-    paste(missing_columns, collapse = ", "),
-    "\nAvailable columns include: ",
-    paste(head(names(final_fit_data), 50), collapse = ", ")
+    "The final oral fit does not contain ID. Available columns: ",
+    paste(
+      names(final_fit_data),
+      collapse = ", "
+    )
+  )
+}
+
+# Treat eta.cl, eta_cl, ETA.CL, and similar forms as equivalent.
+normalize_eta_name <- function(x) {
+  gsub(
+    "[^a-z0-9]",
+    "",
+    tolower(
+      as.character(x)
+    )
+  )
+}
+
+find_eta_column <- function(
+  available_columns,
+  requested_column
+) {
+  match_position <- match(
+    normalize_eta_name(requested_column),
+    normalize_eta_name(available_columns)
+  )
+
+  if (is.na(match_position)) {
+    return(NA_character_)
+  }
+
+  available_columns[[match_position]]
+}
+
+eta_cl_source <- find_eta_column(
+  names(final_fit_data),
+  "eta.cl"
+)
+
+eta_vc_source <- find_eta_column(
+  names(final_fit_data),
+  "eta.vc"
+)
+
+if (
+  is.na(eta_cl_source) ||
+  is.na(eta_vc_source)
+) {
+  stop(
+    paste0(
+      "Could not identify both oral ETA columns.\n",
+      "ETA CL source: ",
+      ifelse(
+        is.na(eta_cl_source),
+        "<not found>",
+        eta_cl_source
+      ),
+      "\nETA Vc source: ",
+      ifelse(
+        is.na(eta_vc_source),
+        "<not found>",
+        eta_vc_source
+      ),
+      "\nAvailable columns: ",
+      paste(
+        names(final_fit_data),
+        collapse = ", "
+      )
+    )
   )
 }
 
 cat("Final fit class:\n")
-print(class(final_fit))
+print(
+  class(final_fit)
+)
 
-cat("\nNumber of fitted rows:", nrow(final_fit_data), "\n")
-cat("Number of unique subjects:", n_distinct(final_fit_data$ID), "\n")
+cat(
+  "\nNumber of fitted rows:",
+  nrow(final_fit_data),
+  "\n"
+)
+
+cat(
+  "Number of unique subjects:",
+  n_distinct(final_fit_data$ID),
+  "\n"
+)
+
+cat(
+  "ETA CL source column:",
+  eta_cl_source,
+  "\n"
+)
+
+cat(
+  "ETA Vc source column:",
+  eta_vc_source,
+  "\n"
+)
 ```
 
 # Create the subject-level ETA table
 
 ```{r create-subject-level-estimates}
 oral_subject_estimates <- final_fit_data %>%
-  select(
-    ID,
-    ETA_CL = eta.cl,
-    ETA_VC = eta.vc
+  transmute(
+    ID = ID,
+    ETA_CL = suppressWarnings(
+      as.numeric(
+        .data[[eta_cl_source]]
+      )
+    ),
+    ETA_VC = suppressWarnings(
+      as.numeric(
+        .data[[eta_vc_source]]
+      )
+    )
   ) %>%
-  distinct() %>%
+  filter(
+    !is.na(ID)
+  ) %>%
+  distinct(
+    ID,
+    ETA_CL,
+    ETA_VC
+  ) %>%
   arrange(ID)
 
 duplicate_ids <- oral_subject_estimates %>%
-  count(ID, name = "n_eta_rows") %>%
-  filter(n_eta_rows > 1)
+  count(
+    ID,
+    name = "n_eta_rows"
+  ) %>%
+  filter(
+    n_eta_rows > 1
+  )
 
 if (nrow(duplicate_ids) > 0) {
-  print(duplicate_ids)
+  print(
+    duplicate_ids
+  )
 
   stop(
     "Multiple distinct ETA pairs were found for one or more subjects."
+  )
+}
+
+if (nrow(oral_subject_estimates) == 0) {
+  stop(
+    "No subject-level oral ETA records were created."
   )
 }
 
@@ -198,12 +315,23 @@ stopifnot(
   !anyNA(oral_subject_estimates$ID),
   !anyNA(oral_subject_estimates$ETA_CL),
   !anyNA(oral_subject_estimates$ETA_VC),
-  all(is.finite(oral_subject_estimates$ETA_CL)),
-  all(is.finite(oral_subject_estimates$ETA_VC))
+  all(
+    is.finite(
+      oral_subject_estimates$ETA_CL
+    )
+  ),
+  all(
+    is.finite(
+      oral_subject_estimates$ETA_VC
+    )
+  )
 )
 
 kable(
-  head(oral_subject_estimates, 10),
+  head(
+    oral_subject_estimates,
+    10
+  ),
   digits = 5,
   caption = "First 10 Oral Subject-Level ETA Estimates"
 )

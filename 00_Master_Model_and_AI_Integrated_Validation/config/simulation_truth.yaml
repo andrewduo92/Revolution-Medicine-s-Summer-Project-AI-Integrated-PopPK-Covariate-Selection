@@ -1,0 +1,85 @@
+routes:
+  Oral:
+    structural_model:
+      administration: oral
+      compartments: 2
+      absorption: first_order
+
+    true_parameters:
+      KA: 1.0
+      CL: 5.0
+      Vc: 20.0
+      Q: 3.0
+      Vp: 30.0
+
+    covariate_effects:
+      CL:
+        WT:
+          form: power
+          reference: 70
+          theta: 0.75
+
+        CRCL:
+          form: power
+          reference: 90
+          theta: 0.50
+
+        ALB:
+          form: power
+          reference: 3.8
+          theta: 0.20
+
+        AGE:
+          form: power
+          reference: 65
+          theta: -0.10
+
+        SEX:
+          form: categorical
+          comparison: male_vs_female
+          ratio: 1.05
+
+        ECOG:
+          form: categorical
+          comparison: ecog1_vs_ecog0
+          ratio: 0.95
+
+      Vc:
+        WT:
+          form: power
+          reference: 70
+          theta: 1.00
+
+        SEX:
+          form: categorical
+          comparison: male_vs_female
+          ratio: 1.08
+
+      Vp:
+        WT:
+          form: power
+          reference: 70
+          theta: 1.00
+
+    iiv:
+      CL_sd: 0.20
+      Vc_sd: 0.20
+      Q_sd: 0.20
+      Vp_sd: 0.20
+      KA_sd: 0.00
+
+  IV:
+    structural_model:
+      administration: iv_bolus
+      compartments: 2
+      absorption: none
+
+    true_parameters:
+      CL: 5.0
+      Vc: 20.0
+      Q: 3.0
+      Vp: 30.0
+
+    covariate_effects: {}
+
+    iiv: {}

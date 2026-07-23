@@ -1,0 +1,833 @@
+---
+title: "Master PopPK Model Validation"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = TRUE,
+  warning = TRUE
+)
+
+required_packages <- c(
+  "dplyr",
+  "purrr",
+  "readr",
+  "tibble",
+  "yaml",
+  "rmarkdown",
+  "knitr"
+)
+
+missing_packages <- required_packages[
+  !vapply(
+    required_packages,
+    requireNamespace,
+    logical(1),
+    quietly = TRUE
+  )
+]
+
+if (length(missing_packages) > 0) {
+  stop(
+    "Install missing packages before running:\n",
+    paste(missing_packages, collapse = ", ")
+  )
+}
+
+library(dplyr)
+library(purrr)
+library(readr)
+library(tibble)
+library(yaml)
+library(rmarkdown)
+library(knitr)
+```
+
+# 1. Purpose
+
+This master R Markdown file orchestrates the complete PopPK model-validation
+workflow for the Oral and IV routes.
+
+The route-specific validation files remain modular. This master file:
+
+1. locates the repository root;
+2. loads the shared YAML configuration;
+3. uses an explicit, auditable registry of route-specific R Markdown files;
+4. runs each validation stage in order;
+5. records success or failure;
+6. saves route-specific and combined status tables.
+
+# 2. Repository and configuration
+
+```{r configuration}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(
+    start_dir,
+    winslash = "/",
+    mustWork = TRUE
+  )
+
+  repeat {
+    required_dirs <- c(
+      "AI_Integration",
+      "Model_Validation",
+      "Synthetic_Cohort"
+    )
+
+    if (
+      all(
+        dir.exists(
+          file.path(current, required_dirs)
+        )
+      )
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate the repository root.")
+    }
+
+    current <- parent
+  }
+}
+
+repo_root <- find_repo_root()
+
+project_root <- file.path(
+  repo_root,
+  "00_Master_Model_and_AI_Integrated_Validation"
+)
+
+config_file <- file.path(
+  project_root,
+  "config",
+  "methodology_config.yaml"
+)
+
+truth_file <- file.path(
+  project_root,
+  "config",
+  "simulation_truth.yaml"
+)
+
+if (!file.exists(config_file)) {
+  stop("Missing configuration file: ", config_file)
+}
+
+if (!file.exists(truth_file)) {
+  stop("Missing simulation-truth file: ", truth_file)
+}
+
+config <- yaml::read_yaml(config_file)
+simulation_truth <- yaml::read_yaml(truth_file)
+
+routes_to_run <- unlist(
+  config$execution$routes_to_run
+)
+
+stop_on_failure <- isTRUE(
+  config$execution$stop_on_failure
+)
+
+overwrite_existing_outputs <- isTRUE(
+  config$execution$overwrite_existing_outputs
+)
+
+cat("Repository root:", repo_root, "\n")
+cat(
+  "Routes requested:",
+  paste(routes_to_run, collapse = ", "),
+  "\n"
+)
+cat("Stop on failure:", stop_on_failure, "\n")
+cat(
+  "Overwrite existing outputs:",
+  overwrite_existing_outputs,
+  "\n"
+)
+```
+
+# 3. Results directories
+
+```{r results-directories}
+results_root <- file.path(
+  project_root,
+  "Results"
+)
+
+combined_tables_dir <- file.path(
+  results_root,
+  "Combined",
+  "Tables"
+)
+
+combined_logs_dir <- file.path(
+  results_root,
+  "Combined",
+  "Logs"
+)
+
+combined_reports_dir <- file.path(
+  results_root,
+  "Combined",
+  "Reports"
+)
+
+walk(
+  c(
+    combined_tables_dir,
+    combined_logs_dir,
+    combined_reports_dir
+  ),
+  ~ dir.create(
+    .x,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+)
+
+for (route in routes_to_run) {
+  route_dirs <- file.path(
+    results_root,
+    route,
+    c(
+      "Tables",
+      "Figures",
+      "Logs",
+      "Reports"
+    )
+  )
+
+  walk(
+    route_dirs,
+    ~ dir.create(
+      .x,
+      recursive = TRUE,
+      showWarnings = FALSE
+    )
+  )
+}
+```
+
+# 4. Workflow helpers
+
+```{r helper-functions}
+stage_order <- c(
+  "00_Data_Checkout",
+  "01_Base_Model_Development",
+  "03_Parameter_Uncertainty",
+  "04_GOF",
+  "05_VPC",
+  "06_SCM",
+  "07A_Final_Model_Qualification",
+  "07B_Final_Bootstrap",
+  "07C_Subject_Level_Eta_Export"
+)
+
+run_stage_rmd <- function(
+  route,
+  stage_name,
+  input_file,
+  route_reports_dir,
+  route_logs_dir
+) {
+  started_at <- Sys.time()
+
+  safe_stage_name <- gsub(
+    "[^A-Za-z0-9_]+",
+    "_",
+    stage_name
+  )
+
+  log_file <- file.path(
+    route_logs_dir,
+    paste0(
+      route,
+      "__",
+      safe_stage_name,
+      "__render.log"
+    )
+  )
+
+  output_file <- file.path(
+    route_reports_dir,
+    paste0(
+      route,
+      "__",
+      safe_stage_name,
+      ".html"
+    )
+  )
+
+  if (
+    file.exists(output_file) &&
+    !overwrite_existing_outputs
+  ) {
+    return(
+      tibble(
+        ROUTE = route,
+        STAGE = stage_name,
+        STATUS = "SKIPPED_EXISTING",
+        START_TIME = as.character(started_at),
+        END_TIME = as.character(Sys.time()),
+        DURATION_SECONDS = 0,
+        INPUT_FILE = input_file,
+        OUTPUT_FILE = output_file,
+        LOG_FILE = log_file,
+        ERROR = NA_character_
+      )
+    )
+  }
+
+  result <- tryCatch(
+  {
+    input_file_normalized <- normalizePath(
+  input_file,
+  winslash = "/",
+  mustWork = TRUE
+)
+
+output_dir_normalized <- normalizePath(
+  dirname(output_file),
+  winslash = "/",
+  mustWork = TRUE
+)
+
+stage_dir_normalized <- normalizePath(
+  dirname(input_file),
+  winslash = "/",
+  mustWork = TRUE
+)
+
+render_script <- tempfile(
+  pattern = "render_stage_",
+  fileext = ".R"
+)
+
+render_script_lines <- c(
+  "rmarkdown::render(",
+  paste0(
+    "  input = ",
+    encodeString(
+      input_file_normalized,
+      quote = "\""
+    ),
+    ","
+  ),
+  paste0(
+    "  output_file = ",
+    encodeString(
+      basename(output_file),
+      quote = "\""
+    ),
+    ","
+  ),
+  paste0(
+    "  output_dir = ",
+    encodeString(
+      output_dir_normalized,
+      quote = "\""
+    ),
+    ","
+  ),
+  paste0(
+    "  knit_root_dir = ",
+    encodeString(
+      stage_dir_normalized,
+      quote = "\""
+    ),
+    ","
+  ),
+  "  envir = new.env(parent = globalenv()),",
+  "  quiet = FALSE",
+  ")"
+)
+
+writeLines(
+  render_script_lines,
+  render_script
+)
+
+exit_status <- system2(
+  command = file.path(
+    R.home("bin"),
+    "Rscript"
+  ),
+  args = c(
+    "--vanilla",
+    render_script
+  ),
+  stdout = log_file,
+  stderr = log_file
+)
+
+unlink(render_script)
+
+if (!identical(exit_status, 0L)) {
+  log_lines <- if (file.exists(log_file)) {
+    readLines(
+      log_file,
+      warn = FALSE
+    )
+  } else {
+    "No render log was created."
+  }
+
+  stop(
+    paste(
+      tail(log_lines, 50),
+      collapse = "\n"
+    )
+  )
+}
+
+rendered_file <- output_file
+
+      finished_at <- Sys.time()
+
+      tibble(
+        ROUTE = route,
+        STAGE = stage_name,
+        STATUS = "SUCCESS",
+        START_TIME = as.character(started_at),
+        END_TIME = as.character(finished_at),
+        DURATION_SECONDS = as.numeric(
+          difftime(
+            finished_at,
+            started_at,
+            units = "secs"
+          )
+        ),
+        INPUT_FILE = input_file,
+        OUTPUT_FILE = rendered_file,
+        LOG_FILE = log_file,
+        ERROR = NA_character_
+      )
+    },
+    error = function(error) {
+      finished_at <- Sys.time()
+
+      error_text <- conditionMessage(error)
+
+      writeLines(
+        c(
+          paste("Route:", route),
+          paste("Stage:", stage_name),
+          paste("Input:", input_file),
+          paste("Error:", error_text)
+        ),
+        log_file
+      )
+
+      tibble(
+        ROUTE = route,
+        STAGE = stage_name,
+        STATUS = "FAILED",
+        START_TIME = as.character(started_at),
+        END_TIME = as.character(finished_at),
+        DURATION_SECONDS = as.numeric(
+          difftime(
+            finished_at,
+            started_at,
+            units = "secs"
+          )
+        ),
+        INPUT_FILE = input_file,
+        OUTPUT_FILE = output_file,
+        LOG_FILE = log_file,
+        ERROR = error_text
+      )
+    }
+  )
+
+  result
+}
+```
+
+# 5. Register model-validation files
+
+```{r workflow-discovery}
+workflow_registry <- tribble(
+  ~ROUTE, ~STAGE, ~RMD_RELATIVE_PATH,
+
+  "Oral",
+  "00_Data_Checkout",
+  "Model_Validation/Oral_2CMT/00_Data_Checkout/Oral_2CMT_Data_Checkout.Rmd",
+
+  "Oral",
+  "01_Base_Model_Development",
+  "Model_Validation/Oral_2CMT/01_Base_Model_Development/Base_Model_Development_Oral_2CMT.Rmd",
+
+  "Oral",
+  "03_Parameter_Uncertainty",
+  "Model_Validation/Oral_2CMT/03_Parameter_Uncertainty/Oral_2CMT_Parameter_Uncertainty.Rmd",
+
+  "Oral",
+  "04_GOF",
+  "Model_Validation/Oral_2CMT/04_GOF/Oral_2CMT_GOF_Diagnostics.Rmd",
+
+  "Oral",
+  "05_VPC",
+  "Model_Validation/Oral_2CMT/05_VPC/Oral_2CMT_VPC.Rmd",
+
+  "Oral",
+  "06_SCM",
+  "Model_Validation/Oral_2CMT/06_SCM/Oral_2CMT_SCM_Robust_Controlled_Corrected.Rmd",
+
+  "Oral",
+  "07A_Final_Model_Qualification",
+  "Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Oral_2CMT_Final_Model_Qualification.Rmd",
+
+  "Oral",
+  "07B_Final_Bootstrap",
+  "Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Oral_2CMT_Final_Bootstrap.Rmd",
+
+  "Oral",
+  "07C_Subject_Level_Eta_Export",
+  "Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Oral_2CMT_Subject_Level_Eta_Export.Rmd",
+
+  "IV",
+  "00_Data_Checkout",
+  "Model_Validation/IV_Bolus_2CMT/00_Data_Checkout/IV_Bolus_2CMT_Data_Checkout.Rmd",
+
+  "IV",
+  "01_Base_Model_Development",
+  "Model_Validation/IV_Bolus_2CMT/01_Base_Model_Development/IV_Bolus_2CMT_Base_Model_Development.Rmd",
+
+  "IV",
+  "03_Parameter_Uncertainty",
+  "Model_Validation/IV_Bolus_2CMT/03_Parameter_Uncertainty/IV_Bolus_2CMT_Parameter_Uncertainty.Rmd",
+
+  "IV",
+  "04_GOF",
+  "Model_Validation/IV_Bolus_2CMT/04_GOF/IV_Bolus_2CMT_GOF_Diagnostics.Rmd",
+
+  "IV",
+  "05_VPC",
+  "Model_Validation/IV_Bolus_2CMT/05_VPC/IV_Bolus_2CMT_VPC.Rmd",
+
+  "IV",
+  "06_SCM",
+  "Model_Validation/IV_Bolus_2CMT/06_SCM/IV_Bolus_2CMT_SCM.Rmd",
+
+  "IV",
+  "07A_Final_Model_Qualification",
+  "Model_Validation/IV_Bolus_2CMT/07_Final_Model_Qualification/IV_Bolus_2CMT_Final_Model_Qualification.Rmd",
+
+  "IV",
+  "07B_Final_Bootstrap",
+  "Model_Validation/IV_Bolus_2CMT/07_Final_Model_Qualification/IV_Bolus_2CMT_Final_Bootstrap.Rmd",
+
+  "IV",
+  "07C_Subject_Level_Eta_Export",
+  "Model_Validation/IV_Bolus_2CMT/07_Final_Model_Qualification/IV_Bolus_2CMT_Subject_Level_Eta_Export.Rmd"
+) %>%
+  filter(
+    ROUTE %in% routes_to_run
+  ) %>%
+  mutate(
+    RMD_FILE = file.path(
+      repo_root,
+      RMD_RELATIVE_PATH
+    ),
+    FILE_EXISTS = file.exists(RMD_FILE),
+    DISCOVERY_STATUS = if_else(
+      FILE_EXISTS,
+      "READY",
+      "MISSING_FILE"
+    ),
+    DISCOVERY_MESSAGE = if_else(
+      FILE_EXISTS,
+      NA_character_,
+      paste("Missing file:", RMD_FILE)
+    )
+  ) %>%
+  mutate(
+    STAGE = factor(
+      STAGE,
+      levels = stage_order
+    )
+  ) %>%
+  arrange(
+    factor(
+      ROUTE,
+      levels = routes_to_run
+    ),
+    STAGE
+  ) %>%
+  mutate(
+    STAGE = as.character(STAGE)
+  )
+
+write_csv(
+  workflow_registry,
+  file.path(
+    combined_tables_dir,
+    "model_validation_workflow_registry.csv"
+  )
+)
+
+kable(
+  workflow_registry,
+  caption = "Explicit PopPK Model-Validation Workflow"
+)
+```
+
+# 6. Discovery audit
+
+```{r discovery-audit}
+discovery_problems <- workflow_registry %>%
+  filter(
+    DISCOVERY_STATUS != "READY"
+  )
+
+if (nrow(discovery_problems) > 0) {
+  print(discovery_problems)
+
+  stop(
+    paste0(
+      "Workflow discovery failed. Review:\n",
+      file.path(
+        combined_tables_dir,
+        "model_validation_workflow_registry.csv"
+      )
+    )
+  )
+}
+
+cat(
+  "All explicitly registered route and stage Rmd files are available.\n"
+)
+```
+
+# 7. Execute model-validation workflow
+
+```{r execute-workflow}
+all_status <- list()
+
+for (route in routes_to_run) {
+  cat("\n========================================\n")
+  cat("Running route:", route, "\n")
+  cat("========================================\n")
+
+  route_tables_dir <- file.path(
+    results_root,
+    route,
+    "Tables"
+  )
+
+  route_logs_dir <- file.path(
+    results_root,
+    route,
+    "Logs"
+  )
+
+  route_reports_dir <- file.path(
+    results_root,
+    route,
+    "Reports"
+  )
+
+  route_registry_table <- workflow_registry %>%
+    filter(
+      ROUTE == route
+    ) %>%
+    mutate(
+      STAGE = factor(
+        STAGE,
+        levels = stage_order
+      )
+    ) %>%
+    arrange(STAGE) %>%
+    mutate(
+      STAGE = as.character(STAGE)
+    )
+
+  route_status <- list()
+
+  for (
+    stage_index in seq_len(
+      nrow(route_registry_table)
+    )
+  ) {
+    stage_name <-
+      route_registry_table$STAGE[stage_index]
+
+    input_file <-
+      route_registry_table$RMD_FILE[stage_index]
+
+    cat(
+      "\nRunning",
+      route,
+      "-",
+      stage_name,
+      "\n"
+    )
+
+    stage_result <- run_stage_rmd(
+      route = route,
+      stage_name = stage_name,
+      input_file = input_file,
+      route_reports_dir = route_reports_dir,
+      route_logs_dir = route_logs_dir
+    )
+
+    route_status[[stage_name]] <- stage_result
+
+    print(stage_result)
+
+    if (
+      stage_result$STATUS == "FAILED" &&
+      stop_on_failure
+    ) {
+      cat(
+        "\nStopping",
+        route,
+        "after failed stage:",
+        stage_name,
+        "\n"
+      )
+
+      break
+    }
+  }
+
+  route_status_table <- bind_rows(
+    route_status
+  )
+
+  route_status_file <- file.path(
+    route_tables_dir,
+    paste0(
+      tolower(route),
+      "_model_validation_status.csv"
+    )
+  )
+
+  write_csv(
+    route_status_table,
+    route_status_file
+  )
+
+  all_status[[route]] <- route_status_table
+}
+
+combined_status <- bind_rows(
+  all_status
+)
+
+combined_status_file <- file.path(
+  combined_tables_dir,
+  "model_validation_status.csv"
+)
+
+write_csv(
+  combined_status,
+  combined_status_file
+)
+
+kable(
+  combined_status,
+  caption = "Combined PopPK Model-Validation Status"
+)
+```
+
+# 8. Final validation summary
+
+```{r final-summary}
+expected_stage_count <- length(
+  routes_to_run
+) * length(
+  stage_order
+)
+
+successful_stage_count <- combined_status %>%
+  filter(
+    STATUS %in% c(
+      "SUCCESS",
+      "SKIPPED_EXISTING"
+    )
+  ) %>%
+  nrow()
+
+failed_stage_count <- combined_status %>%
+  filter(
+    STATUS == "FAILED"
+  ) %>%
+  nrow()
+
+summary_table <- tibble(
+  METRIC = c(
+    "Routes requested",
+    "Expected stages",
+    "Completed or skipped stages",
+    "Failed stages",
+    "Overall status"
+  ),
+  VALUE = c(
+    paste(
+      routes_to_run,
+      collapse = ", "
+    ),
+    as.character(expected_stage_count),
+    as.character(successful_stage_count),
+    as.character(failed_stage_count),
+    ifelse(
+      failed_stage_count == 0 &&
+        successful_stage_count == expected_stage_count,
+      "SUCCESS",
+      "INCOMPLETE_OR_FAILED"
+    )
+  )
+)
+
+write_csv(
+  summary_table,
+  file.path(
+    combined_tables_dir,
+    "model_validation_master_summary.csv"
+  )
+)
+
+kable(
+  summary_table,
+  caption = "Master PopPK Validation Summary"
+)
+
+if (
+  failed_stage_count > 0 ||
+  successful_stage_count <
+    expected_stage_count
+) {
+  stop(
+    "The master PopPK validation workflow did not complete successfully. ",
+    "Review the route-specific log and status files."
+  )
+}
+
+cat(
+  "\nMaster PopPK model validation completed successfully.\n"
+)
+cat(
+  "Combined status file:",
+  combined_status_file,
+  "\n"
+)
+```
+
+
+
+# 9. Session information
+
+```{r session-information}
+sessionInfo()
+```

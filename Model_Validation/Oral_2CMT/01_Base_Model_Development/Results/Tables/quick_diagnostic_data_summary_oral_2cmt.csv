@@ -1,0 +1,5 @@
+metric,value
+Extracted fit-table rows,700
+Observation rows used,700
+Observation filter,Non-missing DV (EVID and MDV were not retained in the extracted fit table)
+Subjects represented,100

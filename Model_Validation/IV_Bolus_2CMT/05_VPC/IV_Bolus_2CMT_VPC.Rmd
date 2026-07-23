@@ -288,26 +288,20 @@ kable(
 # Extract selected model parameters
 
 ```{r extract-selected-model-parameters}
+# -------------------------------------------------------------------------
+# Extract fixed effects
+# -------------------------------------------------------------------------
+
 safe_fixef <- function(fit) {
   tryCatch(
-    {
-      fixef(fit)
-    },
+    fixef(fit),
     error = function(e) {
-      warning("Could not extract fixef: ", e$message)
-      numeric(0)
-    }
-  )
-}
+      warning(
+        "Could not extract fixed effects: ",
+        conditionMessage(e)
+      )
 
-safe_varcorr <- function(fit) {
-  tryCatch(
-    {
-      as.matrix(VarCorr(fit))
-    },
-    error = function(e) {
-      warning("Could not extract VarCorr: ", e$message)
-      matrix(numeric(0), nrow = 0, ncol = 0)
+      numeric(0)
     }
   )
 }
@@ -315,7 +309,11 @@ safe_varcorr <- function(fit) {
 theta <- safe_fixef(selected_fit)
 
 get_theta <- function(name) {
-  if (name %in% names(theta)) {
+  if (
+    name %in% names(theta) &&
+    length(theta[[name]]) == 1 &&
+    is.finite(theta[[name]])
+  ) {
     as.numeric(theta[[name]])
   } else {
     NA_real_
@@ -323,7 +321,13 @@ get_theta <- function(name) {
 }
 
 selected_model_parameters <- tibble(
-  parameter = c("tcl", "tvc", "tq", "tvp", "prop.sd"),
+  parameter = c(
+    "tcl",
+    "tvc",
+    "tq",
+    "tvp",
+    "prop.sd"
+  ),
   estimate = c(
     get_theta("tcl"),
     get_theta("tvc"),
@@ -331,7 +335,13 @@ selected_model_parameters <- tibble(
     get_theta("tvp"),
     get_theta("prop.sd")
   ),
-  transformed_parameter = c("CL", "Vc", "Q", "Vp", "prop.sd"),
+  transformed_parameter = c(
+    "CL",
+    "Vc",
+    "Q",
+    "Vp",
+    "prop.sd"
+  ),
   transformed_estimate = c(
     exp(get_theta("tcl")),
     exp(get_theta("tvc")),
@@ -341,136 +351,518 @@ selected_model_parameters <- tibble(
   )
 )
 
-if (any(is.na(selected_model_parameters$estimate))) {
-  stop("One or more required selected model parameters could not be extracted.")
-}
-
-omega_raw <- safe_varcorr(selected_fit)
-
-if (nrow(omega_raw) == 0) {
-  stop("Could not extract IIV variance information from selected fit.")
-}
-
-eta_names_needed <- c("eta.cl", "eta.vc")
-
-extract_omega_variances <- function(omega_raw, eta_names_needed, repo_root) {
-
-  # Case 1: omega_raw is already a square covariance matrix
-  if (
-    is.matrix(omega_raw) &&
-    nrow(omega_raw) == ncol(omega_raw) &&
-    all(eta_names_needed %in% rownames(omega_raw)) &&
-    all(eta_names_needed %in% colnames(omega_raw))
-  ) {
-    omega_subset <- omega_raw[eta_names_needed, eta_names_needed, drop = FALSE]
-    return(diag(omega_subset))
-  }
-
-  # Case 2: omega_raw has ETA names as rows and a variance-like column
-  if (
-    is.matrix(omega_raw) &&
-    all(eta_names_needed %in% rownames(omega_raw))
-  ) {
-    possible_variance_cols <- colnames(omega_raw)[
-      grepl("var|variance|omega", colnames(omega_raw), ignore.case = TRUE)
-    ]
-
-    if (length(possible_variance_cols) > 0) {
-      variance_col <- possible_variance_cols[1]
-      out <- as.numeric(omega_raw[eta_names_needed, variance_col])
-      names(out) <- eta_names_needed
-      return(out)
-    }
-
-    if (ncol(omega_raw) == 1) {
-      out <- as.numeric(omega_raw[eta_names_needed, 1])
-      names(out) <- eta_names_needed
-      return(out)
-    }
-  }
-
-  # Case 3: fallback to IV parameter uncertainty base estimates if available
-  parameter_uncertainty_file <- file.path(
-    repo_root,
-    "Model_Validation",
-    "IV_Bolus_2CMT",
-    "03_Parameter_Uncertainty",
-    "Results",
-    "Tables",
-    "iv_bolus_2cmt_parameter_uncertainty_base_estimates.csv"
+missing_fixed_effects <- selected_model_parameters %>%
+  filter(
+    !is.finite(estimate)
   )
 
-  if (file.exists(parameter_uncertainty_file)) {
-    uncertainty_estimates <- readr::read_csv(
-      parameter_uncertainty_file,
-      show_col_types = FALSE
+if (nrow(missing_fixed_effects) > 0) {
+  stop(
+    "Required fixed effects could not be extracted: ",
+    paste(
+      missing_fixed_effects$parameter,
+      collapse = ", "
+    )
+  )
+}
+
+# -------------------------------------------------------------------------
+# ETA names required by the IV simulation code
+# -------------------------------------------------------------------------
+
+eta_names_needed <- c(
+  "eta.cl",
+  "eta.vc"
+)
+
+# Treat eta.cl, eta_cl and similar forms as equivalent.
+normalize_eta_name <- function(x) {
+  gsub(
+    "[^a-z0-9]",
+    "",
+    tolower(
+      as.character(x)
+    )
+  )
+}
+
+match_eta_positions <- function(
+  available_names,
+  requested_names
+) {
+  if (
+    is.null(available_names) ||
+    length(available_names) == 0
+  ) {
+    return(NULL)
+  }
+
+  positions <- match(
+    normalize_eta_name(requested_names),
+    normalize_eta_name(available_names)
+  )
+
+  if (anyNA(positions)) {
+    return(NULL)
+  }
+
+  positions
+}
+
+as_numeric_matrix <- function(x) {
+  x_matrix <- as.matrix(x)
+
+  matrix(
+    suppressWarnings(
+      as.numeric(x_matrix)
+    ),
+    nrow = nrow(x_matrix),
+    ncol = ncol(x_matrix),
+    dimnames = dimnames(x_matrix)
+  )
+}
+
+# -------------------------------------------------------------------------
+# Extract from a square covariance matrix
+# -------------------------------------------------------------------------
+
+extract_from_square_matrix <- function(
+  candidate,
+  eta_names_needed,
+  source_name
+) {
+  if (is.null(candidate)) {
+    return(NULL)
+  }
+
+  candidate_matrix <- tryCatch(
+    as_numeric_matrix(candidate),
+    error = function(e) NULL
+  )
+
+  if (
+    is.null(candidate_matrix) ||
+    nrow(candidate_matrix) == 0 ||
+    nrow(candidate_matrix) != ncol(candidate_matrix)
+  ) {
+    return(NULL)
+  }
+
+  row_positions <- match_eta_positions(
+    rownames(candidate_matrix),
+    eta_names_needed
+  )
+
+  column_positions <- match_eta_positions(
+    colnames(candidate_matrix),
+    eta_names_needed
+  )
+
+  if (
+    !is.null(row_positions) &&
+    !is.null(column_positions)
+  ) {
+    omega_matrix <- candidate_matrix[
+      row_positions,
+      column_positions,
+      drop = FALSE
+    ]
+  } else if (
+    nrow(candidate_matrix) ==
+      length(eta_names_needed) &&
+    ncol(candidate_matrix) ==
+      length(eta_names_needed)
+  ) {
+    warning(
+      "Omega names did not match eta.cl and eta.vc. ",
+      "Using the two-by-two matrix in stored model order."
     )
 
-    if (all(c("parameter", "estimate") %in% names(uncertainty_estimates))) {
-      omega_from_uncertainty <- uncertainty_estimates %>%
-        mutate(
-          parameter_lower = tolower(parameter),
-          eta = case_when(
-            grepl("omega", parameter_lower) & grepl("cl", parameter_lower) ~ "eta.cl",
-            grepl("omega", parameter_lower) & grepl("vc", parameter_lower) ~ "eta.vc",
-            TRUE ~ NA_character_
-          )
-        ) %>%
-        filter(!is.na(eta), eta %in% eta_names_needed) %>%
-        group_by(eta) %>%
-        slice(1) %>%
-        ungroup() %>%
-        select(eta, estimate)
-
-      if (all(eta_names_needed %in% omega_from_uncertainty$eta)) {
-        out <- omega_from_uncertainty %>%
-          filter(eta %in% eta_names_needed) %>%
-          arrange(match(eta, eta_names_needed)) %>%
-          pull(estimate)
-
-        names(out) <- eta_names_needed
-        return(out)
-      }
-    }
+    omega_matrix <- candidate_matrix
+  } else {
+    return(NULL)
   }
 
+  if (
+    any(!is.finite(omega_matrix)) ||
+    any(diag(omega_matrix) < 0)
+  ) {
+    return(NULL)
+  }
+
+  rownames(omega_matrix) <- eta_names_needed
+  colnames(omega_matrix) <- eta_names_needed
+
+  attr(
+    omega_matrix,
+    "omega_source"
+  ) <- source_name
+
+  omega_matrix
+}
+
+# -------------------------------------------------------------------------
+# Extract from a tabular VarCorr result
+# -------------------------------------------------------------------------
+
+extract_from_varcorr_table <- function(
+  fit,
+  eta_names_needed
+) {
+  varcorr_object <- tryCatch(
+    VarCorr(fit),
+    error = function(e) NULL
+  )
+
+  if (is.null(varcorr_object)) {
+    return(NULL)
+  }
+
+  varcorr_table <- tryCatch(
+    as.data.frame(
+      varcorr_object,
+      stringsAsFactors = FALSE
+    ),
+    error = function(e) NULL
+  )
+
+  if (
+    is.null(varcorr_table) ||
+    nrow(varcorr_table) == 0
+  ) {
+    return(NULL)
+  }
+
+  eta_labels <- rownames(
+    varcorr_table
+  )
+
+  default_rownames <- (
+    !is.null(eta_labels) &&
+    identical(
+      eta_labels,
+      as.character(
+        seq_len(
+          nrow(varcorr_table)
+        )
+      )
+    )
+  )
+
+  if (
+    is.null(eta_labels) ||
+    default_rownames
+  ) {
+    label_columns <- names(varcorr_table)[
+      grepl(
+        "eta|parameter|effect|name",
+        names(varcorr_table),
+        ignore.case = TRUE
+      )
+    ]
+
+    if (length(label_columns) == 0) {
+      return(NULL)
+    }
+
+    eta_labels <- as.character(
+      varcorr_table[[label_columns[[1]]]]
+    )
+  }
+
+  row_positions <- match_eta_positions(
+    eta_labels,
+    eta_names_needed
+  )
+
+  if (is.null(row_positions)) {
+    return(NULL)
+  }
+
+  variance_columns <- names(varcorr_table)[
+    grepl(
+      "variance|^var$|omega",
+      names(varcorr_table),
+      ignore.case = TRUE
+    )
+  ]
+
+  sd_columns <- names(varcorr_table)[
+    grepl(
+      "std.?dev|standard.?deviation|^sd$",
+      names(varcorr_table),
+      ignore.case = TRUE
+    )
+  ]
+
+  if (length(variance_columns) > 0) {
+    omega_variances <- suppressWarnings(
+      as.numeric(
+        as.character(
+          varcorr_table[
+            row_positions,
+            variance_columns[[1]]
+          ]
+        )
+      )
+    )
+
+    source_name <- paste0(
+      "VarCorr variance column: ",
+      variance_columns[[1]]
+    )
+  } else if (length(sd_columns) > 0) {
+    omega_sd <- suppressWarnings(
+      as.numeric(
+        as.character(
+          varcorr_table[
+            row_positions,
+            sd_columns[[1]]
+          ]
+        )
+      )
+    )
+
+    omega_variances <- omega_sd^2
+
+    source_name <- paste0(
+      "VarCorr standard-deviation column: ",
+      sd_columns[[1]]
+    )
+  } else {
+    return(NULL)
+  }
+
+  if (
+    length(omega_variances) !=
+      length(eta_names_needed) ||
+    any(!is.finite(omega_variances)) ||
+    any(omega_variances < 0)
+  ) {
+    return(NULL)
+  }
+
+  omega_matrix <- diag(
+    omega_variances,
+    nrow = length(eta_names_needed),
+    ncol = length(eta_names_needed),
+    dimnames = list(
+      eta_names_needed,
+      eta_names_needed
+    )
+  )
+
+  attr(
+    omega_matrix,
+    "omega_source"
+  ) <- source_name
+
+  omega_matrix
+}
+
+# -------------------------------------------------------------------------
+# Main omega extraction
+# -------------------------------------------------------------------------
+
+extract_selected_omega <- function(
+  fit,
+  eta_names_needed
+) {
+  # First choice: omega stored directly in the fit.
+  omega_matrix <- extract_from_square_matrix(
+    candidate = tryCatch(
+      fit$omega,
+      error = function(e) NULL
+    ),
+    eta_names_needed = eta_names_needed,
+    source_name = "selected_fit$omega"
+  )
+
+  if (!is.null(omega_matrix)) {
+    return(omega_matrix)
+  }
+
+  # Second choice: VarCorr returned as a covariance matrix.
+  varcorr_object <- tryCatch(
+    VarCorr(fit),
+    error = function(e) NULL
+  )
+
+  omega_matrix <- extract_from_square_matrix(
+    candidate = varcorr_object,
+    eta_names_needed = eta_names_needed,
+    source_name = "VarCorr(selected_fit) covariance matrix"
+  )
+
+  if (!is.null(omega_matrix)) {
+    return(omega_matrix)
+  }
+
+  # Third choice: VarCorr returned as a table.
+  omega_matrix <- extract_from_varcorr_table(
+    fit = fit,
+    eta_names_needed = eta_names_needed
+  )
+
+  if (!is.null(omega_matrix)) {
+    return(omega_matrix)
+  }
+
+  fit_omega_names <- tryCatch(
+    rownames(
+      as.matrix(
+        fit$omega
+      )
+    ),
+    error = function(e) character()
+  )
+
+  varcorr_names <- tryCatch(
+    rownames(
+      as.matrix(
+        VarCorr(fit)
+      )
+    ),
+    error = function(e) character()
+  )
+
   stop(
-    "Could not extract omega variances for eta.cl and eta.vc. ",
-    "Inspect VarCorr(selected_fit) to confirm the ETA names."
+    paste0(
+      "Could not extract omega for the required ETAs.\n",
+      "Required ETAs: ",
+      paste(
+        eta_names_needed,
+        collapse = ", "
+      ),
+      "\nselected_fit$omega row names: ",
+      ifelse(
+        length(fit_omega_names) > 0,
+        paste(
+          fit_omega_names,
+          collapse = ", "
+        ),
+        "<unavailable>"
+      ),
+      "\nVarCorr row names: ",
+      ifelse(
+        length(varcorr_names) > 0,
+        paste(
+          varcorr_names,
+          collapse = ", "
+        ),
+        "<unavailable>"
+      )
+    )
   )
 }
 
-omega_variances <- extract_omega_variances(
-  omega_raw = omega_raw,
-  eta_names_needed = eta_names_needed,
-  repo_root = repo_root
+# -------------------------------------------------------------------------
+# Extract and validate omega
+# -------------------------------------------------------------------------
+
+omega_matrix <- extract_selected_omega(
+  fit = selected_fit,
+  eta_names_needed = eta_names_needed
 )
 
-omega_variances <- pmax(as.numeric(omega_variances), 1e-12)
-names(omega_variances) <- eta_names_needed
-
-omega_matrix <- diag(
-  omega_variances,
-  nrow = length(omega_variances)
+omega_source <- attr(
+  omega_matrix,
+  "omega_source"
 )
 
-rownames(omega_matrix) <- names(omega_variances)
-colnames(omega_matrix) <- names(omega_variances)
+# Force exact numerical symmetry.
+omega_matrix <- (
+  omega_matrix +
+    t(omega_matrix)
+) / 2
+
+# Prevent exactly zero variances from breaking simulation.
+diag(omega_matrix) <- pmax(
+  diag(omega_matrix),
+  1e-12
+)
+
+# Confirm positive definiteness for chol().
+omega_eigenvalues <- eigen(
+  omega_matrix,
+  symmetric = TRUE,
+  only.values = TRUE
+)$values
+
+if (min(omega_eigenvalues) <= 0) {
+  diagonal_adjustment <- abs(
+    min(omega_eigenvalues)
+  ) + 1e-10
+
+  warning(
+    "Omega was not positive definite. ",
+    "Adding a diagonal adjustment of ",
+    signif(
+      diagonal_adjustment,
+      4
+    ),
+    "."
+  )
+
+  omega_matrix <- omega_matrix +
+    diag(
+      diagonal_adjustment,
+      nrow(omega_matrix)
+    )
+}
 
 omega_summary <- tibble(
-  eta = names(omega_variances),
-  variance = as.numeric(omega_variances),
-  sd = sqrt(as.numeric(omega_variances))
+  eta = rownames(omega_matrix),
+  variance = diag(omega_matrix),
+  sd = sqrt(
+    diag(omega_matrix)
+  ),
+  source = omega_source
 )
+
+# -------------------------------------------------------------------------
+# Save parameter and omega outputs
+# -------------------------------------------------------------------------
 
 readr::write_csv(
   selected_model_parameters,
-  file.path(tables_dir, "iv_bolus_2cmt_vpc_selected_model_parameters.csv")
+  file.path(
+    tables_dir,
+    "iv_bolus_2cmt_vpc_selected_model_parameters.csv"
+  )
 )
 
 readr::write_csv(
   omega_summary,
-  file.path(tables_dir, "iv_bolus_2cmt_vpc_omega_summary.csv")
+  file.path(
+    tables_dir,
+    "iv_bolus_2cmt_vpc_omega_summary.csv"
+  )
+)
+
+readr::write_csv(
+  as.data.frame(omega_matrix) %>%
+    tibble::rownames_to_column(
+      "eta"
+    ),
+  file.path(
+    tables_dir,
+    "iv_bolus_2cmt_vpc_omega_matrix.csv"
+  )
+)
+
+cat(
+  "Omega extraction source:",
+  omega_source,
+  "\n"
+)
+
+cat(
+  "Omega matrix used for IV VPC simulation:\n"
+)
+
+print(
+  omega_matrix
 )
 
 kable(

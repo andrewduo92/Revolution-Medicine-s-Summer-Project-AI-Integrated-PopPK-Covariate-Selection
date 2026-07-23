@@ -493,17 +493,29 @@ build_iv_bolus_2cmt_base_model <- function(
   has_eta_vp <- iiv_structure %in% c("CL_Vc_Q_Vp")
 
   ini_lines <- c(
-    "tcl <- log(CL_pop)",
-    "tvc <- log(Vc_pop)",
-    "tq  <- log(Q_pop)",
-    "tvp <- log(Vp_pop)"
+    sprintf("tcl <- %.15g", log(CL_pop)),
+    sprintf("tvc <- %.15g", log(Vc_pop)),
+    sprintf("tq  <- %.15g", log(Q_pop)),
+    sprintf("tvp <- %.15g", log(Vp_pop))
   )
 
-  omega_lines <- c()
-  if (has_eta_cl) omega_lines <- c(omega_lines, "eta.cl ~ 0.1")
-  if (has_eta_vc) omega_lines <- c(omega_lines, "eta.vc ~ 0.1")
-  if (has_eta_q)  omega_lines <- c(omega_lines, "eta.q  ~ 0.1")
-  if (has_eta_vp) omega_lines <- c(omega_lines, "eta.vp ~ 0.1")
+  omega_lines <- character(0)
+
+  if (has_eta_cl) {
+    omega_lines <- c(omega_lines, "eta_cl ~ 0.10")
+  }
+
+  if (has_eta_vc) {
+    omega_lines <- c(omega_lines, "eta_vc ~ 0.10")
+  }
+
+  if (has_eta_q) {
+    omega_lines <- c(omega_lines, "eta_q ~ 0.10")
+  }
+
+  if (has_eta_vp) {
+    omega_lines <- c(omega_lines, "eta_vp ~ 0.10")
+  }
 
   residual_lines <- switch(
     residual_error,
@@ -513,10 +525,29 @@ build_iv_bolus_2cmt_base_model <- function(
   )
 
   model_lines <- c(
-    if (has_eta_cl) "CL <- exp(tcl + eta.cl)" else "CL <- exp(tcl)",
-    if (has_eta_vc) "Vc <- exp(tvc + eta.vc)" else "Vc <- exp(tvc)",
-    if (has_eta_q)  "Q  <- exp(tq  + eta.q)"  else "Q  <- exp(tq)",
-    if (has_eta_vp) "Vp <- exp(tvp + eta.vp)" else "Vp <- exp(tvp)"
+    if (has_eta_cl) {
+      "CL <- exp(tcl + eta_cl)"
+    } else {
+      "CL <- exp(tcl)"
+    },
+
+    if (has_eta_vc) {
+      "Vc <- exp(tvc + eta_vc)"
+    } else {
+      "Vc <- exp(tvc)"
+    },
+
+    if (has_eta_q) {
+      "Q <- exp(tq + eta_q)"
+    } else {
+      "Q <- exp(tq)"
+    },
+
+    if (has_eta_vp) {
+      "Vp <- exp(tvp + eta_vp)"
+    } else {
+      "Vp <- exp(tvp)"
+    }
   )
 
   residual_model_line <- switch(
@@ -545,6 +576,12 @@ build_iv_bolus_2cmt_base_model <- function(
     paste0("    ", c(model_lines, ode_lines), collapse = "\n"),
     "\n  })\n",
     "}"
+  )
+
+  cat(
+    "\nGenerated nlmixr2 model:\n",
+    model_text,
+    "\n\n"
   )
 
   eval(parse(text = model_text))

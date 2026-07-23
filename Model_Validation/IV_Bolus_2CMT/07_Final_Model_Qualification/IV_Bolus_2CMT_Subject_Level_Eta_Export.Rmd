@@ -99,20 +99,87 @@ cat("Loaded model class:", paste(class(final_fit), collapse = ", "), "\n")
 fit_data <- final_fit %>%
   as_tibble()
 
-required_columns <- c("ID", "eta.cl", "eta.vc")
-missing_columns <- setdiff(required_columns, names(fit_data))
-
-if (length(missing_columns) > 0) {
+if (!"ID" %in% names(fit_data)) {
   stop(
-    "The fitted model table is missing required columns: ",
-    paste(missing_columns, collapse = ", ")
+    "The fitted model table is missing ID. Available columns: ",
+    paste(names(fit_data), collapse = ", ")
   )
 }
 
+# Treat eta.cl, eta_cl, ETA.CL, and similar forms as equivalent.
+normalize_eta_name <- function(x) {
+  gsub(
+    "[^a-z0-9]",
+    "",
+    tolower(as.character(x))
+  )
+}
+
+find_eta_column <- function(data_names, target_name) {
+  match_position <- match(
+    normalize_eta_name(target_name),
+    normalize_eta_name(data_names)
+  )
+
+  if (is.na(match_position)) {
+    return(NA_character_)
+  }
+
+  data_names[[match_position]]
+}
+
+eta_cl_source <- find_eta_column(
+  names(fit_data),
+  "eta.cl"
+)
+
+eta_vc_source <- find_eta_column(
+  names(fit_data),
+  "eta.vc"
+)
+
+if (
+  is.na(eta_cl_source) ||
+  is.na(eta_vc_source)
+) {
+  stop(
+    paste0(
+      "Could not identify both CL and Vc ETA columns.\n",
+      "CL ETA source: ",
+      ifelse(is.na(eta_cl_source), "<not found>", eta_cl_source),
+      "\nVc ETA source: ",
+      ifelse(is.na(eta_vc_source), "<not found>", eta_vc_source),
+      "\nAvailable fit-table columns: ",
+      paste(names(fit_data), collapse = ", ")
+    )
+  )
+}
+
+eta_column_map <- tibble(
+  target = c("ETA_CL", "ETA_VC"),
+  source = c(eta_cl_source, eta_vc_source)
+)
+
 kable(
-  head(fit_data %>% select(all_of(required_columns)), 10),
-  digits = 4,
-  caption = "First 10 observation-level rows containing subject ETAs"
+  eta_column_map,
+  caption = "Detected ETA Source Columns"
+)
+
+eta_preview <- fit_data %>%
+  transmute(
+    ID = ID,
+    ETA_CL = suppressWarnings(
+      as.numeric(.data[[eta_cl_source]])
+    ),
+    ETA_VC = suppressWarnings(
+      as.numeric(.data[[eta_vc_source]])
+    )
+  )
+
+kable(
+  head(eta_preview, 10),
+  digits = 5,
+  caption = "First 10 Observation-Level Rows Containing Subject ETAs"
 )
 ```
 
@@ -120,30 +187,51 @@ kable(
 
 ```{r create-subject-estimates}
 iv_subject_estimates <- fit_data %>%
-  select(
-    ID,
-    ETA_CL = eta.cl,
-    ETA_VC = eta.vc
+  transmute(
+    ID = ID,
+    ETA_CL = suppressWarnings(
+      as.numeric(.data[[eta_cl_source]])
+    ),
+    ETA_VC = suppressWarnings(
+      as.numeric(.data[[eta_vc_source]])
+    )
   ) %>%
-  distinct() %>%
+  filter(
+    !is.na(ID)
+  ) %>%
+  distinct(
+    ID,
+    ETA_CL,
+    ETA_VC
+  ) %>%
   arrange(ID)
 
 # Detect subjects with more than one distinct ETA pair.
 duplicate_eta_ids <- iv_subject_estimates %>%
-  count(ID, name = "n_distinct_eta_rows") %>%
-  filter(n_distinct_eta_rows > 1)
+  count(
+    ID,
+    name = "n_distinct_eta_rows"
+  ) %>%
+  filter(
+    n_distinct_eta_rows > 1
+  )
 
 if (nrow(duplicate_eta_ids) > 0) {
+  print(duplicate_eta_ids)
+
   stop(
-    "Multiple distinct ETA pairs were found for subject IDs: ",
-    paste(duplicate_eta_ids$ID, collapse = ", ")
+    "Multiple distinct ETA pairs were found for one or more subject IDs."
   )
+}
+
+if (nrow(iv_subject_estimates) == 0) {
+  stop("No subject-level ETA rows were created.")
 }
 
 kable(
   head(iv_subject_estimates, 10),
-  digits = 4,
-  caption = "First 10 subject-level ETA estimates"
+  digits = 5,
+  caption = "First 10 IV Subject-Level ETA Estimates"
 )
 ```
 
@@ -242,16 +330,34 @@ if (!file.exists(output_file)) {
   stop("The subject-level ETA output file was not created.")
 }
 
-saved_estimates <- read_csv(output_file, show_col_types = FALSE)
+saved_estimates <- read_csv(
+  output_file,
+  show_col_types = FALSE
+)
 
-if (nrow(saved_estimates) != nrow(iv_subject_estimates)) {
-  stop("The saved file row count does not match the in-memory table.")
-}
+stopifnot(
+  identical(
+    names(saved_estimates),
+    c("ID", "ETA_CL", "ETA_VC")
+  ),
+  nrow(saved_estimates) == nrow(iv_subject_estimates),
+  nrow(saved_estimates) == n_distinct(saved_estimates$ID),
+  !anyNA(saved_estimates),
+  all(is.finite(saved_estimates$ETA_CL)),
+  all(is.finite(saved_estimates$ETA_VC))
+)
+
+cat("Qualification-table export verification passed.
+")
+cat("Rows:", nrow(saved_estimates), "
+")
+cat("Unique subjects:", n_distinct(saved_estimates$ID), "
+")
 
 kable(
   head(saved_estimates, 10),
-  digits = 4,
-  caption = "Verified saved subject-level ETA estimates"
+  digits = 5,
+  caption = "Verified Saved IV Subject-Level ETA Estimates"
 )
 ```
 
@@ -261,27 +367,38 @@ This report creates:
 
 1. `Results/Tables/iv_bolus_2cmt_final_subject_estimates.csv`
 2. `Results/Tables/iv_bolus_2cmt_final_subject_estimates_metadata.csv`
+3. `AI_Integration/Data/Raw_Exports/iv_bolus_2cmt_final_subject_estimates.csv`
 
-The first file is the IV model target input for the AI-integration subject-level dataset workflow.
+The AI-integration raw export is the IV model target input for the subject-level dataset workflow.
 
 ```{r export-iv-etas-to-ai-integration}
-# Locate the repository root by searching upward from the current directory
+# Locate the repository root by searching upward from the current directory.
 find_project_root <- function(start_dir = getwd()) {
-  current_dir <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+  current_dir <- normalizePath(
+    start_dir,
+    winslash = "/",
+    mustWork = TRUE
+  )
 
   repeat {
-    has_readme <- file.exists(file.path(current_dir, "README.md"))
-    has_ai_dir <- dir.exists(file.path(current_dir, "AI_Integration"))
-    has_model_validation <- dir.exists(file.path(current_dir, "Model_Validation"))
+    has_ai_dir <- dir.exists(
+      file.path(current_dir, "AI_Integration")
+    )
 
-    if (has_readme && has_ai_dir && has_model_validation) {
+    has_model_validation <- dir.exists(
+      file.path(current_dir, "Model_Validation")
+    )
+
+    if (has_ai_dir && has_model_validation) {
       return(current_dir)
     }
 
     parent_dir <- dirname(current_dir)
 
     if (identical(parent_dir, current_dir)) {
-      stop("Could not locate the AI-integrated-PopPK-model repository root.")
+      stop(
+        "Could not locate the AI-integrated-PopPK-model repository root."
+      )
     }
 
     current_dir <- parent_dir
@@ -308,13 +425,14 @@ ai_export_file <- file.path(
   "iv_bolus_2cmt_final_subject_estimates.csv"
 )
 
-# Final checks before export
 stopifnot(
-  all(c("ID", "ETA_CL", "ETA_VC") %in% names(iv_subject_estimates)),
-  nrow(iv_subject_estimates) == dplyr::n_distinct(iv_subject_estimates$ID),
-  !anyNA(iv_subject_estimates$ID),
-  !anyNA(iv_subject_estimates$ETA_CL),
-  !anyNA(iv_subject_estimates$ETA_VC),
+  identical(
+    names(iv_subject_estimates),
+    c("ID", "ETA_CL", "ETA_VC")
+  ),
+  nrow(iv_subject_estimates) ==
+    dplyr::n_distinct(iv_subject_estimates$ID),
+  !anyNA(iv_subject_estimates),
   all(is.finite(iv_subject_estimates$ETA_CL)),
   all(is.finite(iv_subject_estimates$ETA_VC))
 )
@@ -324,10 +442,28 @@ readr::write_csv(
   ai_export_file
 )
 
-cat(
-  "IV subject-level estimates exported to:\n",
+ai_saved_estimates <- readr::read_csv(
   ai_export_file,
-  "\n"
+  show_col_types = FALSE
 )
+
+stopifnot(
+  identical(
+    names(ai_saved_estimates),
+    c("ID", "ETA_CL", "ETA_VC")
+  ),
+  nrow(ai_saved_estimates) == nrow(iv_subject_estimates),
+  nrow(ai_saved_estimates) ==
+    dplyr::n_distinct(ai_saved_estimates$ID),
+  !anyNA(ai_saved_estimates),
+  all(is.finite(ai_saved_estimates$ETA_CL)),
+  all(is.finite(ai_saved_estimates$ETA_VC))
+)
+
+cat("IV AI-integration ETA export verification passed.
+")
+cat("IV subject-level estimates exported to:
+", ai_export_file, "
+")
 ```
 

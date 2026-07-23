@@ -285,108 +285,345 @@ p_cwres_pred
 # ETA Diagnostics
 
 ```{r eta-diagnostics}
-eta_data <- final_fit %>%
-  as_tibble() %>%
-  select(ID, eta.cl, eta.vc) %>%
-  distinct()
+# Extract the fitted model table once for ETA diagnostics.
+eta_fit_table <- final_fit %>%
+  as_tibble()
 
-eta_summary <- eta_data %>%
-  summarise(
-    n_subjects = n(),
-    eta_cl_mean = mean(eta.cl, na.rm = TRUE),
-    eta_cl_sd = sd(eta.cl, na.rm = TRUE),
-    eta_vc_mean = mean(eta.vc, na.rm = TRUE),
-    eta_vc_sd = sd(eta.vc, na.rm = TRUE)
+# Normalize names so eta.cl, eta_cl, ETA.CL, and similar forms match.
+normalize_eta_name <- function(x) {
+  gsub(
+    "[^a-z0-9]",
+    "",
+    tolower(as.character(x))
   )
+}
+
+find_eta_column <- function(data_names, target_name) {
+  match_position <- match(
+    normalize_eta_name(target_name),
+    normalize_eta_name(data_names)
+  )
+
+  if (is.na(match_position)) {
+    return(NA_character_)
+  }
+
+  data_names[[match_position]]
+}
+
+eta_cl_source <- find_eta_column(
+  names(eta_fit_table),
+  "eta.cl"
+)
+
+eta_vc_source <- find_eta_column(
+  names(eta_fit_table),
+  "eta.vc"
+)
+
+cat(
+  "ETA CL source column:",
+  ifelse(is.na(eta_cl_source), "<not found>", eta_cl_source),
+  "
+"
+)
+
+cat(
+  "ETA Vc source column:",
+  ifelse(is.na(eta_vc_source), "<not found>", eta_vc_source),
+  "
+"
+)
+
+if (
+  is.na(eta_cl_source) &&
+  is.na(eta_vc_source)
+) {
+  eta_data <- tibble()
+
+  eta_summary <- tibble(
+    n_subjects = NA_integer_,
+    eta_cl_mean = NA_real_,
+    eta_cl_sd = NA_real_,
+    eta_vc_mean = NA_real_,
+    eta_vc_sd = NA_real_,
+    note = paste0(
+      "No CL or Vc ETA columns were found. Available fit-table columns: ",
+      paste(names(eta_fit_table), collapse = ", ")
+    )
+  )
+} else {
+  eta_data <- eta_fit_table %>%
+    transmute(
+      ID = ID,
+      eta_cl = if (!is.na(eta_cl_source)) {
+        suppressWarnings(
+          as.numeric(.data[[eta_cl_source]])
+        )
+      } else {
+        NA_real_
+      },
+      eta_vc = if (!is.na(eta_vc_source)) {
+        suppressWarnings(
+          as.numeric(.data[[eta_vc_source]])
+        )
+      } else {
+        NA_real_
+      }
+    ) %>%
+    filter(
+      !is.na(ID)
+    ) %>%
+    distinct(
+      ID,
+      .keep_all = TRUE
+    )
+
+  eta_summary <- eta_data %>%
+    summarise(
+      n_subjects = n_distinct(ID),
+      eta_cl_mean = if (any(is.finite(eta_cl))) {
+        mean(eta_cl, na.rm = TRUE)
+      } else {
+        NA_real_
+      },
+      eta_cl_sd = if (sum(is.finite(eta_cl)) > 1) {
+        sd(eta_cl, na.rm = TRUE)
+      } else {
+        NA_real_
+      },
+      eta_vc_mean = if (any(is.finite(eta_vc))) {
+        mean(eta_vc, na.rm = TRUE)
+      } else {
+        NA_real_
+      },
+      eta_vc_sd = if (sum(is.finite(eta_vc)) > 1) {
+        sd(eta_vc, na.rm = TRUE)
+      } else {
+        NA_real_
+      },
+      note = paste0(
+        "Source columns: CL = ",
+        ifelse(is.na(eta_cl_source), "<not found>", eta_cl_source),
+        "; Vc = ",
+        ifelse(is.na(eta_vc_source), "<not found>", eta_vc_source)
+      )
+    )
+}
 
 write_csv(
   eta_summary,
-  file.path(tables_dir, "oral_2cmt_final_eta_summary.csv")
+  file.path(
+    tables_dir,
+    "oral_2cmt_final_eta_summary.csv"
+  )
 )
 
-kable(eta_summary, caption = "Final Model ETA Summary")
+kable(
+  eta_summary,
+  digits = 4,
+  caption = "Final Model ETA Summary"
+)
 ```
 
 ```{r eta-figures}
-p_eta_cl <- ggplot(eta_data, aes(x = eta.cl)) +
-  geom_histogram(bins = 20) +
-  labs(
-    title = "Final Model: ETA CL Distribution",
-    x = "ETA CL",
-    y = "Count"
+if (
+  nrow(eta_data) > 0 &&
+  "eta_cl" %in% names(eta_data) &&
+  any(is.finite(eta_data$eta_cl))
+) {
+  p_eta_cl <- ggplot(
+    eta_data %>%
+      filter(is.finite(eta_cl)),
+    aes(x = eta_cl)
   ) +
-  theme_bw()
+    geom_histogram(bins = 20) +
+    geom_vline(
+      xintercept = 0,
+      linetype = "dashed"
+    ) +
+    labs(
+      title = "Final Model: ETA CL Distribution",
+      x = "ETA CL",
+      y = "Count"
+    ) +
+    theme_bw()
 
-ggsave(
-  file.path(figures_dir, "oral_2cmt_final_eta_cl_distribution.png"),
-  p_eta_cl,
-  width = 6,
-  height = 5,
-  dpi = 300
-)
+  ggsave(
+    file.path(
+      figures_dir,
+      "oral_2cmt_final_eta_cl_distribution.png"
+    ),
+    p_eta_cl,
+    width = 6,
+    height = 5,
+    dpi = 300
+  )
 
-p_eta_vc <- ggplot(eta_data, aes(x = eta.vc)) +
-  geom_histogram(bins = 20) +
-  labs(
-    title = "Final Model: ETA Vc Distribution",
-    x = "ETA Vc",
-    y = "Count"
+  print(p_eta_cl)
+} else {
+  message(
+    "ETA CL figure skipped because no finite ETA CL values were available."
+  )
+}
+
+if (
+  nrow(eta_data) > 0 &&
+  "eta_vc" %in% names(eta_data) &&
+  any(is.finite(eta_data$eta_vc))
+) {
+  p_eta_vc <- ggplot(
+    eta_data %>%
+      filter(is.finite(eta_vc)),
+    aes(x = eta_vc)
   ) +
-  theme_bw()
+    geom_histogram(bins = 20) +
+    geom_vline(
+      xintercept = 0,
+      linetype = "dashed"
+    ) +
+    labs(
+      title = "Final Model: ETA Vc Distribution",
+      x = "ETA Vc",
+      y = "Count"
+    ) +
+    theme_bw()
 
-ggsave(
-  file.path(figures_dir, "oral_2cmt_final_eta_vc_distribution.png"),
-  p_eta_vc,
-  width = 6,
-  height = 5,
-  dpi = 300
-)
+  ggsave(
+    file.path(
+      figures_dir,
+      "oral_2cmt_final_eta_vc_distribution.png"
+    ),
+    p_eta_vc,
+    width = 6,
+    height = 5,
+    dpi = 300
+  )
 
-p_eta_cl
-p_eta_vc
+  print(p_eta_vc)
+} else {
+  message(
+    "ETA Vc figure skipped because no finite ETA Vc values were available."
+  )
+}
 ```
 
 # Residual Diagnostics by Covariate
 
 ```{r residuals-by-covariate}
-covariate_columns <- c("AGE", "SEX_MALE", "WT", "CRCL", "ECOG1", "ALB", "HGB")
+final_data_cov <- final_data %>%
+  as_tibble()
 
-diagnostic_data_join <- diagnostic_data %>%
-  mutate(ID = as.character(ID))
-
-final_data_join <- final_data %>%
-  mutate(ID = as.character(ID))
-
-covariate_diagnostic_data <- diagnostic_data_join %>%
-  left_join(
-    final_data_join %>%
-      select(ID, all_of(covariate_columns)) %>%
-      distinct(),
-    by = "ID"
-  )
-
-covariate_residual_summary <- covariate_diagnostic_data %>%
-  summarise(
-    across(
-      all_of(covariate_columns),
-      list(
-        cor_cwres = ~ suppressWarnings(cor(.x, CWRES, use = "complete.obs"))
-      ),
-      .names = "{.col}_{.fn}"
+if (
+  !"SEX_MALE" %in% names(final_data_cov) &&
+  "SEX" %in% names(final_data_cov)
+) {
+  final_data_cov <- final_data_cov %>%
+    mutate(
+      SEX_MALE = ifelse(
+        as.character(SEX) %in%
+          c("Male", "M", "1", "male"),
+        1,
+        0
+      )
     )
-  ) %>%
-  tidyr::pivot_longer(
-    cols = everything(),
-    names_to = "covariate_metric",
-    values_to = "value"
+}
+
+if (
+  !"ECOG1" %in% names(final_data_cov) &&
+  "ECOG" %in% names(final_data_cov)
+) {
+  final_data_cov <- final_data_cov %>%
+    mutate(
+      ECOG1 = ifelse(
+        suppressWarnings(as.numeric(ECOG)) == 1,
+        1,
+        0
+      )
+    )
+}
+
+covariate_columns <- intersect(
+  c(
+    "AGE",
+    "SEX_MALE",
+    "WT",
+    "CRCL",
+    "ECOG1",
+    "ALB",
+    "HGB"
+  ),
+  names(final_data_cov)
+)
+
+if (length(covariate_columns) == 0) {
+  covariate_residual_summary <- tibble(
+    note = paste0(
+      "No requested covariate columns were available. Available data columns: ",
+      paste(names(final_data_cov), collapse = ", ")
+    )
   )
+} else {
+  diagnostic_data_join <- diagnostic_data %>%
+    mutate(
+      ID = as.character(ID)
+    )
+
+  final_data_join <- final_data_cov %>%
+    mutate(
+      ID = as.character(ID)
+    )
+
+  covariate_diagnostic_data <- diagnostic_data_join %>%
+    left_join(
+      final_data_join %>%
+        select(
+          ID,
+          all_of(covariate_columns)
+        ) %>%
+        distinct(
+          ID,
+          .keep_all = TRUE
+        ),
+      by = "ID"
+    )
+
+  covariate_residual_summary <-
+    covariate_diagnostic_data %>%
+    summarise(
+      across(
+        all_of(covariate_columns),
+        list(
+          cor_cwres = ~ suppressWarnings(
+            cor(
+              .x,
+              CWRES,
+              use = "complete.obs"
+            )
+          )
+        ),
+        .names = "{.col}_{.fn}"
+      )
+    ) %>%
+    tidyr::pivot_longer(
+      cols = everything(),
+      names_to = "covariate_metric",
+      values_to = "value"
+    )
+}
 
 write_csv(
   covariate_residual_summary,
-  file.path(tables_dir, "oral_2cmt_final_residual_covariate_summary.csv")
+  file.path(
+    tables_dir,
+    "oral_2cmt_final_residual_covariate_summary.csv"
+  )
 )
 
-kable(covariate_residual_summary, caption = "Residual-Covariate Correlation Summary")
+kable(
+  covariate_residual_summary,
+  caption = "Residual-Covariate Correlation Summary"
+)
 ```
 
 # Final Qualification Interpretation
