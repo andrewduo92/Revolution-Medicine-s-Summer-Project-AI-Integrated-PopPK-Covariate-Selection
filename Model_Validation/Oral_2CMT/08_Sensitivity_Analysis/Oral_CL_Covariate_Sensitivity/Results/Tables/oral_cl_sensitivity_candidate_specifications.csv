@@ -1,0 +1,6 @@
+COVARIATE,PARAMETER_NAME,INI_LINE,MODEL_TERM
+WT,theta_wt,"theta_wt <- c(-3, 0, 3)",theta_wt * log(WT / 70)
+CRCL,theta_crcl,"theta_crcl <- c(-3, 0, 3)",theta_crcl * log(CRCL / 90)
+ALB,theta_alb,"theta_alb <- c(-3, 0, 3)",theta_alb * log(ALB / 3.8)
+SEX,theta_sex,"theta_sex <- c(-2, 0, 2)",theta_sex * SEX_MALE
+AGE,theta_age,"theta_age <- c(-3, 0, 3)",theta_age * log(AGE / 65)

@@ -1,0 +1,3 @@
+ANALYSIS,MEAN_BALANCED_ACCURACY,MEAN_ROC_AUC,DECISION,INTERPRETATION,PRIMARY_WORKFLOW_RECOMMENDATION
+BASELINE_COVARIATE_ROUTE_CLASSIFIER,0.5,0.49999999999999994,PASS_NEGATIVE_CONTROL,Baseline covariates do not distinguish Oral from IV. This is the expected result when both routes use the same underlying subject cohort.,USE_ROUTE_SPECIFIC_ORAL_AND_IV_MODELS
+PK_PROFILE_ROUTE_CLASSIFIER,0.9605000000000001,0.9932500000000001,PASS_STRONG_PK_ROUTE_SEPARABILITY,Oral and IV concentration-time profiles are strongly distinguishable after controlling the time grid and preventing subject leakage. Route-specific downstream ML analyses are supported.,USE_ROUTE_SPECIFIC_ORAL_AND_IV_MODELS

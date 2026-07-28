@@ -1,0 +1,2 @@
+ANALYSIS,MEAN_BALANCED_ACCURACY,MEAN_ROC_AUC,DECISION,INTERPRETATION
+PK_PROFILE_ROUTE_CLASSIFIER,0.9605000000000001,0.9932500000000001,PASS_STRONG_PK_ROUTE_SEPARABILITY,Oral and IV concentration-time profiles are strongly distinguishable after controlling the time grid and preventing subject leakage. Route-specific downstream ML analyses are supported.

@@ -22,3 +22,19 @@ AI_Integration/Results/06_AI_Informed_PopPK/*/Fits/*.rds
 
 # Rendered HTML reports
 *.html
+
+# Master workflow temporary run outputs
+00_Master_Model_and_AI_Integrated_Validation/Results/AI_Integration_Runs/
+
+# Master workflow render logs
+00_Master_Model_and_AI_Integrated_Validation/Results/*/Logs/
+
+# Debug logs
+oral_base_model_debug.log
+
+# Temporary R Markdown backups
+*.Rmd.backup_*
+*_old_backup.Rmd
+
+# Generated SCM fit objects
+Model_Validation/Oral_2CMT/06_SCM/Results/Fits/

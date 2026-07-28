@@ -1,0 +1,94 @@
+{
+  "workflow_name": "Master AI-Integrated Methodology Validation",
+  "run_timestamp_utc": "2026-07-27T22:47:50.049089+00:00",
+  "project_root": "/home/aduong/AI-integrated-PopPK-model",
+  "master_notebook": "/home/aduong/AI-integrated-PopPK-model/00_Master_Model_and_AI_Integrated_Validation/02_Master_AI_Integrated_Methodology_Validation.ipynb",
+  "primary_analysis_mode": "route_specific",
+  "routes": [
+    "ORAL",
+    "IV"
+  ],
+  "eta_targets": [
+    "ETA_CL",
+    "ETA_VC"
+  ],
+  "baseline_covariates": [
+    "AGE",
+    "SEX",
+    "WT",
+    "CRCL",
+    "ECOG",
+    "PRIOR_IO",
+    "PRIOR_DOCETAXEL",
+    "SMOKING_HISTORY",
+    "LIVER_METS",
+    "ALB",
+    "ALT",
+    "AST",
+    "HGB",
+    "TARGET_LESION_SUM"
+  ],
+  "continuous_covariates": [
+    "AGE",
+    "WT",
+    "CRCL",
+    "ALB",
+    "ALT",
+    "AST",
+    "HGB",
+    "TARGET_LESION_SUM"
+  ],
+  "binary_covariates": [
+    "PRIOR_IO",
+    "PRIOR_DOCETAXEL",
+    "SMOKING_HISTORY",
+    "LIVER_METS"
+  ],
+  "ordinal_covariates": [
+    "ECOG"
+  ],
+  "nominal_covariates": [
+    "SEX"
+  ],
+  "reproducibility": {
+    "random_seed": 20260704,
+    "n_jobs": 1,
+    "prefer_gpu": false,
+    "torch_available": true,
+    "torch_device": "cpu",
+    "deterministic_torch_algorithms": true
+  },
+  "cross_validation": {
+    "xgboost_shap_n_splits": 5,
+    "xgboost_shap_n_repeats": 10,
+    "route_classifier_n_splits": 5,
+    "route_classifier_n_repeats": 10,
+    "sgnn_n_repeats": 20,
+    "sgnn_test_size": 0.25
+  },
+  "run_flags": {
+    "route_integrity": true,
+    "route_classification": true,
+    "oral_xgboost": true,
+    "oral_shap": true,
+    "oral_sgnn": true,
+    "iv_xgboost": true,
+    "iv_shap": true,
+    "iv_sgnn": true,
+    "cross_route_comparison": true,
+    "pooled_route_aware_sensitivity": false
+  },
+  "cohort_source_rmds": {
+    "ORAL": "/home/aduong/AI-integrated-PopPK-model/Synthetic_Cohort/Upd_Scaled_Syn_Cohort_2_Cmpt_oral/updated_scaled_synthetic_pk_cohort_100_oral_2cmt.Rmd",
+    "IV": "/home/aduong/AI-integrated-PopPK-model/Synthetic_Cohort/Updated_Scaled_Syn_Cohort_2_Cmpt_IV_Bolus/updated_scaled_synthetic_pk_cohort_100.rmd"
+  },
+  "subject_level_ai_datasets": {
+    "ORAL": "/home/aduong/AI-integrated-PopPK-model/AI_Integration/Results/01_Subject_Level_Integration/Oral/oral_subject_level_ai_dataset.csv",
+    "IV": "/home/aduong/AI-integrated-PopPK-model/AI_Integration/Results/01_Subject_Level_Integration/IV/iv_subject_level_ai_dataset.csv"
+  },
+  "git": {
+    "branch": "main",
+    "commit": "18a0ae3f6e444895b3b675bb897d112da1dd52e1",
+    "working_tree_clean": false
+  }
+}

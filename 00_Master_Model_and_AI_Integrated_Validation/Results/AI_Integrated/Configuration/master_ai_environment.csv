@@ -1,0 +1,18 @@
+COMPONENT,VERSION
+python,"3.12.12 | packaged by conda-forge | (main, Jan 26 2026, 23:51:32) [GCC 14.3.0]"
+platform,Linux-5.14.0-611.34.1.el9_7.x86_64-x86_64-with-glibc2.34
+machine,x86_64
+processor,x86_64
+torch_device,cpu
+numpy,2.4.2
+pandas,3.0.1
+scikit-learn,1.8.0
+xgboost,3.2.0
+shap,0.52.0
+torch,2.12.1
+matplotlib,3.10.8
+seaborn,0.13.2
+joblib,1.5.3
+pyyaml,6.0.3
+jupyter,1.1.1
+ipykernel,6.29.5
