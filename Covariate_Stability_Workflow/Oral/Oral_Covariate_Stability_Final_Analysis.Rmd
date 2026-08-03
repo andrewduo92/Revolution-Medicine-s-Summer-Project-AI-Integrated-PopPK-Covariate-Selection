@@ -1,0 +1,167 @@
+---
+title: "Oral Covariate Stability Final Analysis"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+params:
+  results_dir: "Covariate_Stability_Workflow/Oral/Results"
+  bootstrap_model_id: "WT_CRCL_AGE"
+  bootstrap_replicates: 200
+  bootstrap_seed: 20260723
+---
+
+```{r setup, message=FALSE, warning=FALSE}
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(purrr)
+  library(stringr)
+  library(readr)
+  library(tibble)
+  library(knitr)
+  library(ggplot2)
+})
+
+results_dir <- params$results_dir
+tables_dir <- file.path(results_dir, "Tables")
+bootstrap_dir <- file.path(results_dir, "Bootstrap", params$bootstrap_model_id)
+
+dir.create(bootstrap_dir, recursive = TRUE, showWarnings = FALSE)
+
+`%||%` <- function(x, y) if (is.null(x)) y else x
+
+safe_read_csv <- function(path) {
+  if (!file.exists(path)) stop("Missing required file: ", path)
+  read_csv(path, show_col_types = FALSE)
+}
+```
+
+# 1. Inputs
+
+```{r inputs}
+fit_diagnostics <- safe_read_csv(file.path(tables_dir, "oral_covariate_fit_diagnostics.csv"))
+effect_uncertainty <- safe_read_csv(file.path(tables_dir, "oral_covariate_effect_uncertainty.csv"))
+theta_correlations <- safe_read_csv(file.path(tables_dir, "oral_theta_parameter_correlations.csv"))
+drop_one_results <- safe_read_csv(file.path(tables_dir, "oral_drop_one_joint_covariate_comparison.csv"))
+joint_identifiability <- safe_read_csv(file.path(tables_dir, "oral_joint_covariate_identifiability_summary.csv"))
+bootstrap_theta_summary <- safe_read_csv(file.path(bootstrap_dir, "oral_bootstrap_theta_summary.csv"))
+
+subject_bootstrap_correlations_path <- file.path(tables_dir, "oral_subject_level_bootstrap_correlations.csv")
+subject_bootstrap_correlations <- if (file.exists(subject_bootstrap_correlations_path)) {
+  safe_read_csv(subject_bootstrap_correlations_path)
+} else {
+  NULL
+}
+```
+
+# 2. Candidate fit validation
+
+```{r fit-validity}
+fit_diagnostics %>%
+  select(
+    FIT_ID, INCLUDED_COVARIATES, OBJF, DELTA_OFV_VS_BASE,
+    CONVERGENCE_CODE, COVARIANCE_OK, FIT_EVALUABLE,
+    FIT_CONDITION_NUMBER, COVARIANCE_CORRELATION_CONDITION_NUMBER
+  ) %>%
+  kable(digits = 3, caption = "Fit validity and numerical diagnostics")
+```
+
+```{r fit-validity-summary}
+fit_diagnostics %>%
+  mutate(IS_VALID = FIT_OBJECT_OK & CONVERGENCE_OK & COVARIANCE_OK & FIT_EVALUABLE) %>%
+  summarise(N_TOTAL = n(), N_VALID = sum(IS_VALID, na.rm = TRUE), N_INVALID = sum(!IS_VALID, na.rm = TRUE)) %>%
+  kable(caption = "Overall fit validity summary")
+```
+
+# 3. Covariate-effect uncertainty
+
+```{r effect-uncertainty}
+effect_uncertainty %>%
+  select(
+    FIT_ID, INCLUDED_COVARIATES, PARAMETER, ESTIMATE, STANDARD_ERROR,
+    RSE_PERCENT, LOWER_95, UPPER_95, CI_EXCLUDES_ZERO,
+    EFFECT_RATIO_AT_Q05, EFFECT_RATIO_AT_Q95
+  ) %>%
+  kable(digits = 3, caption = "Covariate-effect estimates and Wald uncertainty")
+```
+
+# 4. Correlations among estimated theta parameters
+
+```{r theta-correlations}
+theta_correlations %>%
+  arrange(desc(ABS_PARAMETER_CORRELATION)) %>%
+  kable(digits = 3, caption = "Correlations among estimated theta parameters")
+```
+
+# 5. Joint-model identifiability
+
+```{r joint-identifiability}
+joint_identifiability %>%
+  select(
+    FIT_ID, INCLUDED_COVARIATES, FIT_EVALUABLE, OBJF, DELTA_OFV_VS_BASE,
+    COVARIANCE_OK, FIT_CONDITION_NUMBER, COVARIANCE_CORRELATION_CONDITION_NUMBER,
+    MAX_VIF, DESIGN_CONDITION_NUMBER, MAX_ABS_THETA_CORRELATION,
+    MAX_THETA_RSE_PERCENT, IDENTIFIABILITY_STATUS
+  ) %>%
+  kable(digits = 3, caption = "Joint-model identifiability summary")
+```
+
+# 6. Drop-one comparisons from WT + CRCL + AGE
+
+```{r drop-one}
+drop_one_results %>%
+  select(
+    FULL_MODEL, REDUCED_MODEL, DROPPED_COVARIATE,
+    FULL_OBJF, REDUCED_OBJF, DELTA_OFV_DROP_ONE,
+    FULL_CONVERGENCE_CODE, REDUCED_CONVERGENCE_CODE,
+    FULL_COVARIANCE_OK, REDUCED_COVARIANCE_OK,
+    THETA_SHIFT_SUMMARY
+  ) %>%
+  kable(digits = 3, caption = "Drop-one comparisons")
+```
+
+```{r drop-one-validity}
+drop_one_results %>%
+  mutate(WORKABLE = is.finite(DELTA_OFV_DROP_ONE) & FULL_COVARIANCE_OK & REDUCED_COVARIANCE_OK) %>%
+  kable(digits = 3, caption = "Drop-one comparisons with validity flag")
+```
+
+# 7. Subject-level bootstrap correlations
+
+```{r subject-bootstrap}
+if (!is.null(subject_bootstrap_correlations)) {
+  subject_bootstrap_correlations %>%
+    kable(digits = 3, caption = "Subject-level bootstrap correlations")
+} else {
+  cat("Subject-level bootstrap correlation file not found.
+")
+}
+```
+
+# 8. Model bootstrap on the final joint model
+
+```{r model-bootstrap}
+bootstrap_theta_summary %>%
+  kable(digits = 3, caption = paste0("Bootstrap theta summaries for ", params$bootstrap_model_id))
+```
+
+# 9. Interpretation
+
+```{r interpretation}
+cat(
+  paste(
+    "This report reviews correlation structure, bootstrap stability, fit validity,",
+    "covariate uncertainty, theta correlations, joint WT/CRCL/AGE models,",
+    "drop-one comparisons, and model-bootstrap stability.",
+    "Covariate correlation is treated as a warning signal, not proof of overparameterization."
+  )
+)
+```
+
+# 10. Session info
+
+```{r session-info}
+sessionInfo()
+```

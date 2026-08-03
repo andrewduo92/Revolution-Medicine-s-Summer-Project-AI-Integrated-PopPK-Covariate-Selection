@@ -1,0 +1,2116 @@
+---
+title: "Oral 2CMT CL Covariate Sensitivity Analysis"
+author: "AI-integrated PopPK Model Project"
+date: "`r format(Sys.Date(), '%Y-%m-%d')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# Purpose
+
+This analysis evaluates whether the Oral 2CMT PopPK methodology can recover
+known covariate effects on clearance (`CL`). It uses a cumulative scenario
+ladder:
+
+1. `S0`: WT + CRCL
+2. `S1`: WT + CRCL + ALB
+3. `S2`: WT + CRCL + ALB + SEX
+4. `S3`: WT + CRCL + ALB + SEX + AGE
+5. `S4`: current full reference, adding ECOG
+
+The same subjects, baseline covariates, inter-individual variability draws, and
+residual-error draws are reused in every scenario. Therefore, differences
+between scenarios are attributable to the added CL covariate effects rather
+than new random noise.
+
+The workflow produces:
+
+- one oral concentration-time dataset per scenario;
+- scenario truth tables;
+- covariate correlation heatmaps;
+- true CL-covariate relationship plots;
+- optional base-model ETA_CL diagnostics;
+- optional one-at-a-time CL covariate screening;
+- optional forward SCM sensitivity results;
+- Delta-OFV and detection summaries.
+
+This file does not overwrite the validated Oral 2CMT cohort or its existing
+model-validation results.
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(nlmixr2)
+library(rxode2)
+library(knitr)
+```
+
+# User settings
+
+Start with `scenario_ids_to_run <- "S0"` as a short test. After S0 completes,
+change it back to all scenarios. Existing fit files are reused unless
+`overwrite_cached_fits` is set to `TRUE`.
+
+```{r user-settings}
+analysis_seed <- 1234
+model_fit_seed <- 20260722
+
+n_sub <- 100
+dose_amount <- 100
+sampling_times <- c(0.5, 1, 2, 4, 8, 12, 24)
+
+# Focused CL sensitivity is the default. When TRUE, Vc, Q, and Vp have no
+# covariate effects. Their random effects remain identical across scenarios.
+isolate_cl_only <- TRUE
+
+# Model-fitting controls. Dataset generation and truth plots run even when
+# model fitting is disabled.
+run_model_fits <- TRUE
+run_single_covariate_screen <- TRUE
+run_forward_selection <- TRUE
+overwrite_cached_fits <- FALSE
+
+# Use "S0" for the first test; use the full vector for the complete analysis.
+scenario_ids_to_run <- "S0"
+
+forward_threshold <- 3.84
+max_forward_steps <- 5
+
+focei_control <- foceiControl(
+  print = 1,
+  maxOuterIterations = 3000,
+  maxInnerIterations = 1000,
+  seed = model_fit_seed
+)
+```
+
+# Locate repository and create output folders
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(
+    start_dir,
+    winslash = "/",
+    mustWork = TRUE
+  )
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop(
+        "Could not locate the repository root containing Synthetic_Cohort ",
+        "and Model_Validation."
+      )
+    }
+
+    current <- parent
+  }
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "Oral_2CMT",
+  "08_Sensitivity_Analysis",
+  "Oral_CL_Covariate_Sensitivity"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+scenario_data_dir <- file.path(results_dir, "Scenario_Data")
+fits_dir <- file.path(results_dir, "Fits")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+logs_dir <- file.path(results_dir, "Logs")
+
+purrr::walk(
+  c(
+    analysis_dir,
+    results_dir,
+    scenario_data_dir,
+    fits_dir,
+    tables_dir,
+    figures_dir,
+    logs_dir
+  ),
+  dir.create,
+  recursive = TRUE,
+  showWarnings = FALSE
+)
+
+cat("Repository root:", repo_root, "\n")
+cat("Sensitivity-analysis directory:", analysis_dir, "\n")
+```
+
+# Define the cumulative CL scenarios
+
+The original cohort used the following CL effects:
+
+- WT exponent: 0.75
+- CRCL exponent: 0.50
+- ALB exponent: 0.20
+- male multiplier: 1.05
+- AGE exponent: -0.10
+- ECOG 1 multiplier: 0.95
+
+```{r scenario-plan}
+scenario_plan <- tribble(
+  ~SCENARIO, ~DESCRIPTION,                         ~WT_EXP, ~CRCL_EXP, ~ALB_EXP, ~SEX_LOG_EFFECT, ~AGE_EXP, ~ECOG_LOG_EFFECT,
+  "S0",      "WT + CRCL",                             0.75,       0.50,      0.00,            0.00,      0.00,             0.00,
+  "S1",      "WT + CRCL + ALB",                       0.75,       0.50,      0.20,            0.00,      0.00,             0.00,
+  "S2",      "WT + CRCL + ALB + SEX",                 0.75,       0.50,      0.20,       log(1.05),      0.00,             0.00,
+  "S3",      "WT + CRCL + ALB + SEX + AGE",           0.75,       0.50,      0.20,       log(1.05),     -0.10,             0.00,
+  "S4",      "Current full reference including ECOG", 0.75,       0.50,      0.20,       log(1.05),     -0.10,        log(0.95)
+) %>%
+  mutate(
+    TRUE_WT = WT_EXP != 0,
+    TRUE_CRCL = CRCL_EXP != 0,
+    TRUE_ALB = ALB_EXP != 0,
+    TRUE_SEX = SEX_LOG_EFFECT != 0,
+    TRUE_AGE = AGE_EXP != 0,
+    TRUE_ECOG = ECOG_LOG_EFFECT != 0
+  )
+
+unknown_scenarios <- setdiff(
+  scenario_ids_to_run,
+  scenario_plan$SCENARIO
+)
+
+if (length(unknown_scenarios) > 0) {
+  stop(
+    "Unknown scenario IDs: ",
+    paste(unknown_scenarios, collapse = ", ")
+  )
+}
+
+scenario_plan_run <- scenario_plan %>%
+  filter(SCENARIO %in% scenario_ids_to_run)
+
+write_csv(
+  scenario_plan,
+  file.path(tables_dir, "oral_cl_sensitivity_scenario_plan.csv")
+)
+
+kable(
+  scenario_plan,
+  digits = 4,
+  caption = "Oral CL Covariate Sensitivity Scenario Plan"
+)
+```
+
+# Generate one shared baseline cohort
+
+The baseline covariate distributions reproduce the uploaded synthetic cohort
+workflow. The cohort is generated once and reused for every scenario.
+
+```{r generate-shared-cohort}
+set.seed(analysis_seed)
+
+subject_covariates <- tibble(
+  ID = seq_len(n_sub),
+  AGE = round(runif(n_sub, min = 45, max = 85)),
+  SEX = sample(
+    c("Male", "Female"),
+    n_sub,
+    replace = TRUE,
+    prob = c(0.50, 0.50)
+  ),
+  WT = pmax(rnorm(n_sub, 70, 10), 40),
+  CRCL = pmax(rnorm(n_sub, 90, 20), 25),
+  ECOG = rbinom(n_sub, 1, 0.70),
+  PRIOR_IO = rbinom(n_sub, 1, 0.50),
+  PRIOR_DOCETAXEL = rbinom(n_sub, 1, 0.20),
+  SMOKING_HISTORY = rbinom(n_sub, 1, 0.40),
+  LIVER_METS = rbinom(n_sub, 1, 0.45),
+  ALB = pmin(
+    pmax(rnorm(n_sub, 3.8, 0.4), 2.5),
+    5.0
+  ),
+  ALT = rlnorm(n_sub, log(25), 0.45),
+  AST = rlnorm(n_sub, log(28), 0.45),
+  HGB = pmin(
+    pmax(rnorm(n_sub, 11.5, 1.5), 7.5),
+    16
+  ),
+  TARGET_LESION_SUM = rlnorm(n_sub, log(60), 0.5)
+) %>%
+  mutate(
+    SEX_MALE = if_else(SEX == "Male", 1, 0),
+    ECOG1 = as.numeric(ECOG)
+  )
+
+# Common random effects: identical subjects receive the same draws in every
+# scenario. SD = 0.20 matches the original cohort code.
+common_iiv <- tibble(
+  ID = seq_len(n_sub),
+  ETA_CL_TRUE = rnorm(n_sub, 0, 0.20),
+  ETA_VC_TRUE = rnorm(n_sub, 0, 0.20),
+  ETA_Q_TRUE = rnorm(n_sub, 0, 0.20),
+  ETA_VP_TRUE = rnorm(n_sub, 0, 0.20)
+)
+
+# Common proportional residual-error draws: identical ID/time rows receive the
+# same residual error in every scenario. SD = 0.15 matches the original cohort.
+common_residual_error <- tidyr::crossing(
+  ID = seq_len(n_sub),
+  time = sampling_times
+) %>%
+  arrange(ID, time) %>%
+  mutate(
+    PROP_ERROR = rnorm(n(), 0, 0.15)
+  )
+
+subject_covariates <- subject_covariates %>%
+  left_join(common_iiv, by = "ID")
+
+write_csv(
+  subject_covariates,
+  file.path(tables_dir, "oral_cl_sensitivity_shared_subject_cohort.csv")
+)
+
+write_csv(
+  common_residual_error,
+  file.path(tables_dir, "oral_cl_sensitivity_common_residual_draws.csv")
+)
+
+cohort_summary <- subject_covariates %>%
+  summarise(
+    n_subjects = n_distinct(ID),
+    age_min = min(AGE),
+    age_max = max(AGE),
+    wt_mean = mean(WT),
+    wt_sd = sd(WT),
+    crcl_mean = mean(CRCL),
+    crcl_sd = sd(CRCL),
+    alb_mean = mean(ALB),
+    alb_sd = sd(ALB),
+    proportion_male = mean(SEX_MALE),
+    proportion_ecog1 = mean(ECOG1)
+  )
+
+kable(
+  cohort_summary,
+  digits = 3,
+  caption = "Shared Subject Cohort Summary"
+)
+```
+
+# Oral 2CMT simulation model
+
+```{r oral-simulation-model}
+oral_2cmt_simulation_model <- rxode2({
+  cp = centr / Vc
+
+  d/dt(depot) = -KA * depot
+  d/dt(centr) = KA * depot - CL * cp - Q * cp + Q * peri / Vp
+  d/dt(peri) = Q * cp - Q * peri / Vp
+})
+```
+
+# Scenario simulation helper functions
+
+```{r scenario-simulation-functions}
+calculate_scenario_truth <- function(
+  cohort,
+  scenario_row,
+  isolate_cl_only = TRUE
+) {
+  cohort %>%
+    mutate(
+      KA_TYP = 1.0,
+      CL_TYP = 5 *
+        (WT / 70)^scenario_row$WT_EXP *
+        (CRCL / 90)^scenario_row$CRCL_EXP *
+        (ALB / 3.8)^scenario_row$ALB_EXP *
+        exp(scenario_row$SEX_LOG_EFFECT * SEX_MALE) *
+        (AGE / 65)^scenario_row$AGE_EXP *
+        exp(scenario_row$ECOG_LOG_EFFECT * ECOG1),
+      Vc_TYP = if (isolate_cl_only) {
+        20
+      } else {
+        20 * (WT / 70) * exp(log(1.08) * SEX_MALE)
+      },
+      Q_TYP = 3,
+      Vp_TYP = if (isolate_cl_only) {
+        30
+      } else {
+        30 * (WT / 70)^0.5
+      },
+      KA = KA_TYP,
+      CL = CL_TYP * exp(ETA_CL_TRUE),
+      Vc = Vc_TYP * exp(ETA_VC_TRUE),
+      Q = Q_TYP * exp(ETA_Q_TRUE),
+      Vp = Vp_TYP * exp(ETA_VP_TRUE),
+      SCENARIO = scenario_row$SCENARIO,
+      SCENARIO_DESCRIPTION = scenario_row$DESCRIPTION
+    )
+}
+
+simulate_one_subject <- function(
+  subject_row,
+  residual_error,
+  sampling_times,
+  dose_amount
+) {
+  event_table <- eventTable() %>%
+    add.dosing(
+      dose = dose_amount,
+      start.time = 0,
+      dosing.to = "depot"
+    ) %>%
+    add.sampling(sampling_times)
+
+  solved <- rxSolve(
+    object = oral_2cmt_simulation_model,
+    events = event_table,
+    params = c(
+      KA = subject_row$KA,
+      CL = subject_row$CL,
+      Vc = subject_row$Vc,
+      Q = subject_row$Q,
+      Vp = subject_row$Vp
+    ),
+    inits = c(
+      depot = 0,
+      centr = 0,
+      peri = 0
+    )
+  ) %>%
+    as_tibble() %>%
+    transmute(
+      time = as.numeric(time),
+      PRED_TRUE = as.numeric(cp)
+    )
+
+  solved %>%
+    left_join(
+      residual_error %>%
+        select(time, PROP_ERROR),
+      by = "time"
+    ) %>%
+    mutate(
+      DV = pmax(
+        PRED_TRUE * (1 + PROP_ERROR),
+        0
+      )
+    )
+}
+
+simulate_scenario <- function(
+  scenario_row,
+  cohort,
+  common_residual_error,
+  sampling_times,
+  dose_amount,
+  isolate_cl_only
+) {
+  subject_truth <- calculate_scenario_truth(
+    cohort = cohort,
+    scenario_row = scenario_row,
+    isolate_cl_only = isolate_cl_only
+  )
+
+  simulated_data <- purrr::map_dfr(
+    seq_len(nrow(subject_truth)),
+    function(subject_index) {
+      subject_row <- subject_truth[subject_index, ]
+      subject_id <- subject_row$ID[[1]]
+
+      subject_residual_error <- common_residual_error %>%
+        filter(ID == subject_id)
+
+      subject_simulation <- simulate_one_subject(
+        subject_row = subject_row,
+        residual_error = subject_residual_error,
+        sampling_times = sampling_times,
+        dose_amount = dose_amount
+      )
+
+      subject_simulation %>%
+        mutate(
+          ID = subject_id,
+          SCENARIO = scenario_row$SCENARIO,
+          SCENARIO_DESCRIPTION = scenario_row$DESCRIPTION,
+          AGE = subject_row$AGE[[1]],
+          SEX = subject_row$SEX[[1]],
+          SEX_MALE = subject_row$SEX_MALE[[1]],
+          WT = subject_row$WT[[1]],
+          CRCL = subject_row$CRCL[[1]],
+          ECOG = subject_row$ECOG[[1]],
+          ECOG1 = subject_row$ECOG1[[1]],
+          PRIOR_IO = subject_row$PRIOR_IO[[1]],
+          PRIOR_DOCETAXEL = subject_row$PRIOR_DOCETAXEL[[1]],
+          SMOKING_HISTORY = subject_row$SMOKING_HISTORY[[1]],
+          LIVER_METS = subject_row$LIVER_METS[[1]],
+          ALB = subject_row$ALB[[1]],
+          ALT = subject_row$ALT[[1]],
+          AST = subject_row$AST[[1]],
+          HGB = subject_row$HGB[[1]],
+          TARGET_LESION_SUM = subject_row$TARGET_LESION_SUM[[1]],
+          KA = subject_row$KA[[1]],
+          CL = subject_row$CL[[1]],
+          Vc = subject_row$Vc[[1]],
+          Q = subject_row$Q[[1]],
+          Vp = subject_row$Vp[[1]],
+          CL_TYP = subject_row$CL_TYP[[1]],
+          Vc_TYP = subject_row$Vc_TYP[[1]],
+          Q_TYP = subject_row$Q_TYP[[1]],
+          Vp_TYP = subject_row$Vp_TYP[[1]],
+          ETA_CL_TRUE = subject_row$ETA_CL_TRUE[[1]],
+          ETA_VC_TRUE = subject_row$ETA_VC_TRUE[[1]],
+          ETA_Q_TRUE = subject_row$ETA_Q_TRUE[[1]],
+          ETA_VP_TRUE = subject_row$ETA_VP_TRUE[[1]]
+        ) %>%
+        select(
+          ID,
+          time,
+          DV,
+          PRED_TRUE,
+          PROP_ERROR,
+          everything()
+        )
+    }
+  )
+
+  list(
+    subject_truth = subject_truth,
+    simulated_data = simulated_data
+  )
+}
+```
+
+# Generate and save all requested scenarios
+
+```{r generate-scenarios}
+scenario_objects <- vector(
+  mode = "list",
+  length = nrow(scenario_plan_run)
+)
+
+names(scenario_objects) <- scenario_plan_run$SCENARIO
+
+for (scenario_index in seq_len(nrow(scenario_plan_run))) {
+  scenario_row <- scenario_plan_run[scenario_index, ]
+  scenario_id <- scenario_row$SCENARIO[[1]]
+
+  cat("Simulating", scenario_id, "-", scenario_row$DESCRIPTION[[1]], "\n")
+
+  scenario_result <- simulate_scenario(
+    scenario_row = scenario_row,
+    cohort = subject_covariates,
+    common_residual_error = common_residual_error,
+    sampling_times = sampling_times,
+    dose_amount = dose_amount,
+    isolate_cl_only = isolate_cl_only
+  )
+
+  scenario_objects[[scenario_id]] <- scenario_result
+
+  write_csv(
+    scenario_result$subject_truth,
+    file.path(
+      scenario_data_dir,
+      paste0(scenario_id, "_subject_truth.csv")
+    )
+  )
+
+  write_csv(
+    scenario_result$simulated_data,
+    file.path(
+      scenario_data_dir,
+      paste0(scenario_id, "_oral_2cmt_simulated_data.csv")
+    )
+  )
+}
+
+scenario_simulation_summary <- purrr::imap_dfr(
+  scenario_objects,
+  function(scenario_object, scenario_id) {
+    scenario_object$simulated_data %>%
+      summarise(
+        SCENARIO = scenario_id,
+        n_subjects = n_distinct(ID),
+        n_observations = n(),
+        min_time = min(time),
+        max_time = max(time),
+        min_DV = min(DV),
+        max_DV = max(DV),
+        mean_CL = mean(CL),
+        sd_CL = sd(CL)
+      )
+  }
+)
+
+write_csv(
+  scenario_simulation_summary,
+  file.path(tables_dir, "oral_cl_sensitivity_simulation_summary.csv")
+)
+
+kable(
+  scenario_simulation_summary,
+  digits = 4,
+  caption = "Scenario Simulation Summary"
+)
+```
+
+# Verify common random numbers
+
+```{r verify-common-random-numbers}
+common_random_number_check <- purrr::imap_dfr(
+  scenario_objects,
+  function(scenario_object, scenario_id) {
+    scenario_object$simulated_data %>%
+      select(
+        ID,
+        time,
+        PROP_ERROR,
+        ETA_CL_TRUE,
+        ETA_VC_TRUE,
+        ETA_Q_TRUE,
+        ETA_VP_TRUE
+      ) %>%
+      mutate(SCENARIO = scenario_id)
+  }
+) %>%
+  group_by(ID, time) %>%
+  summarise(
+    n_prop_error_values = n_distinct(PROP_ERROR),
+    n_eta_cl_values = n_distinct(ETA_CL_TRUE),
+    n_eta_vc_values = n_distinct(ETA_VC_TRUE),
+    n_eta_q_values = n_distinct(ETA_Q_TRUE),
+    n_eta_vp_values = n_distinct(ETA_VP_TRUE),
+    .groups = "drop"
+  )
+
+stopifnot(
+  all(common_random_number_check$n_prop_error_values == 1),
+  all(common_random_number_check$n_eta_cl_values == 1),
+  all(common_random_number_check$n_eta_vc_values == 1),
+  all(common_random_number_check$n_eta_q_values == 1),
+  all(common_random_number_check$n_eta_vp_values == 1)
+)
+
+cat("Common-random-number verification passed.\n")
+```
+
+# Covariate-covariate correlation graph
+
+This graph is identical across scenarios because all scenarios use the same
+subjects and baseline covariates.
+
+```{r covariate-correlation-heatmap, fig.width=8, fig.height=7}
+covariate_correlation_data <- subject_covariates %>%
+  select(
+    WT,
+    CRCL,
+    ALB,
+    AGE,
+    SEX_MALE,
+    ECOG1
+  )
+
+covariate_correlation_matrix <- cor(
+  covariate_correlation_data,
+  method = "spearman",
+  use = "pairwise.complete.obs"
+)
+
+covariate_correlation_long <- as.data.frame(
+  covariate_correlation_matrix
+) %>%
+  rownames_to_column("COVARIATE_1") %>%
+  pivot_longer(
+    cols = -COVARIATE_1,
+    names_to = "COVARIATE_2",
+    values_to = "SPEARMAN_RHO"
+  )
+
+write_csv(
+  covariate_correlation_long,
+  file.path(tables_dir, "oral_cl_covariate_correlation_matrix.csv")
+)
+
+p_covariate_correlation <- ggplot(
+  covariate_correlation_long,
+  aes(
+    x = COVARIATE_2,
+    y = COVARIATE_1,
+    fill = SPEARMAN_RHO
+  )
+) +
+  geom_tile() +
+  geom_text(
+    aes(label = sprintf("%.2f", SPEARMAN_RHO)),
+    size = 3.5
+  ) +
+  scale_fill_gradient2(
+    limits = c(-1, 1),
+    midpoint = 0
+  ) +
+  coord_equal() +
+  labs(
+    title = "Shared Cohort Covariate Correlation Matrix",
+    subtitle = "Spearman correlations; SEX and ECOG encoded as 0/1",
+    x = NULL,
+    y = NULL,
+    fill = "Spearman\nrho"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    )
+  )
+
+print(p_covariate_correlation)
+
+ggsave(
+  file.path(
+    figures_dir,
+    "oral_cl_covariate_correlation_heatmap.png"
+  ),
+  p_covariate_correlation,
+  width = 8,
+  height = 7,
+  dpi = 300
+)
+```
+
+# True CL correlation by scenario
+
+```{r true-cl-correlation-heatmap, fig.width=10, fig.height=7}
+scenario_subject_truth <- purrr::imap_dfr(
+  scenario_objects,
+  function(scenario_object, scenario_id) {
+    scenario_object$subject_truth %>%
+      mutate(SCENARIO = scenario_id)
+  }
+)
+
+true_cl_correlation <- scenario_subject_truth %>%
+  group_by(SCENARIO) %>%
+  group_modify(
+    function(data, key) {
+      predictor_data <- data %>%
+        transmute(
+          WT,
+          CRCL,
+          ALB,
+          AGE,
+          SEX_MALE,
+          ECOG1,
+          LOG_CL_TYP = log(CL_TYP),
+          LOG_CL_INDIVIDUAL = log(CL)
+        )
+
+      correlation_matrix <- cor(
+        predictor_data,
+        method = "spearman",
+        use = "pairwise.complete.obs"
+      )
+
+      tibble(
+        COVARIATE = c(
+          "WT",
+          "CRCL",
+          "ALB",
+          "AGE",
+          "SEX_MALE",
+          "ECOG1"
+        ),
+        CORR_WITH_LOG_CL_TYP = correlation_matrix[
+          c("WT", "CRCL", "ALB", "AGE", "SEX_MALE", "ECOG1"),
+          "LOG_CL_TYP"
+        ],
+        CORR_WITH_LOG_CL_INDIVIDUAL = correlation_matrix[
+          c("WT", "CRCL", "ALB", "AGE", "SEX_MALE", "ECOG1"),
+          "LOG_CL_INDIVIDUAL"
+        ]
+      )
+    }
+  ) %>%
+  ungroup()
+
+write_csv(
+  true_cl_correlation,
+  file.path(tables_dir, "oral_cl_truth_correlation_by_scenario.csv")
+)
+
+p_true_cl_correlation <- true_cl_correlation %>%
+  select(
+    SCENARIO,
+    COVARIATE,
+    CORR_WITH_LOG_CL_TYP,
+    CORR_WITH_LOG_CL_INDIVIDUAL
+  ) %>%
+  pivot_longer(
+    cols = starts_with("CORR_"),
+    names_to = "CL_DEFINITION",
+    values_to = "SPEARMAN_RHO"
+  ) %>%
+  mutate(
+    CL_DEFINITION = recode(
+      CL_DEFINITION,
+      CORR_WITH_LOG_CL_TYP = "Typical CL",
+      CORR_WITH_LOG_CL_INDIVIDUAL = "Individual CL with IIV"
+    )
+  ) %>%
+  ggplot(
+    aes(
+      x = COVARIATE,
+      y = SCENARIO,
+      fill = SPEARMAN_RHO
+    )
+  ) +
+  geom_tile() +
+  geom_text(
+    aes(label = sprintf("%.2f", SPEARMAN_RHO)),
+    size = 3.2
+  ) +
+  facet_wrap(~ CL_DEFINITION) +
+  scale_fill_gradient2(
+    limits = c(-1, 1),
+    midpoint = 0
+  ) +
+  labs(
+    title = "True CL-Covariate Correlation by Scenario",
+    subtitle = "Spearman correlations",
+    x = NULL,
+    y = "Scenario",
+    fill = "Spearman\nrho"
+  ) +
+  theme_bw() +
+  theme(
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    )
+  )
+
+print(p_true_cl_correlation)
+
+ggsave(
+  file.path(
+    figures_dir,
+    "oral_cl_truth_correlation_by_scenario.png"
+  ),
+  p_true_cl_correlation,
+  width = 10,
+  height = 7,
+  dpi = 300
+)
+```
+
+# True CL relationship plots
+
+```{r true-cl-relationship-plots, fig.width=11, fig.height=8}
+continuous_cl_plot_data <- scenario_subject_truth %>%
+  select(
+    SCENARIO,
+    ID,
+    CL_TYP,
+    WT,
+    CRCL,
+    ALB,
+    AGE
+  ) %>%
+  pivot_longer(
+    cols = c(WT, CRCL, ALB, AGE),
+    names_to = "COVARIATE",
+    values_to = "COVARIATE_VALUE"
+  )
+
+p_true_cl_continuous <- ggplot(
+  continuous_cl_plot_data,
+  aes(
+    x = COVARIATE_VALUE,
+    y = log(CL_TYP)
+  )
+) +
+  geom_point(alpha = 0.55) +
+  geom_smooth(
+    method = "lm",
+    se = FALSE
+  ) +
+  facet_grid(
+    SCENARIO ~ COVARIATE,
+    scales = "free_x"
+  ) +
+  labs(
+    title = "True Typical CL versus Continuous Covariates",
+    x = "Covariate value",
+    y = "log(True Typical CL)"
+  ) +
+  theme_bw()
+
+print(p_true_cl_continuous)
+
+ggsave(
+  file.path(
+    figures_dir,
+    "oral_cl_true_relationships_continuous.png"
+  ),
+  p_true_cl_continuous,
+  width = 11,
+  height = 8,
+  dpi = 300
+)
+
+p_true_cl_sex <- ggplot(
+  scenario_subject_truth,
+  aes(
+    x = SEX,
+    y = log(CL_TYP)
+  )
+) +
+  geom_boxplot() +
+  geom_jitter(
+    width = 0.15,
+    alpha = 0.45
+  ) +
+  facet_wrap(~ SCENARIO) +
+  labs(
+    title = "True Typical CL by Sex",
+    x = "Sex",
+    y = "log(True Typical CL)"
+  ) +
+  theme_bw()
+
+print(p_true_cl_sex)
+
+ggsave(
+  file.path(
+    figures_dir,
+    "oral_cl_true_relationship_sex.png"
+  ),
+  p_true_cl_sex,
+  width = 10,
+  height = 6,
+  dpi = 300
+)
+```
+
+# Prepare nlmixr2 datasets
+
+```{r prepare-nlmixr-datasets}
+prepare_nlmixr_data <- function(
+  simulated_data,
+  dose_amount
+) {
+  subject_data <- simulated_data %>%
+    arrange(ID, time) %>%
+    group_by(ID) %>%
+    slice(1) %>%
+    ungroup()
+
+  dose_records <- subject_data %>%
+    transmute(
+      ID = as.integer(ID),
+      TIME = 0,
+      DV = NA_real_,
+      AMT = dose_amount,
+      EVID = 1L,
+      CMT = 1L,
+      MDV = 1L,
+      AGE = as.numeric(AGE),
+      SEX_MALE = as.numeric(SEX_MALE),
+      WT = as.numeric(WT),
+      CRCL = as.numeric(CRCL),
+      ECOG1 = as.numeric(ECOG1),
+      ALB = as.numeric(ALB)
+    )
+
+  observation_records <- simulated_data %>%
+    transmute(
+      ID = as.integer(ID),
+      TIME = as.numeric(time),
+      DV = as.numeric(DV),
+      AMT = 0,
+      EVID = 0L,
+      CMT = 2L,
+      MDV = 0L,
+      AGE = as.numeric(AGE),
+      SEX_MALE = as.numeric(SEX_MALE),
+      WT = as.numeric(WT),
+      CRCL = as.numeric(CRCL),
+      ECOG1 = as.numeric(ECOG1),
+      ALB = as.numeric(ALB)
+    )
+
+  bind_rows(
+    dose_records,
+    observation_records
+  ) %>%
+    arrange(
+      ID,
+      TIME,
+      desc(EVID)
+    )
+}
+
+pk_data_by_scenario <- purrr::imap(
+  scenario_objects,
+  function(scenario_object, scenario_id) {
+    pk_data <- prepare_nlmixr_data(
+      simulated_data = scenario_object$simulated_data,
+      dose_amount = dose_amount
+    )
+
+    write_csv(
+      pk_data,
+      file.path(
+        scenario_data_dir,
+        paste0(scenario_id, "_oral_2cmt_nlmixr_data.csv")
+      )
+    )
+
+    pk_data
+  }
+)
+```
+
+# Model-builder and fit helpers
+
+The sensitivity model matches the selected Oral base-model structure: Oral
+2CMT, first-order absorption, proportional residual error, and IIV on CL and
+Vc. Candidate effects are tested on CL only.
+
+```{r model-and-fit-helpers}
+candidate_specifications <- tribble(
+  ~COVARIATE, ~PARAMETER_NAME, ~INI_LINE,                         ~MODEL_TERM,
+  "WT",       "theta_wt",      "theta_wt <- c(-3, 0, 3)",        "theta_wt * log(WT / 70)",
+  "CRCL",     "theta_crcl",    "theta_crcl <- c(-3, 0, 3)",      "theta_crcl * log(CRCL / 90)",
+  "ALB",      "theta_alb",     "theta_alb <- c(-3, 0, 3)",       "theta_alb * log(ALB / 3.8)",
+  "SEX",      "theta_sex",     "theta_sex <- c(-2, 0, 2)",       "theta_sex * SEX_MALE",
+  "AGE",      "theta_age",     "theta_age <- c(-3, 0, 3)",       "theta_age * log(AGE / 65)"
+)
+
+write_csv(
+  candidate_specifications,
+  file.path(tables_dir, "oral_cl_sensitivity_candidate_specifications.csv")
+)
+
+build_oral_cl_model <- function(included_covariates = character()) {
+  included_covariates <- sort(unique(included_covariates))
+
+  unknown_covariates <- setdiff(
+    included_covariates,
+    candidate_specifications$COVARIATE
+  )
+
+  if (length(unknown_covariates) > 0) {
+    stop(
+      "Unknown model covariates: ",
+      paste(unknown_covariates, collapse = ", ")
+    )
+  }
+
+  selected_specs <- candidate_specifications %>%
+    filter(COVARIATE %in% included_covariates)
+
+  covariate_ini_lines <- selected_specs$INI_LINE
+  covariate_terms <- selected_specs$MODEL_TERM
+
+  cl_linear_predictor <- paste(
+    c(
+      "tcl",
+      covariate_terms,
+      "eta.cl"
+    ),
+    collapse = " + "
+  )
+
+  model_text <- paste0(
+    "function() {\n",
+    "  ini({\n",
+    "    tka <- c(-2.302585, 0, 1.609438)\n",
+    "    tcl <- c(-0.693147, 1.609438, 3.218876)\n",
+    "    tvc <- c(0.693147, 2.995732, 4.605170)\n",
+    "    tq <- c(-1.609438, 1.098612, 2.995732)\n",
+    "    tvp <- c(1.098612, 3.401197, 5.298317)\n",
+    if (length(covariate_ini_lines) > 0) {
+      paste0(
+        "    ",
+        paste(covariate_ini_lines, collapse = "\n    "),
+        "\n"
+      )
+    } else {
+      ""
+    },
+    "    eta.cl ~ 0.04\n",
+    "    eta.vc ~ 0.04\n",
+    "    prop.sd <- c(0.001, 0.15, 1)\n",
+    "  })\n",
+    "  model({\n",
+    "    KA <- exp(tka)\n",
+    "    CL <- exp(", cl_linear_predictor, ")\n",
+    "    Vc <- exp(tvc + eta.vc)\n",
+    "    Q <- exp(tq)\n",
+    "    Vp <- exp(tvp)\n",
+    "    k10 <- CL / Vc\n",
+    "    k12 <- Q / Vc\n",
+    "    k21 <- Q / Vp\n",
+    "    d/dt(depot) = -KA * depot\n",
+    "    d/dt(centr) = KA * depot - k10 * centr - k12 * centr + k21 * peri\n",
+    "    d/dt(peri) = k12 * centr - k21 * peri\n",
+    "    cp = centr / Vc\n",
+    "    cp ~ prop(prop.sd)\n",
+    "  })\n",
+    "}"
+  )
+
+  eval(parse(text = model_text))
+}
+
+make_file_safe <- function(x) {
+  x %>%
+    stringr::str_replace_all("[^A-Za-z0-9_]+", "_") %>%
+    stringr::str_replace_all("_+", "_") %>%
+    stringr::str_replace_all("^_|_$", "")
+}
+
+safe_objf <- function(fit) {
+  if (inherits(fit, "sensitivity_failed_fit")) {
+    return(NA_real_)
+  }
+
+  value <- tryCatch(
+    {
+      if (!is.null(fit$objf)) {
+        as.numeric(fit$objf)
+      } else if (!is.null(fit$objective)) {
+        as.numeric(fit$objective)
+      } else {
+        NA_real_
+      }
+    },
+    error = function(e) NA_real_
+  )
+
+  if (length(value) == 0 || !is.finite(value[[1]])) {
+    return(NA_real_)
+  }
+
+  value[[1]]
+}
+
+safe_fixef <- function(fit) {
+  if (inherits(fit, "sensitivity_failed_fit")) {
+    return(numeric())
+  }
+
+  tryCatch(
+    fixef(fit),
+    error = function(e) numeric()
+  )
+}
+
+fit_or_load_model <- function(
+  scenario_id,
+  pk_data,
+  included_covariates,
+  overwrite_cached_fits = FALSE
+) {
+  included_covariates <- sort(unique(included_covariates))
+
+  model_label <- if (length(included_covariates) == 0) {
+    "BASE"
+  } else {
+    paste(included_covariates, collapse = "_")
+  }
+
+  fit_file <- file.path(
+    fits_dir,
+    paste0(
+      scenario_id,
+      "__",
+      make_file_safe(model_label),
+      ".rds"
+    )
+  )
+
+  if (file.exists(fit_file) && !overwrite_cached_fits) {
+    fit <- readRDS(fit_file)
+
+    return(
+      list(
+        fit = fit,
+        fit_file = fit_file,
+        loaded_from_cache = TRUE
+      )
+    )
+  }
+
+  model_function <- build_oral_cl_model(
+    included_covariates = included_covariates
+  )
+
+  started_at <- Sys.time()
+
+  fit <- tryCatch(
+    nlmixr2(
+      model_function,
+      data = pk_data,
+      est = "focei",
+      control = focei_control
+    ),
+    error = function(e) {
+      structure(
+        list(error = conditionMessage(e)),
+        class = "sensitivity_failed_fit"
+      )
+    }
+  )
+
+  finished_at <- Sys.time()
+
+  attr(fit, "sensitivity_runtime_seconds") <- as.numeric(
+    difftime(
+      finished_at,
+      started_at,
+      units = "secs"
+    )
+  )
+
+  saveRDS(fit, fit_file)
+
+  list(
+    fit = fit,
+    fit_file = fit_file,
+    loaded_from_cache = FALSE
+  )
+}
+
+summarize_fit <- function(
+  fit_result,
+  scenario_id,
+  included_covariates
+) {
+  fit <- fit_result$fit
+  fixed_effects <- safe_fixef(fit)
+
+  tibble(
+    SCENARIO = scenario_id,
+    INCLUDED_COVARIATES = if (
+      length(included_covariates) == 0
+    ) {
+      "BASE"
+    } else {
+      paste(sort(included_covariates), collapse = ";")
+    },
+    FIT_SUCCESS = !inherits(fit, "sensitivity_failed_fit"),
+    ERROR = if (inherits(fit, "sensitivity_failed_fit")) {
+      fit$error
+    } else {
+      NA_character_
+    },
+    OBJF = safe_objf(fit),
+    RUNTIME_SECONDS = tryCatch(
+      as.numeric(attr(fit, "sensitivity_runtime_seconds")),
+      error = function(e) NA_real_
+    ),
+    LOADED_FROM_CACHE = fit_result$loaded_from_cache,
+    FIT_FILE = fit_result$fit_file,
+    THETA_WT = if ("theta_wt" %in% names(fixed_effects)) {
+      as.numeric(fixed_effects[["theta_wt"]])
+    } else {
+      NA_real_
+    },
+    THETA_CRCL = if ("theta_crcl" %in% names(fixed_effects)) {
+      as.numeric(fixed_effects[["theta_crcl"]])
+    } else {
+      NA_real_
+    },
+    THETA_ALB = if ("theta_alb" %in% names(fixed_effects)) {
+      as.numeric(fixed_effects[["theta_alb"]])
+    } else {
+      NA_real_
+    },
+    THETA_SEX = if ("theta_sex" %in% names(fixed_effects)) {
+      as.numeric(fixed_effects[["theta_sex"]])
+    } else {
+      NA_real_
+    },
+    THETA_AGE = if ("theta_age" %in% names(fixed_effects)) {
+      as.numeric(fixed_effects[["theta_age"]])
+    } else {
+      NA_real_
+    }
+  )
+}
+```
+
+# Fit base models and extract ETA_CL
+
+```{r fit-base-models-and-extract-etas}
+base_fit_results <- list()
+base_fit_summaries <- tibble()
+base_eta_data <- tibble()
+
+normalize_eta_name <- function(x) {
+  gsub(
+    "[^a-z0-9]",
+    "",
+    tolower(as.character(x))
+  )
+}
+
+find_eta_column <- function(data_names, requested_name) {
+  match_position <- match(
+    normalize_eta_name(requested_name),
+    normalize_eta_name(data_names)
+  )
+
+  if (is.na(match_position)) {
+    return(NA_character_)
+  }
+
+  data_names[[match_position]]
+}
+
+if (run_model_fits) {
+  for (scenario_id in names(pk_data_by_scenario)) {
+    cat("Fitting base model for", scenario_id, "\n")
+
+    base_fit_result <- fit_or_load_model(
+      scenario_id = scenario_id,
+      pk_data = pk_data_by_scenario[[scenario_id]],
+      included_covariates = character(),
+      overwrite_cached_fits = overwrite_cached_fits
+    )
+
+    base_fit_results[[scenario_id]] <- base_fit_result
+
+    base_fit_summaries <- bind_rows(
+      base_fit_summaries,
+      summarize_fit(
+        fit_result = base_fit_result,
+        scenario_id = scenario_id,
+        included_covariates = character()
+      )
+    )
+
+    if (!inherits(base_fit_result$fit, "sensitivity_failed_fit")) {
+      fit_table <- tryCatch(
+        as_tibble(base_fit_result$fit),
+        error = function(e) tibble()
+      )
+
+      eta_cl_column <- find_eta_column(
+        names(fit_table),
+        "eta.cl"
+      )
+
+      if (
+        nrow(fit_table) > 0 &&
+        !is.na(eta_cl_column) &&
+        "ID" %in% names(fit_table)
+      ) {
+        scenario_eta <- fit_table %>%
+          transmute(
+            ID = as.integer(ID),
+            ETA_CL_BASE = suppressWarnings(
+              as.numeric(.data[[eta_cl_column]])
+            )
+          ) %>%
+          filter(!is.na(ID)) %>%
+          distinct(ID, .keep_all = TRUE) %>%
+          left_join(
+            scenario_objects[[scenario_id]]$subject_truth %>%
+              select(
+                ID,
+                WT,
+                CRCL,
+                ALB,
+                AGE,
+                SEX,
+                SEX_MALE,
+                ECOG1,
+                CL_TYP,
+                CL,
+                ETA_CL_TRUE
+              ),
+            by = "ID"
+          ) %>%
+          mutate(SCENARIO = scenario_id)
+
+        base_eta_data <- bind_rows(
+          base_eta_data,
+          scenario_eta
+        )
+      }
+    }
+  }
+
+  write_csv(
+    base_fit_summaries,
+    file.path(tables_dir, "oral_cl_sensitivity_base_fit_summary.csv")
+  )
+
+  write_csv(
+    base_eta_data,
+    file.path(tables_dir, "oral_cl_sensitivity_base_eta_data.csv")
+  )
+
+  kable(
+    base_fit_summaries,
+    digits = 4,
+    caption = "Base Model Fit Summary"
+  )
+} else {
+  cat("Model fitting disabled; base ETA diagnostics skipped.\n")
+}
+```
+
+# Base-model ETA_CL correlations
+
+```{r base-eta-correlation-analysis, fig.width=10, fig.height=7}
+if (run_model_fits && nrow(base_eta_data) > 0) {
+  eta_correlation_summary <- base_eta_data %>%
+    group_by(SCENARIO) %>%
+    summarise(
+      WT = cor(ETA_CL_BASE, WT, method = "spearman", use = "complete.obs"),
+      CRCL = cor(ETA_CL_BASE, CRCL, method = "spearman", use = "complete.obs"),
+      ALB = cor(ETA_CL_BASE, ALB, method = "spearman", use = "complete.obs"),
+      AGE = cor(ETA_CL_BASE, AGE, method = "spearman", use = "complete.obs"),
+      SEX = cor(ETA_CL_BASE, SEX_MALE, method = "spearman", use = "complete.obs"),
+      ECOG = cor(ETA_CL_BASE, ECOG1, method = "spearman", use = "complete.obs"),
+      .groups = "drop"
+    ) %>%
+    pivot_longer(
+      cols = -SCENARIO,
+      names_to = "COVARIATE",
+      values_to = "SPEARMAN_RHO"
+    )
+
+  write_csv(
+    eta_correlation_summary,
+    file.path(tables_dir, "oral_cl_base_eta_correlation_by_scenario.csv")
+  )
+
+  p_eta_correlation <- ggplot(
+    eta_correlation_summary,
+    aes(
+      x = COVARIATE,
+      y = SCENARIO,
+      fill = SPEARMAN_RHO
+    )
+  ) +
+    geom_tile() +
+    geom_text(
+      aes(label = sprintf("%.2f", SPEARMAN_RHO)),
+      size = 3.5
+    ) +
+    scale_fill_gradient2(
+      limits = c(-1, 1),
+      midpoint = 0
+    ) +
+    labs(
+      title = "Base-Model ETA_CL Correlation by Scenario",
+      subtitle = "Spearman correlations before CL covariates are added",
+      x = NULL,
+      y = "Scenario",
+      fill = "Spearman\nrho"
+    ) +
+    theme_bw()
+
+  print(p_eta_correlation)
+
+  ggsave(
+    file.path(
+      figures_dir,
+      "oral_cl_base_eta_correlation_heatmap.png"
+    ),
+    p_eta_correlation,
+    width = 10,
+    height = 7,
+    dpi = 300
+  )
+
+  eta_continuous_plot_data <- base_eta_data %>%
+    select(
+      SCENARIO,
+      ID,
+      ETA_CL_BASE,
+      WT,
+      CRCL,
+      ALB,
+      AGE
+    ) %>%
+    pivot_longer(
+      cols = c(WT, CRCL, ALB, AGE),
+      names_to = "COVARIATE",
+      values_to = "COVARIATE_VALUE"
+    )
+
+  p_eta_continuous <- ggplot(
+    eta_continuous_plot_data,
+    aes(
+      x = COVARIATE_VALUE,
+      y = ETA_CL_BASE
+    )
+  ) +
+    geom_point(alpha = 0.55) +
+    geom_smooth(
+      method = "lm",
+      se = FALSE
+    ) +
+    facet_grid(
+      SCENARIO ~ COVARIATE,
+      scales = "free_x"
+    ) +
+    geom_hline(
+      yintercept = 0,
+      linetype = "dashed"
+    ) +
+    labs(
+      title = "Base-Model ETA_CL versus Continuous Covariates",
+      x = "Covariate value",
+      y = "Base-model ETA_CL"
+    ) +
+    theme_bw()
+
+  print(p_eta_continuous)
+
+  ggsave(
+    file.path(
+      figures_dir,
+      "oral_cl_base_eta_relationships_continuous.png"
+    ),
+    p_eta_continuous,
+    width = 11,
+    height = 8,
+    dpi = 300
+  )
+
+  p_eta_sex <- ggplot(
+    base_eta_data,
+    aes(
+      x = SEX,
+      y = ETA_CL_BASE
+    )
+  ) +
+    geom_boxplot() +
+    geom_jitter(
+      width = 0.15,
+      alpha = 0.45
+    ) +
+    facet_wrap(~ SCENARIO) +
+    geom_hline(
+      yintercept = 0,
+      linetype = "dashed"
+    ) +
+    labs(
+      title = "Base-Model ETA_CL by Sex",
+      x = "Sex",
+      y = "Base-model ETA_CL"
+    ) +
+    theme_bw()
+
+  print(p_eta_sex)
+
+  ggsave(
+    file.path(
+      figures_dir,
+      "oral_cl_base_eta_relationship_sex.png"
+    ),
+    p_eta_sex,
+    width = 10,
+    height = 6,
+    dpi = 300
+  )
+} else {
+  cat("No fitted base-model ETA data available; ETA plots skipped.\n")
+}
+```
+
+# One-at-a-time CL covariate screening
+
+Each candidate is added separately to the base model. `DELTA_OFV` is calculated
+as base OBJF minus candidate OBJF. A candidate is marked as passing when the fit
+succeeds and `DELTA_OFV > 3.84`.
+
+```{r single-covariate-screening}
+single_covariate_results <- tibble()
+
+if (
+  run_model_fits &&
+  run_single_covariate_screen
+) {
+  for (scenario_id in names(pk_data_by_scenario)) {
+    base_fit_result <- base_fit_results[[scenario_id]]
+    base_objf <- safe_objf(base_fit_result$fit)
+
+    for (candidate in candidate_specifications$COVARIATE) {
+      cat(
+        "Single-covariate screen:",
+        scenario_id,
+        candidate,
+        "\n"
+      )
+
+      candidate_fit_result <- fit_or_load_model(
+        scenario_id = scenario_id,
+        pk_data = pk_data_by_scenario[[scenario_id]],
+        included_covariates = candidate,
+        overwrite_cached_fits = overwrite_cached_fits
+      )
+
+      candidate_summary <- summarize_fit(
+        fit_result = candidate_fit_result,
+        scenario_id = scenario_id,
+        included_covariates = candidate
+      )
+
+      candidate_objf <- candidate_summary$OBJF[[1]]
+      delta_ofv <- if (
+        is.finite(base_objf) &&
+        is.finite(candidate_objf)
+      ) {
+        base_objf - candidate_objf
+      } else {
+        NA_real_
+      }
+
+      scenario_truth_row <- scenario_plan %>%
+        filter(SCENARIO == scenario_id)
+
+      true_in_scenario <- switch(
+        candidate,
+        WT = scenario_truth_row$TRUE_WT[[1]],
+        CRCL = scenario_truth_row$TRUE_CRCL[[1]],
+        ALB = scenario_truth_row$TRUE_ALB[[1]],
+        SEX = scenario_truth_row$TRUE_SEX[[1]],
+        AGE = scenario_truth_row$TRUE_AGE[[1]],
+        FALSE
+      )
+
+      result_row <- candidate_summary %>%
+        mutate(
+          COVARIATE = candidate,
+          BASE_OBJF = base_objf,
+          CANDIDATE_OBJF = candidate_objf,
+          DELTA_OFV = delta_ofv,
+          FORWARD_THRESHOLD = forward_threshold,
+          PASSES_FORWARD_THRESHOLD = (
+            FIT_SUCCESS &&
+            is.finite(DELTA_OFV) &&
+            DELTA_OFV > forward_threshold
+          ),
+          TRUE_IN_SCENARIO = true_in_scenario,
+          DETECTION_CLASS = case_when(
+            TRUE_IN_SCENARIO && PASSES_FORWARD_THRESHOLD ~ "True positive",
+            TRUE_IN_SCENARIO && !PASSES_FORWARD_THRESHOLD ~ "False negative",
+            !TRUE_IN_SCENARIO && PASSES_FORWARD_THRESHOLD ~ "False positive",
+            TRUE ~ "True negative"
+          )
+        )
+
+      single_covariate_results <- bind_rows(
+        single_covariate_results,
+        result_row
+      )
+    }
+  }
+
+  write_csv(
+    single_covariate_results,
+    file.path(tables_dir, "oral_cl_single_covariate_screening.csv")
+  )
+
+  kable(
+    single_covariate_results %>%
+      select(
+        SCENARIO,
+        COVARIATE,
+        FIT_SUCCESS,
+        TRUE_IN_SCENARIO,
+        BASE_OBJF,
+        CANDIDATE_OBJF,
+        DELTA_OFV,
+        PASSES_FORWARD_THRESHOLD,
+        DETECTION_CLASS
+      ),
+    digits = 4,
+    caption = "One-at-a-Time CL Covariate Screening"
+  )
+} else {
+  cat("Single-covariate screening disabled or model fitting unavailable.\n")
+}
+```
+
+# Delta-OFV screening graph
+
+```{r delta-ofv-screening-plot, fig.width=10, fig.height=7}
+if (nrow(single_covariate_results) > 0) {
+  p_delta_ofv <- ggplot(
+    single_covariate_results,
+    aes(
+      x = COVARIATE,
+      y = DELTA_OFV,
+      fill = TRUE_IN_SCENARIO
+    )
+  ) +
+    geom_col() +
+    geom_hline(
+      yintercept = forward_threshold,
+      linetype = "dashed"
+    ) +
+    facet_wrap(
+      ~ SCENARIO,
+      scales = "free_y"
+    ) +
+    labs(
+      title = "Single-Covariate CL Screening by Scenario",
+      subtitle = paste0(
+        "Dashed line = forward threshold Delta-OFV ",
+        forward_threshold
+      ),
+      x = "CL covariate candidate",
+      y = "Delta-OFV",
+      fill = "True effect\nin scenario"
+    ) +
+    theme_bw()
+
+  print(p_delta_ofv)
+
+  ggsave(
+    file.path(
+      figures_dir,
+      "oral_cl_single_covariate_delta_ofv.png"
+    ),
+    p_delta_ofv,
+    width = 10,
+    height = 7,
+    dpi = 300
+  )
+
+  delta_ofv_heatmap_data <- single_covariate_results %>%
+    mutate(
+      DELTA_OFV_DISPLAY = if_else(
+        is.finite(DELTA_OFV),
+        DELTA_OFV,
+        NA_real_
+      )
+    )
+
+  p_delta_ofv_heatmap <- ggplot(
+    delta_ofv_heatmap_data,
+    aes(
+      x = COVARIATE,
+      y = SCENARIO,
+      fill = DELTA_OFV_DISPLAY
+    )
+  ) +
+    geom_tile() +
+    geom_text(
+      aes(
+        label = if_else(
+          is.finite(DELTA_OFV_DISPLAY),
+          sprintf("%.2f", DELTA_OFV_DISPLAY),
+          "Failed"
+        )
+      ),
+      size = 3.5
+    ) +
+    labs(
+      title = "Delta-OFV Heatmap for CL Covariate Screening",
+      x = NULL,
+      y = "Scenario",
+      fill = "Delta-OFV"
+    ) +
+    theme_bw()
+
+  print(p_delta_ofv_heatmap)
+
+  ggsave(
+    file.path(
+      figures_dir,
+      "oral_cl_single_covariate_delta_ofv_heatmap.png"
+    ),
+    p_delta_ofv_heatmap,
+    width = 9,
+    height = 6,
+    dpi = 300
+  )
+} else {
+  cat("No single-covariate screening results available; Delta-OFV plots skipped.\n")
+}
+```
+
+# Forward SCM sensitivity
+
+At each step, every remaining CL covariate is added to the current model. The
+candidate with the largest valid Delta-OFV is retained when its improvement is
+above 3.84. The procedure stops when no remaining candidate passes.
+
+```{r forward-selection-functions}
+run_forward_selection_for_scenario <- function(
+  scenario_id,
+  pk_data,
+  base_fit_result,
+  candidate_names,
+  forward_threshold,
+  max_forward_steps,
+  overwrite_cached_fits
+) {
+  included_covariates <- character()
+  remaining_covariates <- candidate_names
+  current_fit_result <- base_fit_result
+  current_objf <- safe_objf(current_fit_result$fit)
+
+  history <- tibble()
+  selected_history <- tibble()
+
+  for (step_number in seq_len(max_forward_steps)) {
+    if (
+      length(remaining_covariates) == 0 ||
+      !is.finite(current_objf)
+    ) {
+      break
+    }
+
+    step_fit_results <- vector(
+      mode = "list",
+      length = length(remaining_covariates)
+    )
+
+    names(step_fit_results) <- remaining_covariates
+    step_result_table <- tibble()
+
+    for (candidate in remaining_covariates) {
+      trial_covariates <- sort(
+        c(included_covariates, candidate)
+      )
+
+      trial_fit_result <- fit_or_load_model(
+        scenario_id = scenario_id,
+        pk_data = pk_data,
+        included_covariates = trial_covariates,
+        overwrite_cached_fits = overwrite_cached_fits
+      )
+
+      step_fit_results[[candidate]] <- trial_fit_result
+
+      trial_summary <- summarize_fit(
+        fit_result = trial_fit_result,
+        scenario_id = scenario_id,
+        included_covariates = trial_covariates
+      )
+
+      trial_objf <- trial_summary$OBJF[[1]]
+      delta_ofv <- if (
+        is.finite(current_objf) &&
+        is.finite(trial_objf)
+      ) {
+        current_objf - trial_objf
+      } else {
+        NA_real_
+      }
+
+      step_result_table <- bind_rows(
+        step_result_table,
+        trial_summary %>%
+          mutate(
+            STEP = step_number,
+            CANDIDATE_ADDED = candidate,
+            CURRENT_COVARIATES = if (
+              length(included_covariates) == 0
+            ) {
+              "BASE"
+            } else {
+              paste(included_covariates, collapse = ";")
+            },
+            CURRENT_OBJF = current_objf,
+            TRIAL_OBJF = trial_objf,
+            DELTA_OFV = delta_ofv
+          )
+      )
+    }
+
+    history <- bind_rows(
+      history,
+      step_result_table
+    )
+
+    valid_candidates <- step_result_table %>%
+      filter(
+        FIT_SUCCESS,
+        is.finite(DELTA_OFV)
+      ) %>%
+      arrange(desc(DELTA_OFV))
+
+    if (nrow(valid_candidates) == 0) {
+      break
+    }
+
+    best_candidate <- valid_candidates$CANDIDATE_ADDED[[1]]
+    best_delta_ofv <- valid_candidates$DELTA_OFV[[1]]
+
+    if (best_delta_ofv <= forward_threshold) {
+      break
+    }
+
+    selected_row <- valid_candidates[1, ] %>%
+      mutate(
+        SELECTED = TRUE,
+        FORWARD_THRESHOLD = forward_threshold
+      )
+
+    selected_history <- bind_rows(
+      selected_history,
+      selected_row
+    )
+
+    included_covariates <- sort(
+      c(included_covariates, best_candidate)
+    )
+
+    remaining_covariates <- setdiff(
+      remaining_covariates,
+      best_candidate
+    )
+
+    current_fit_result <- step_fit_results[[best_candidate]]
+    current_objf <- safe_objf(current_fit_result$fit)
+  }
+
+  list(
+    history = history,
+    selected_history = selected_history,
+    final_covariates = included_covariates,
+    final_fit_result = current_fit_result,
+    final_objf = current_objf
+  )
+}
+```
+
+# Run forward SCM sensitivity
+
+```{r run-forward-selection}
+forward_selection_history <- tibble()
+forward_selected_steps <- tibble()
+forward_final_summary <- tibble()
+
+if (
+  run_model_fits &&
+  run_forward_selection
+) {
+  for (scenario_id in names(pk_data_by_scenario)) {
+    cat("Running forward selection for", scenario_id, "\n")
+
+    forward_result <- run_forward_selection_for_scenario(
+      scenario_id = scenario_id,
+      pk_data = pk_data_by_scenario[[scenario_id]],
+      base_fit_result = base_fit_results[[scenario_id]],
+      candidate_names = candidate_specifications$COVARIATE,
+      forward_threshold = forward_threshold,
+      max_forward_steps = max_forward_steps,
+      overwrite_cached_fits = overwrite_cached_fits
+    )
+
+    forward_selection_history <- bind_rows(
+      forward_selection_history,
+      forward_result$history
+    )
+
+    forward_selected_steps <- bind_rows(
+      forward_selected_steps,
+      forward_result$selected_history
+    )
+
+    selected_covariates <- forward_result$final_covariates
+    truth_row <- scenario_plan %>%
+      filter(SCENARIO == scenario_id)
+
+    true_covariates <- c(
+      if (truth_row$TRUE_WT[[1]]) "WT",
+      if (truth_row$TRUE_CRCL[[1]]) "CRCL",
+      if (truth_row$TRUE_ALB[[1]]) "ALB",
+      if (truth_row$TRUE_SEX[[1]]) "SEX",
+      if (truth_row$TRUE_AGE[[1]]) "AGE"
+    )
+
+    forward_final_summary <- bind_rows(
+      forward_final_summary,
+      tibble(
+        SCENARIO = scenario_id,
+        TRUE_COVARIATES = paste(true_covariates, collapse = ";"),
+        SELECTED_COVARIATES = if (
+          length(selected_covariates) == 0
+        ) {
+          "NONE"
+        } else {
+          paste(selected_covariates, collapse = ";")
+        },
+        N_TRUE_COVARIATES = length(true_covariates),
+        N_SELECTED_COVARIATES = length(selected_covariates),
+        N_TRUE_POSITIVES = length(
+          intersect(selected_covariates, true_covariates)
+        ),
+        N_FALSE_POSITIVES = length(
+          setdiff(selected_covariates, true_covariates)
+        ),
+        N_FALSE_NEGATIVES = length(
+          setdiff(true_covariates, selected_covariates)
+        ),
+        SENSITIVITY = if (length(true_covariates) > 0) {
+          length(intersect(selected_covariates, true_covariates)) /
+            length(true_covariates)
+        } else {
+          NA_real_
+        },
+        FINAL_OBJF = forward_result$final_objf
+      )
+    )
+  }
+
+  write_csv(
+    forward_selection_history,
+    file.path(tables_dir, "oral_cl_forward_selection_all_candidates.csv")
+  )
+
+  write_csv(
+    forward_selected_steps,
+    file.path(tables_dir, "oral_cl_forward_selection_selected_steps.csv")
+  )
+
+  write_csv(
+    forward_final_summary,
+    file.path(tables_dir, "oral_cl_forward_selection_final_summary.csv")
+  )
+
+  kable(
+    forward_final_summary,
+    digits = 4,
+    caption = "Forward SCM Sensitivity Summary"
+  )
+} else {
+  cat("Forward selection disabled or model fitting unavailable.\n")
+}
+```
+
+# Forward-selection detection graph
+
+```{r forward-selection-detection-plot, fig.width=10, fig.height=6}
+if (nrow(forward_final_summary) > 0) {
+  p_forward_sensitivity <- ggplot(
+    forward_final_summary,
+    aes(
+      x = SCENARIO,
+      y = SENSITIVITY
+    )
+  ) +
+    geom_col() +
+    geom_text(
+      aes(
+        label = paste0(
+          N_TRUE_POSITIVES,
+          "/",
+          N_TRUE_COVARIATES
+        )
+      ),
+      vjust = -0.4
+    ) +
+    coord_cartesian(
+      ylim = c(0, 1.08)
+    ) +
+    labs(
+      title = "Forward SCM Sensitivity by Scenario",
+      subtitle = "Labels show true covariates selected / true covariates present",
+      x = "Scenario",
+      y = "Sensitivity"
+    ) +
+    theme_bw()
+
+  print(p_forward_sensitivity)
+
+  ggsave(
+    file.path(
+      figures_dir,
+      "oral_cl_forward_selection_sensitivity.png"
+    ),
+    p_forward_sensitivity,
+    width = 10,
+    height = 6,
+    dpi = 300
+  )
+} else {
+  cat("No forward-selection summary available; sensitivity graph skipped.\n")
+}
+```
+
+# Final output inventory
+
+```{r final-output-inventory}
+output_inventory <- list.files(
+  results_dir,
+  recursive = TRUE,
+  full.names = TRUE
+) %>%
+  tibble(FILE = .) %>%
+  filter(!dir.exists(FILE)) %>%
+  mutate(
+    RELATIVE_FILE = sub(
+      paste0("^", results_dir, "/?"),
+      "",
+      FILE
+    ),
+    SIZE_BYTES = file.info(FILE)$size,
+    MODIFIED = as.character(file.info(FILE)$mtime)
+  ) %>%
+  select(
+    RELATIVE_FILE,
+    SIZE_BYTES,
+    MODIFIED
+  ) %>%
+  arrange(RELATIVE_FILE)
+
+write_csv(
+  output_inventory,
+  file.path(tables_dir, "oral_cl_sensitivity_output_inventory.csv")
+)
+
+kable(
+  output_inventory,
+  caption = "Oral CL Covariate Sensitivity Output Inventory"
+)
+```
+
+# Interpretation guide
+
+Use the outputs in this order:
+
+1. Confirm the shared covariate correlation matrix does not show severe
+   collinearity that would make effects indistinguishable.
+2. Review the true CL correlation heatmap to confirm each added effect produces
+   a visible signal before model fitting.
+3. Review base-model ETA_CL correlations. A true covariate should generally
+   leave a relationship with ETA_CL when it is omitted from the base model.
+4. Review single-covariate Delta-OFV results against the 3.84 threshold.
+5. Review the forward SCM final summary for true positives, false positives,
+   false negatives, and overall sensitivity.
+6. If WT or CRCL are not recovered in S0, investigate Oral study design,
+   absorption/disposition identifiability, fitting controls, or SCM validity
+   rules before testing weaker effects.
+7. If S0 succeeds but ALB, SEX, or AGE fail, create a second effect-strength
+   ladder while keeping the same subjects and common random numbers.
+
+The first complete run is a single-cohort sensitivity experiment. A later power
+extension can repeat the full scenario ladder across multiple seeds and report
+covariate detection rates.

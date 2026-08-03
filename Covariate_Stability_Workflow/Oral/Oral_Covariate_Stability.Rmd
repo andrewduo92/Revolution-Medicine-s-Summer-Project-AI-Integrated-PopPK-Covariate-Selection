@@ -1,5 +1,5 @@
 ---
-title: "Oral 2CMT CL Covariate Sensitivity Analysis"
+title: "Oral Covariate Stability and Joint Identifiability Analysis"
 author: "AI-integrated PopPK Model Project"
 date: "`r format(Sys.Date(), '%Y-%m-%d')`"
 output:
@@ -8,90 +8,106 @@ output:
     toc_float: true
     toc_depth: 3
     number_sections: true
+    theme: readable
 ---
 
 # Purpose
 
-This analysis evaluates whether the Oral 2CMT PopPK methodology can recover
-known covariate effects on clearance (`CL`). It uses a cumulative scenario
-ladder:
+This report evaluates the stability and joint identifiability of covariate
+effects on oral two-compartment population pharmacokinetic clearance (`CL`).
 
-1. `S0`: WT + CRCL
-2. `S1`: WT + CRCL + ALB
-3. `S2`: WT + CRCL + ALB + SEX
-4. `S3`: WT + CRCL + ALB + SEX + AGE
-5. `S4`: current full reference, adding ECOG
+The analysis uses the validated Oral 2CMT cohort and validated FOCEi base fit.
+It does not generate a new independent cohort.
 
-The same subjects, baseline covariates, inter-individual variability draws, and
-residual-error draws are reused in every scenario. Therefore, differences
-between scenarios are attributable to the added CL covariate effects rather
-than new random noise.
+The workflow evaluates:
 
-The workflow produces:
+- subject-level correlations among covariates;
+- correlations on the exact transformed model scale;
+- subject-bootstrap confidence intervals for covariate correlations;
+- variance inflation factors and design-matrix condition numbers;
+- base and candidate-model `ETA_CL` relationships;
+- objective-function changes relative to the validated base model;
+- convergence, covariance, and numerical condition diagnostics;
+- covariate-effect estimates, standard errors, RSE, and confidence intervals;
+- correlations among estimated covariate-effect parameters;
+- joint WT, CRCL, and AGE models;
+- drop-one comparisons from the full WT + CRCL + AGE model;
+- evidence for or against poor joint identifiability.
 
-- one oral concentration-time dataset per scenario;
-- scenario truth tables;
-- covariate correlation heatmaps;
-- true CL-covariate relationship plots;
-- optional base-model ETA_CL diagnostics;
-- optional one-at-a-time CL covariate screening;
-- optional forward SCM sensitivity results;
-- Delta-OFV and detection summaries.
+Covariate correlation is treated as a warning signal. Correlation alone is not
+considered proof that a model is overparameterized.
 
-This file does not overwrite the validated Oral 2CMT cohort or its existing
-model-validation results.
+# Setup
 
-# Load packages
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center"
+)
 
-```{r load-packages, message=FALSE, warning=FALSE}
-library(tidyverse)
-library(nlmixr2)
-library(rxode2)
-library(knitr)
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(purrr)
+  library(readr)
+  library(stringr)
+  library(tibble)
+  library(ggplot2)
+  library(knitr)
+  library(nlmixr2)
+})
 ```
 
 # User settings
 
-Start with `scenario_ids_to_run <- "S0"` as a short test. After S0 completes,
-change it back to all scenarios. Existing fit files are reused unless
-`overwrite_cached_fits` is set to `TRUE`.
+Start with the settings below. The full model-refit bootstrap is deliberately
+not run in this first version. Subject-level correlation bootstraps are run
+without refitting the PopPK model.
 
 ```{r user-settings}
-analysis_seed <- 1234
-model_fit_seed <- 20260722
+analysis_seed <- 20260728
+model_fit_seed <- 20260728
+correlation_bootstrap_replicates <- 2000L
 
-n_sub <- 100
-dose_amount <- 100
-sampling_times <- c(0.5, 1, 2, 4, 8, 12, 24)
-
-# Focused CL sensitivity is the default. When TRUE, Vc, Q, and Vp have no
-# covariate effects. Their random effects remain identical across scenarios.
-isolate_cl_only <- TRUE
-
-# Model-fitting controls. Dataset generation and truth plots run even when
-# model fitting is disabled.
 run_model_fits <- TRUE
-run_single_covariate_screen <- TRUE
-run_forward_selection <- TRUE
 overwrite_cached_fits <- FALSE
 
-# Use "S0" for the first test; use the full vector for the complete analysis.
-scenario_ids_to_run <- "S0"
+# Keep this FALSE until the ordinary candidate and joint fits are valid.
+run_full_model_bootstrap <- FALSE
 
-forward_threshold <- 3.84
-max_forward_steps <- 5
-
-focei_control <- foceiControl(
-  print = 1,
-  maxOuterIterations = 3000,
-  maxInnerIterations = 1000,
-  seed = model_fit_seed
+# Candidate effects evaluated individually on CL.
+single_covariates <- c(
+  "WT",
+  "CRCL",
+  "AGE",
+  "ALB",
+  "SEX_MALE"
 )
+
+# Priority set for the joint-identifiability assessment.
+priority_joint_covariates <- c(
+  "WT",
+  "CRCL",
+  "AGE"
+)
+
+forward_delta_ofv_reference <- 3.84
+
+# Diagnostic flags, not automatic exclusion rules.
+vif_caution_threshold <- 5
+design_condition_caution_threshold <- 30
+fit_condition_caution_threshold <- 1000
+theta_correlation_caution_threshold <- 0.80
+theta_correlation_severe_threshold <- 0.95
+theta_rse_caution_threshold <- 50
+theta_rse_severe_threshold <- 100
 ```
 
-# Locate repository and create output folders
+# Repository and paths
 
-```{r directory-setup}
+```{r paths}
 find_repo_root <- function(start_dir = getwd()) {
   current <- normalizePath(
     start_dir,
@@ -102,7 +118,8 @@ find_repo_root <- function(start_dir = getwd()) {
   repeat {
     if (
       dir.exists(file.path(current, "Synthetic_Cohort")) &&
-      dir.exists(file.path(current, "Model_Validation"))
+      dir.exists(file.path(current, "Model_Validation")) &&
+      dir.exists(file.path(current, "Covariate_Stability_Workflow"))
     ) {
       return(current)
     }
@@ -110,10 +127,7 @@ find_repo_root <- function(start_dir = getwd()) {
     parent <- dirname(current)
 
     if (identical(parent, current)) {
-      stop(
-        "Could not locate the repository root containing Synthetic_Cohort ",
-        "and Model_Validation."
-      )
+      stop("Could not locate the AI-integrated-PopPK-model repository root.")
     }
 
     current <- parent
@@ -122,900 +136,1387 @@ find_repo_root <- function(start_dir = getwd()) {
 
 repo_root <- find_repo_root()
 
-analysis_dir <- file.path(
+workflow_root <- file.path(
+  repo_root,
+  "Covariate_Stability_Workflow"
+)
+
+oral_workflow_dir <- file.path(
+  workflow_root,
+  "Oral"
+)
+
+results_dir <- file.path(oral_workflow_dir, "Results")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+fits_dir <- file.path(results_dir, "Fits")
+logs_dir <- file.path(results_dir, "Logs")
+bootstrap_dir <- file.path(results_dir, "Bootstrap")
+scenario_data_dir <- file.path(results_dir, "Scenario_Data")
+
+walk(
+  c(
+    results_dir,
+    tables_dir,
+    figures_dir,
+    fits_dir,
+    logs_dir,
+    bootstrap_dir,
+    scenario_data_dir
+  ),
+  ~ dir.create(.x, recursive = TRUE, showWarnings = FALSE)
+)
+
+config_file <- file.path(
+  workflow_root,
+  "Config",
+  "oral_covariate_stability_config.R"
+)
+
+base_fit_file <- file.path(
   repo_root,
   "Model_Validation",
   "Oral_2CMT",
-  "08_Sensitivity_Analysis",
-  "Oral_CL_Covariate_Sensitivity"
+  "01_Base_Model_Development",
+  "Results",
+  "Fits",
+  "selected_focei_base_model_oral_2cmt.rds"
 )
 
-results_dir <- file.path(analysis_dir, "Results")
-scenario_data_dir <- file.path(results_dir, "Scenario_Data")
-fits_dir <- file.path(results_dir, "Fits")
-tables_dir <- file.path(results_dir, "Tables")
-figures_dir <- file.path(results_dir, "Figures")
-logs_dir <- file.path(results_dir, "Logs")
-
-purrr::walk(
-  c(
-    analysis_dir,
-    results_dir,
-    scenario_data_dir,
-    fits_dir,
-    tables_dir,
-    figures_dir,
-    logs_dir
-  ),
-  dir.create,
-  recursive = TRUE,
-  showWarnings = FALSE
+base_summary_file <- file.path(
+  repo_root,
+  "Model_Validation",
+  "Oral_2CMT",
+  "01_Base_Model_Development",
+  "Results",
+  "Tables",
+  "selected_focei_base_model_summary_oral_2cmt.csv"
 )
 
-cat("Repository root:", repo_root, "\n")
-cat("Sensitivity-analysis directory:", analysis_dir, "\n")
-```
-
-# Define the cumulative CL scenarios
-
-The original cohort used the following CL effects:
-
-- WT exponent: 0.75
-- CRCL exponent: 0.50
-- ALB exponent: 0.20
-- male multiplier: 1.05
-- AGE exponent: -0.10
-- ECOG 1 multiplier: 0.95
-
-```{r scenario-plan}
-scenario_plan <- tribble(
-  ~SCENARIO, ~DESCRIPTION,                         ~WT_EXP, ~CRCL_EXP, ~ALB_EXP, ~SEX_LOG_EFFECT, ~AGE_EXP, ~ECOG_LOG_EFFECT,
-  "S0",      "WT + CRCL",                             0.75,       0.50,      0.00,            0.00,      0.00,             0.00,
-  "S1",      "WT + CRCL + ALB",                       0.75,       0.50,      0.20,            0.00,      0.00,             0.00,
-  "S2",      "WT + CRCL + ALB + SEX",                 0.75,       0.50,      0.20,       log(1.05),      0.00,             0.00,
-  "S3",      "WT + CRCL + ALB + SEX + AGE",           0.75,       0.50,      0.20,       log(1.05),     -0.10,             0.00,
-  "S4",      "Current full reference including ECOG", 0.75,       0.50,      0.20,       log(1.05),     -0.10,        log(0.95)
-) %>%
-  mutate(
-    TRUE_WT = WT_EXP != 0,
-    TRUE_CRCL = CRCL_EXP != 0,
-    TRUE_ALB = ALB_EXP != 0,
-    TRUE_SEX = SEX_LOG_EFFECT != 0,
-    TRUE_AGE = AGE_EXP != 0,
-    TRUE_ECOG = ECOG_LOG_EFFECT != 0
-  )
-
-unknown_scenarios <- setdiff(
-  scenario_ids_to_run,
-  scenario_plan$SCENARIO
+cohort_file <- file.path(
+  repo_root,
+  "Synthetic_Cohort",
+  "Upd_Scaled_Syn_Cohort_2_Cmpt_oral",
+  "updated_sim_data.csv"
 )
 
-if (length(unknown_scenarios) > 0) {
+required_files <- c(base_fit_file, cohort_file)
+missing_files <- required_files[!file.exists(required_files)]
+
+if (length(missing_files) > 0) {
   stop(
-    "Unknown scenario IDs: ",
-    paste(unknown_scenarios, collapse = ", ")
+    "Missing required input files:\n",
+    paste(missing_files, collapse = "\n")
   )
 }
 
-scenario_plan_run <- scenario_plan %>%
-  filter(SCENARIO %in% scenario_ids_to_run)
+path_audit <- tibble(
+  ITEM = c(
+    "Repository root",
+    "Workflow directory",
+    "Results directory",
+    "Validated base fit",
+    "Validated cohort",
+    "Optional base summary",
+    "Optional route config"
+  ),
+  PATH = c(
+    repo_root,
+    oral_workflow_dir,
+    results_dir,
+    base_fit_file,
+    cohort_file,
+    base_summary_file,
+    config_file
+  ),
+  EXISTS = file.exists(PATH) | dir.exists(PATH)
+)
 
 write_csv(
-  scenario_plan,
-  file.path(tables_dir, "oral_cl_sensitivity_scenario_plan.csv")
+  path_audit,
+  file.path(tables_dir, "oral_covariate_stability_path_audit.csv")
 )
 
-kable(
-  scenario_plan,
-  digits = 4,
-  caption = "Oral CL Covariate Sensitivity Scenario Plan"
-)
+kable(path_audit, caption = "Input and Output Path Audit")
 ```
 
-# Generate one shared baseline cohort
+# Helper functions
 
-The baseline covariate distributions reproduce the uploaded synthetic cohort
-workflow. The cohort is generated once and reused for every scenario.
+```{r helper-functions}
+normalize_name <- function(x) {
+  gsub("[^a-z0-9]", "", tolower(as.character(x)))
+}
 
-```{r generate-shared-cohort}
-set.seed(analysis_seed)
-
-subject_covariates <- tibble(
-  ID = seq_len(n_sub),
-  AGE = round(runif(n_sub, min = 45, max = 85)),
-  SEX = sample(
-    c("Male", "Female"),
-    n_sub,
-    replace = TRUE,
-    prob = c(0.50, 0.50)
-  ),
-  WT = pmax(rnorm(n_sub, 70, 10), 40),
-  CRCL = pmax(rnorm(n_sub, 90, 20), 25),
-  ECOG = rbinom(n_sub, 1, 0.70),
-  PRIOR_IO = rbinom(n_sub, 1, 0.50),
-  PRIOR_DOCETAXEL = rbinom(n_sub, 1, 0.20),
-  SMOKING_HISTORY = rbinom(n_sub, 1, 0.40),
-  LIVER_METS = rbinom(n_sub, 1, 0.45),
-  ALB = pmin(
-    pmax(rnorm(n_sub, 3.8, 0.4), 2.5),
-    5.0
-  ),
-  ALT = rlnorm(n_sub, log(25), 0.45),
-  AST = rlnorm(n_sub, log(28), 0.45),
-  HGB = pmin(
-    pmax(rnorm(n_sub, 11.5, 1.5), 7.5),
-    16
-  ),
-  TARGET_LESION_SUM = rlnorm(n_sub, log(60), 0.5)
-) %>%
-  mutate(
-    SEX_MALE = if_else(SEX == "Male", 1, 0),
-    ECOG1 = as.numeric(ECOG)
+find_matching_name <- function(available_names, requested_name) {
+  position <- match(
+    normalize_name(requested_name),
+    normalize_name(available_names)
   )
 
-# Common random effects: identical subjects receive the same draws in every
-# scenario. SD = 0.20 matches the original cohort code.
-common_iiv <- tibble(
-  ID = seq_len(n_sub),
-  ETA_CL_TRUE = rnorm(n_sub, 0, 0.20),
-  ETA_VC_TRUE = rnorm(n_sub, 0, 0.20),
-  ETA_Q_TRUE = rnorm(n_sub, 0, 0.20),
-  ETA_VP_TRUE = rnorm(n_sub, 0, 0.20)
+  if (is.na(position)) {
+    return(NA_character_)
+  }
+
+  available_names[[position]]
+}
+
+first_nonmissing <- function(x) {
+  values <- x[!is.na(x)]
+
+  if (length(values) == 0L) {
+    return(NA)
+  }
+
+  values[[1]]
+}
+
+safe_numeric <- function(x) {
+  value <- suppressWarnings(as.numeric(x))
+
+  if (length(value) == 0L) {
+    return(NA_real_)
+  }
+
+  value[[1]]
+}
+
+safe_fit_stat <- function(fit, statistic = c("objf", "aic", "bic")) {
+  statistic <- match.arg(statistic)
+
+  if (inherits(fit, "covariate_stability_failed_fit")) {
+    return(NA_real_)
+  }
+
+  tryCatch(
+    {
+      value <- switch(
+        statistic,
+        objf = {
+          if (!is.null(fit$objf)) {
+            fit$objf
+          } else if (!is.null(fit$objective)) {
+            fit$objective
+          } else {
+            NA_real_
+          }
+        },
+        aic = AIC(fit),
+        bic = BIC(fit)
+      )
+
+      safe_numeric(value)
+    },
+    error = function(e) NA_real_
+  )
+}
+
+safe_fixef <- function(fit) {
+  if (inherits(fit, "covariate_stability_failed_fit")) {
+    return(numeric())
+  }
+
+  tryCatch(
+    {
+      output <- fixef(fit)
+      output <- as.numeric(output) |>
+        setNames(names(fixef(fit)))
+      output
+    },
+    error = function(e) numeric()
+  )
+}
+
+safe_vcov <- function(fit) {
+  if (inherits(fit, "covariate_stability_failed_fit")) {
+    return(NULL)
+  }
+
+  candidates <- list(
+    tryCatch(vcov(fit), error = function(e) NULL),
+    tryCatch(fit$cov, error = function(e) NULL),
+    tryCatch(fit$covariance, error = function(e) NULL)
+  )
+
+  for (candidate in candidates) {
+    if (is.null(candidate)) {
+      next
+    }
+
+    matrix_candidate <- tryCatch(
+      as.matrix(candidate),
+      error = function(e) NULL
+    )
+
+    if (
+      !is.null(matrix_candidate) &&
+      nrow(matrix_candidate) > 0 &&
+      nrow(matrix_candidate) == ncol(matrix_candidate)
+    ) {
+      return(matrix_candidate)
+    }
+  }
+
+  NULL
+}
+
+safe_omega <- function(fit) {
+  candidates <- list(
+    tryCatch(as.matrix(fit$omega), error = function(e) NULL),
+    tryCatch(as.matrix(nlmixr2::omega(fit)), error = function(e) NULL)
+  )
+
+  for (candidate in candidates) {
+    if (
+      !is.null(candidate) &&
+      nrow(candidate) > 0 &&
+      nrow(candidate) == ncol(candidate)
+    ) {
+      return(candidate)
+    }
+  }
+
+  NULL
+}
+
+safe_named_value <- function(values, requested_names, fallback) {
+  if (length(values) == 0L) {
+    return(fallback)
+  }
+
+  for (requested_name in requested_names) {
+    matched_name <- find_matching_name(names(values), requested_name)
+
+    if (!is.na(matched_name)) {
+      value <- safe_numeric(values[[matched_name]])
+
+      if (is.finite(value)) {
+        return(value)
+      }
+    }
+  }
+
+  fallback
+}
+
+safe_omega_variance <- function(omega_matrix, requested_name, fallback) {
+  if (is.null(omega_matrix)) {
+    return(fallback)
+  }
+
+  available_names <- rownames(omega_matrix)
+
+  if (is.null(available_names)) {
+    return(fallback)
+  }
+
+  matched_name <- find_matching_name(
+    available_names,
+    requested_name
+  )
+
+  if (is.na(matched_name)) {
+    return(fallback)
+  }
+
+  value <- safe_numeric(
+    omega_matrix[matched_name, matched_name]
+  )
+
+  if (!is.finite(value) || value <= 0) {
+    return(fallback)
+  }
+
+  value
+}
+
+extract_convergence_code <- function(fit) {
+  candidates <- list(
+    tryCatch(fit$conv, error = function(e) NULL),
+    tryCatch(fit$convergence, error = function(e) NULL),
+    tryCatch(fit$runInfo$conv, error = function(e) NULL),
+    tryCatch(fit$runInfo$convergence, error = function(e) NULL)
+  )
+
+  for (candidate in candidates) {
+    value <- safe_numeric(candidate)
+
+    if (is.finite(value)) {
+      return(value)
+    }
+  }
+
+  NA_real_
+}
+
+covariance_diagnostics <- function(fit) {
+  covariance_matrix <- safe_vcov(fit)
+
+  if (is.null(covariance_matrix)) {
+    return(
+      tibble(
+        COVARIANCE_AVAILABLE = FALSE,
+        COVARIANCE_FINITE = FALSE,
+        COVARIANCE_POSITIVE_DEFINITE = FALSE,
+        COVARIANCE_OK = FALSE,
+        COVARIANCE_CORRELATION_CONDITION_NUMBER = NA_real_
+      )
+    )
+  }
+
+  covariance_finite <- all(is.finite(covariance_matrix))
+
+  positive_definite <- if (covariance_finite) {
+    tryCatch(
+      all(
+        eigen(
+          covariance_matrix,
+          symmetric = TRUE,
+          only.values = TRUE
+        )$values > 0
+      ),
+      error = function(e) FALSE
+    )
+  } else {
+    FALSE
+  }
+
+  covariance_condition <- if (
+    covariance_finite &&
+    all(diag(covariance_matrix) > 0)
+  ) {
+    tryCatch(
+      kappa(
+        cov2cor(covariance_matrix),
+        exact = TRUE
+      ),
+      error = function(e) NA_real_
+    )
+  } else {
+    NA_real_
+  }
+
+  tibble(
+    COVARIANCE_AVAILABLE = TRUE,
+    COVARIANCE_FINITE = covariance_finite,
+    COVARIANCE_POSITIVE_DEFINITE = positive_definite,
+    COVARIANCE_OK = covariance_finite && positive_definite,
+    COVARIANCE_CORRELATION_CONDITION_NUMBER = covariance_condition
+  )
+}
+
+extract_fit_condition_number <- function(fit) {
+  candidates <- list(
+    tryCatch(fit$conditionNumber, error = function(e) NULL),
+    tryCatch(fit$condition.number, error = function(e) NULL),
+    tryCatch(fit$conditionNo, error = function(e) NULL),
+    tryCatch(fit$runInfo$conditionNumber, error = function(e) NULL)
+  )
+
+  for (candidate in candidates) {
+    value <- safe_numeric(candidate)
+
+    if (is.finite(value)) {
+      return(value)
+    }
+  }
+
+  NA_real_
+}
+
+extract_eta_cl <- function(fit) {
+  if (inherits(fit, "covariate_stability_failed_fit")) {
+    return(tibble())
+  }
+
+  fit_table <- tryCatch(
+    as_tibble(fit),
+    error = function(e) tibble()
+  )
+
+  if (nrow(fit_table) == 0L || !"ID" %in% names(fit_table)) {
+    return(tibble())
+  }
+
+  eta_name <- find_matching_name(
+    names(fit_table),
+    "eta.cl"
+  )
+
+  if (is.na(eta_name)) {
+    return(tibble())
+  }
+
+  fit_table %>%
+    transmute(
+      ID = as.integer(ID),
+      ETA_CL = suppressWarnings(
+        as.numeric(.data[[eta_name]])
+      )
+    ) %>%
+    filter(!is.na(ID)) %>%
+    distinct(ID, .keep_all = TRUE)
+}
+
+bootstrap_correlation <- function(
+    x,
+    y,
+    method = c("spearman", "pearson"),
+    n_boot = 2000L,
+    seed = 1L
+) {
+  method <- match.arg(method)
+
+  analysis_data <- tibble(
+    X = suppressWarnings(as.numeric(x)),
+    Y = suppressWarnings(as.numeric(y))
+  ) %>%
+    filter(is.finite(X), is.finite(Y))
+
+  n_subjects <- nrow(analysis_data)
+
+  if (
+    n_subjects < 5L ||
+    n_distinct(analysis_data$X) < 2L ||
+    n_distinct(analysis_data$Y) < 2L
+  ) {
+    return(
+      tibble(
+        METHOD = method,
+        N_SUBJECTS = n_subjects,
+        CORRELATION = NA_real_,
+        BOOTSTRAP_MEDIAN = NA_real_,
+        BOOTSTRAP_LOWER_95 = NA_real_,
+        BOOTSTRAP_UPPER_95 = NA_real_,
+        SIGN_STABILITY = NA_real_,
+        N_BOOT_REQUESTED = n_boot,
+        N_BOOT_VALID = 0L
+      )
+    )
+  }
+
+  original_correlation <- suppressWarnings(
+    cor(
+      analysis_data$X,
+      analysis_data$Y,
+      method = method,
+      use = "complete.obs"
+    )
+  )
+
+  set.seed(seed)
+
+  bootstrap_values <- replicate(
+    n_boot,
+    {
+      sampled_rows <- sample.int(
+        n = n_subjects,
+        size = n_subjects,
+        replace = TRUE
+      )
+
+      sampled_data <- analysis_data[
+        sampled_rows,
+        ,
+        drop = FALSE
+      ]
+
+      if (
+        n_distinct(sampled_data$X) < 2L ||
+        n_distinct(sampled_data$Y) < 2L
+      ) {
+        return(NA_real_)
+      }
+
+      suppressWarnings(
+        cor(
+          sampled_data$X,
+          sampled_data$Y,
+          method = method,
+          use = "complete.obs"
+        )
+      )
+    }
+  )
+
+  valid_values <- bootstrap_values[is.finite(bootstrap_values)]
+
+  sign_stability <- if (
+    length(valid_values) > 0L &&
+    is.finite(original_correlation) &&
+    sign(original_correlation) != 0
+  ) {
+    mean(
+      sign(valid_values) == sign(original_correlation)
+    )
+  } else {
+    NA_real_
+  }
+
+  tibble(
+    METHOD = method,
+    N_SUBJECTS = n_subjects,
+    CORRELATION = original_correlation,
+    BOOTSTRAP_MEDIAN = if (length(valid_values) > 0L) {
+      median(valid_values)
+    } else {
+      NA_real_
+    },
+    BOOTSTRAP_LOWER_95 = if (length(valid_values) > 0L) {
+      quantile(valid_values, 0.025, names = FALSE)
+    } else {
+      NA_real_
+    },
+    BOOTSTRAP_UPPER_95 = if (length(valid_values) > 0L) {
+      quantile(valid_values, 0.975, names = FALSE)
+    } else {
+      NA_real_
+    },
+    SIGN_STABILITY = sign_stability,
+    N_BOOT_REQUESTED = n_boot,
+    N_BOOT_VALID = length(valid_values)
+  )
+}
+
+pairwise_bootstrap_correlations <- function(
+    data,
+    columns,
+    data_scale,
+    n_boot,
+    seed
+) {
+  pairs <- combn(
+    columns,
+    2,
+    simplify = FALSE
+  )
+
+  map2_dfr(
+    pairs,
+    seq_along(pairs),
+    function(pair, pair_index) {
+      map_dfr(
+        c("spearman", "pearson"),
+        function(method_name) {
+          bootstrap_correlation(
+            x = data[[pair[[1]]]],
+            y = data[[pair[[2]]]],
+            method = method_name,
+            n_boot = n_boot,
+            seed = seed + pair_index +
+              if_else(method_name == "pearson", 10000L, 0L)
+          ) %>%
+            mutate(
+              DATA_SCALE = data_scale,
+              COVARIATE_1 = pair[[1]],
+              COVARIATE_2 = pair[[2]],
+              .before = 1
+            )
+        }
+      )
+    }
+  )
+}
+
+calculate_vif <- function(data, columns, design_id) {
+  complete_data <- data %>%
+    select(all_of(columns)) %>%
+    drop_na()
+
+  map_dfr(
+    columns,
+    function(target) {
+      other_columns <- setdiff(columns, target)
+
+      if (length(other_columns) == 0L) {
+        return(
+          tibble(
+            DESIGN_ID = design_id,
+            COVARIATE = target,
+            N_SUBJECTS = nrow(complete_data),
+            R_SQUARED = 0,
+            VIF = 1
+          )
+        )
+      }
+
+      auxiliary_fit <- lm(
+        reformulate(
+          termlabels = other_columns,
+          response = target
+        ),
+        data = complete_data
+      )
+
+      r_squared <- summary(auxiliary_fit)$r.squared
+
+      tibble(
+        DESIGN_ID = design_id,
+        COVARIATE = target,
+        N_SUBJECTS = nrow(complete_data),
+        R_SQUARED = r_squared,
+        VIF = if (
+          is.finite(r_squared) &&
+          r_squared < 1
+        ) {
+          1 / (1 - r_squared)
+        } else {
+          Inf
+        }
+      )
+    }
+  )
+}
+
+calculate_design_condition <- function(data, columns) {
+  complete_matrix <- data %>%
+    select(all_of(columns)) %>%
+    drop_na() %>%
+    as.matrix()
+
+  if (nrow(complete_matrix) < 3L || ncol(complete_matrix) < 2L) {
+    return(NA_real_)
+  }
+
+  nonconstant_columns <- apply(
+    complete_matrix,
+    2,
+    function(x) sd(x) > 0
+  )
+
+  complete_matrix <- complete_matrix[
+    ,
+    nonconstant_columns,
+    drop = FALSE
+  ]
+
+  if (ncol(complete_matrix) < 2L) {
+    return(NA_real_)
+  }
+
+  scaled_matrix <- scale(complete_matrix)
+
+  singular_values <- tryCatch(
+    svd(
+      scaled_matrix,
+      nu = 0,
+      nv = 0
+    )$d,
+    error = function(e) numeric()
+  )
+
+  if (
+    length(singular_values) == 0L ||
+    min(singular_values) <= 0
+  ) {
+    return(Inf)
+  }
+
+  max(singular_values) / min(singular_values)
+}
+```
+
+# Load validated base fit and cohort
+
+```{r load-inputs}
+base_fit <- readRDS(base_fit_file)
+
+if (!inherits(base_fit, "nlmixr2FitCore")) {
+  stop(
+    "The validated base-fit RDS is not an nlmixr2FitCore object. Class: ",
+    paste(class(base_fit), collapse = ", ")
+  )
+}
+
+base_summary <- if (file.exists(base_summary_file)) {
+  read_csv(
+    base_summary_file,
+    show_col_types = FALSE
+  )
+} else {
+  tibble()
+}
+
+cohort_raw <- read_csv(
+  cohort_file,
+  show_col_types = FALSE
 )
 
-# Common proportional residual-error draws: identical ID/time rows receive the
-# same residual error in every scenario. SD = 0.15 matches the original cohort.
-common_residual_error <- tidyr::crossing(
-  ID = seq_len(n_sub),
-  time = sampling_times
-) %>%
+required_cohort_columns <- c(
+  "ID",
+  "time",
+  "DV",
+  "AGE",
+  "SEX",
+  "WT",
+  "CRCL",
+  "ALB"
+)
+
+missing_cohort_columns <- setdiff(
+  required_cohort_columns,
+  names(cohort_raw)
+)
+
+if (length(missing_cohort_columns) > 0L) {
+  stop(
+    "The validated Oral cohort is missing required columns: ",
+    paste(missing_cohort_columns, collapse = ", ")
+  )
+}
+
+subject_covariates <- cohort_raw %>%
   arrange(ID, time) %>%
+  group_by(ID) %>%
+  summarise(
+    AGE = first_nonmissing(AGE),
+    SEX = first_nonmissing(SEX),
+    WT = first_nonmissing(WT),
+    CRCL = first_nonmissing(CRCL),
+    ALB = first_nonmissing(ALB),
+    HGB = if ("HGB" %in% names(cohort_raw)) {
+      first_nonmissing(HGB)
+    } else {
+      NA_real_
+    },
+    ECOG = if ("ECOG" %in% names(cohort_raw)) {
+      first_nonmissing(ECOG)
+    } else {
+      NA_real_
+    },
+    TRUE_CL = if ("CL" %in% names(cohort_raw)) {
+      first_nonmissing(CL)
+    } else {
+      NA_real_
+    },
+    .groups = "drop"
+  ) %>%
   mutate(
-    PROP_ERROR = rnorm(n(), 0, 0.15)
+    ID = as.integer(ID),
+    AGE = as.numeric(AGE),
+    WT = as.numeric(WT),
+    CRCL = as.numeric(CRCL),
+    ALB = as.numeric(ALB),
+    HGB = as.numeric(HGB),
+    SEX_MALE = case_when(
+      as.character(SEX) %in% c(
+        "Male", "M", "1", "male", "MALE"
+      ) ~ 1,
+      as.character(SEX) %in% c(
+        "Female", "F", "0", "female", "FEMALE"
+      ) ~ 0,
+      TRUE ~ suppressWarnings(as.numeric(SEX))
+    ),
+    ECOG1 = case_when(
+      as.character(ECOG) %in% c("1", "ECOG1", "PS1") ~ 1,
+      as.character(ECOG) %in% c("0", "ECOG0", "PS0") ~ 0,
+      TRUE ~ suppressWarnings(as.numeric(ECOG))
+    )
   )
 
+reference_values <- subject_covariates %>%
+  summarise(
+    AGE = median(AGE, na.rm = TRUE),
+    WT = median(WT, na.rm = TRUE),
+    CRCL = median(CRCL, na.rm = TRUE),
+    ALB = median(ALB, na.rm = TRUE)
+  )
+
+AGE_ref <- reference_values$AGE[[1]]
+WT_ref <- reference_values$WT[[1]]
+CRCL_ref <- reference_values$CRCL[[1]]
+ALB_ref <- reference_values$ALB[[1]]
+
+reference_check <- c(
+  AGE_ref,
+  WT_ref,
+  CRCL_ref,
+  ALB_ref
+)
+
+if (any(!is.finite(reference_check)) || any(reference_check <= 0)) {
+  stop("One or more continuous-covariate reference values are invalid.")
+}
+
 subject_covariates <- subject_covariates %>%
-  left_join(common_iiv, by = "ID")
+  mutate(
+    AGE_LOG = log(AGE / AGE_ref),
+    WT_LOG = log(WT / WT_ref),
+    CRCL_LOG = log(CRCL / CRCL_ref),
+    ALB_LOG = log(ALB / ALB_ref)
+  )
+
+covariate_reference_table <- tibble(
+  COVARIATE = c("AGE", "WT", "CRCL", "ALB", "SEX_MALE"),
+  MODEL_COLUMN = c(
+    "AGE_LOG",
+    "WT_LOG",
+    "CRCL_LOG",
+    "ALB_LOG",
+    "SEX_MALE"
+  ),
+  REFERENCE_VALUE = c(
+    AGE_ref,
+    WT_ref,
+    CRCL_ref,
+    ALB_ref,
+    0
+  ),
+  FUNCTIONAL_FORM = c(
+    rep("median-centered power", 4),
+    "binary exponential"
+  )
+)
 
 write_csv(
   subject_covariates,
-  file.path(tables_dir, "oral_cl_sensitivity_shared_subject_cohort.csv")
+  file.path(tables_dir, "oral_subject_level_covariates.csv")
 )
 
 write_csv(
-  common_residual_error,
-  file.path(tables_dir, "oral_cl_sensitivity_common_residual_draws.csv")
+  covariate_reference_table,
+  file.path(tables_dir, "oral_covariate_reference_values.csv")
 )
 
-cohort_summary <- subject_covariates %>%
-  summarise(
-    n_subjects = n_distinct(ID),
-    age_min = min(AGE),
-    age_max = max(AGE),
-    wt_mean = mean(WT),
-    wt_sd = sd(WT),
-    crcl_mean = mean(CRCL),
-    crcl_sd = sd(CRCL),
-    alb_mean = mean(ALB),
-    alb_sd = sd(ALB),
-    proportion_male = mean(SEX_MALE),
-    proportion_ecog1 = mean(ECOG1)
-  )
-
 kable(
-  cohort_summary,
+  covariate_reference_table,
   digits = 3,
-  caption = "Shared Subject Cohort Summary"
+  caption = "Covariate Transformations and Reference Values"
 )
 ```
 
-# Oral 2CMT simulation model
 
-```{r oral-simulation-model}
-oral_2cmt_simulation_model <- rxode2({
-  cp = centr / Vc
 
-  d/dt(depot) = -KA * depot
-  d/dt(centr) = KA * depot - CL * cp - Q * cp + Q * peri / Vp
-  d/dt(peri) = Q * cp - Q * peri / Vp
-})
-```
+# Prepare the nlmixr2 event dataset
 
-# Scenario simulation helper functions
+```{r prepare-event-data}
+dose_amount <- 100
 
-```{r scenario-simulation-functions}
-calculate_scenario_truth <- function(
-  cohort,
-  scenario_row,
-  isolate_cl_only = TRUE
-) {
-  cohort %>%
-    mutate(
-      KA_TYP = 1.0,
-      CL_TYP = 5 *
-        (WT / 70)^scenario_row$WT_EXP *
-        (CRCL / 90)^scenario_row$CRCL_EXP *
-        (ALB / 3.8)^scenario_row$ALB_EXP *
-        exp(scenario_row$SEX_LOG_EFFECT * SEX_MALE) *
-        (AGE / 65)^scenario_row$AGE_EXP *
-        exp(scenario_row$ECOG_LOG_EFFECT * ECOG1),
-      Vc_TYP = if (isolate_cl_only) {
-        20
-      } else {
-        20 * (WT / 70) * exp(log(1.08) * SEX_MALE)
-      },
-      Q_TYP = 3,
-      Vp_TYP = if (isolate_cl_only) {
-        30
-      } else {
-        30 * (WT / 70)^0.5
-      },
-      KA = KA_TYP,
-      CL = CL_TYP * exp(ETA_CL_TRUE),
-      Vc = Vc_TYP * exp(ETA_VC_TRUE),
-      Q = Q_TYP * exp(ETA_Q_TRUE),
-      Vp = Vp_TYP * exp(ETA_VP_TRUE),
-      SCENARIO = scenario_row$SCENARIO,
-      SCENARIO_DESCRIPTION = scenario_row$DESCRIPTION
-    )
-}
-
-simulate_one_subject <- function(
-  subject_row,
-  residual_error,
-  sampling_times,
-  dose_amount
-) {
-  event_table <- eventTable() %>%
-    add.dosing(
-      dose = dose_amount,
-      start.time = 0,
-      dosing.to = "depot"
-    ) %>%
-    add.sampling(sampling_times)
-
-  solved <- rxSolve(
-    object = oral_2cmt_simulation_model,
-    events = event_table,
-    params = c(
-      KA = subject_row$KA,
-      CL = subject_row$CL,
-      Vc = subject_row$Vc,
-      Q = subject_row$Q,
-      Vp = subject_row$Vp
-    ),
-    inits = c(
-      depot = 0,
-      centr = 0,
-      peri = 0
-    )
-  ) %>%
-    as_tibble() %>%
-    transmute(
-      time = as.numeric(time),
-      PRED_TRUE = as.numeric(cp)
-    )
-
-  solved %>%
-    left_join(
-      residual_error %>%
-        select(time, PROP_ERROR),
-      by = "time"
-    ) %>%
-    mutate(
-      DV = pmax(
-        PRED_TRUE * (1 + PROP_ERROR),
-        0
-      )
-    )
-}
-
-simulate_scenario <- function(
-  scenario_row,
-  cohort,
-  common_residual_error,
-  sampling_times,
-  dose_amount,
-  isolate_cl_only
-) {
-  subject_truth <- calculate_scenario_truth(
-    cohort = cohort,
-    scenario_row = scenario_row,
-    isolate_cl_only = isolate_cl_only
-  )
-
-  simulated_data <- purrr::map_dfr(
-    seq_len(nrow(subject_truth)),
-    function(subject_index) {
-      subject_row <- subject_truth[subject_index, ]
-      subject_id <- subject_row$ID[[1]]
-
-      subject_residual_error <- common_residual_error %>%
-        filter(ID == subject_id)
-
-      subject_simulation <- simulate_one_subject(
-        subject_row = subject_row,
-        residual_error = subject_residual_error,
-        sampling_times = sampling_times,
-        dose_amount = dose_amount
-      )
-
-      subject_simulation %>%
-        mutate(
-          ID = subject_id,
-          SCENARIO = scenario_row$SCENARIO,
-          SCENARIO_DESCRIPTION = scenario_row$DESCRIPTION,
-          AGE = subject_row$AGE[[1]],
-          SEX = subject_row$SEX[[1]],
-          SEX_MALE = subject_row$SEX_MALE[[1]],
-          WT = subject_row$WT[[1]],
-          CRCL = subject_row$CRCL[[1]],
-          ECOG = subject_row$ECOG[[1]],
-          ECOG1 = subject_row$ECOG1[[1]],
-          PRIOR_IO = subject_row$PRIOR_IO[[1]],
-          PRIOR_DOCETAXEL = subject_row$PRIOR_DOCETAXEL[[1]],
-          SMOKING_HISTORY = subject_row$SMOKING_HISTORY[[1]],
-          LIVER_METS = subject_row$LIVER_METS[[1]],
-          ALB = subject_row$ALB[[1]],
-          ALT = subject_row$ALT[[1]],
-          AST = subject_row$AST[[1]],
-          HGB = subject_row$HGB[[1]],
-          TARGET_LESION_SUM = subject_row$TARGET_LESION_SUM[[1]],
-          KA = subject_row$KA[[1]],
-          CL = subject_row$CL[[1]],
-          Vc = subject_row$Vc[[1]],
-          Q = subject_row$Q[[1]],
-          Vp = subject_row$Vp[[1]],
-          CL_TYP = subject_row$CL_TYP[[1]],
-          Vc_TYP = subject_row$Vc_TYP[[1]],
-          Q_TYP = subject_row$Q_TYP[[1]],
-          Vp_TYP = subject_row$Vp_TYP[[1]],
-          ETA_CL_TRUE = subject_row$ETA_CL_TRUE[[1]],
-          ETA_VC_TRUE = subject_row$ETA_VC_TRUE[[1]],
-          ETA_Q_TRUE = subject_row$ETA_Q_TRUE[[1]],
-          ETA_VP_TRUE = subject_row$ETA_VP_TRUE[[1]]
-        ) %>%
-        select(
-          ID,
-          time,
-          DV,
-          PRED_TRUE,
-          PROP_ERROR,
-          everything()
-        )
-    }
-  )
-
-  list(
-    subject_truth = subject_truth,
-    simulated_data = simulated_data
-  )
-}
-```
-
-# Generate and save all requested scenarios
-
-```{r generate-scenarios}
-scenario_objects <- vector(
-  mode = "list",
-  length = nrow(scenario_plan_run)
-)
-
-names(scenario_objects) <- scenario_plan_run$SCENARIO
-
-for (scenario_index in seq_len(nrow(scenario_plan_run))) {
-  scenario_row <- scenario_plan_run[scenario_index, ]
-  scenario_id <- scenario_row$SCENARIO[[1]]
-
-  cat("Simulating", scenario_id, "-", scenario_row$DESCRIPTION[[1]], "\n")
-
-  scenario_result <- simulate_scenario(
-    scenario_row = scenario_row,
-    cohort = subject_covariates,
-    common_residual_error = common_residual_error,
-    sampling_times = sampling_times,
-    dose_amount = dose_amount,
-    isolate_cl_only = isolate_cl_only
-  )
-
-  scenario_objects[[scenario_id]] <- scenario_result
-
-  write_csv(
-    scenario_result$subject_truth,
-    file.path(
-      scenario_data_dir,
-      paste0(scenario_id, "_subject_truth.csv")
-    )
-  )
-
-  write_csv(
-    scenario_result$simulated_data,
-    file.path(
-      scenario_data_dir,
-      paste0(scenario_id, "_oral_2cmt_simulated_data.csv")
-    )
-  )
-}
-
-scenario_simulation_summary <- purrr::imap_dfr(
-  scenario_objects,
-  function(scenario_object, scenario_id) {
-    scenario_object$simulated_data %>%
-      summarise(
-        SCENARIO = scenario_id,
-        n_subjects = n_distinct(ID),
-        n_observations = n(),
-        min_time = min(time),
-        max_time = max(time),
-        min_DV = min(DV),
-        max_DV = max(DV),
-        mean_CL = mean(CL),
-        sd_CL = sd(CL)
-      )
-  }
-)
-
-write_csv(
-  scenario_simulation_summary,
-  file.path(tables_dir, "oral_cl_sensitivity_simulation_summary.csv")
-)
-
-kable(
-  scenario_simulation_summary,
-  digits = 4,
-  caption = "Scenario Simulation Summary"
-)
-```
-
-# Verify common random numbers
-
-```{r verify-common-random-numbers}
-common_random_number_check <- purrr::imap_dfr(
-  scenario_objects,
-  function(scenario_object, scenario_id) {
-    scenario_object$simulated_data %>%
-      select(
-        ID,
-        time,
-        PROP_ERROR,
-        ETA_CL_TRUE,
-        ETA_VC_TRUE,
-        ETA_Q_TRUE,
-        ETA_VP_TRUE
-      ) %>%
-      mutate(SCENARIO = scenario_id)
-  }
-) %>%
-  group_by(ID, time) %>%
-  summarise(
-    n_prop_error_values = n_distinct(PROP_ERROR),
-    n_eta_cl_values = n_distinct(ETA_CL_TRUE),
-    n_eta_vc_values = n_distinct(ETA_VC_TRUE),
-    n_eta_q_values = n_distinct(ETA_Q_TRUE),
-    n_eta_vp_values = n_distinct(ETA_VP_TRUE),
-    .groups = "drop"
-  )
-
-stopifnot(
-  all(common_random_number_check$n_prop_error_values == 1),
-  all(common_random_number_check$n_eta_cl_values == 1),
-  all(common_random_number_check$n_eta_vc_values == 1),
-  all(common_random_number_check$n_eta_q_values == 1),
-  all(common_random_number_check$n_eta_vp_values == 1)
-)
-
-cat("Common-random-number verification passed.\n")
-```
-
-# Covariate-covariate correlation graph
-
-This graph is identical across scenarios because all scenarios use the same
-subjects and baseline covariates.
-
-```{r covariate-correlation-heatmap, fig.width=8, fig.height=7}
-covariate_correlation_data <- subject_covariates %>%
+subject_model_columns <- subject_covariates %>%
   select(
+    ID,
+    AGE,
     WT,
     CRCL,
     ALB,
-    AGE,
     SEX_MALE,
-    ECOG1
+    AGE_LOG,
+    WT_LOG,
+    CRCL_LOG,
+    ALB_LOG
   )
 
-covariate_correlation_matrix <- cor(
-  covariate_correlation_data,
-  method = "spearman",
-  use = "pairwise.complete.obs"
-)
+dose_records <- subject_model_columns %>%
+  transmute(
+    ID,
+    TIME = 0,
+    DV = NA_real_,
+    AMT = dose_amount,
+    EVID = 1L,
+    CMT = 1L,
+    MDV = 1L,
+    AGE,
+    WT,
+    CRCL,
+    ALB,
+    SEX_MALE,
+    AGE_LOG,
+    WT_LOG,
+    CRCL_LOG,
+    ALB_LOG
+  )
 
-covariate_correlation_long <- as.data.frame(
-  covariate_correlation_matrix
+observation_records <- cohort_raw %>%
+  transmute(
+    ID = as.integer(ID),
+    TIME = as.numeric(time),
+    DV = as.numeric(DV),
+    AMT = 0,
+    EVID = 0L,
+    CMT = 2L,
+    MDV = 0L
+  ) %>%
+  left_join(
+    subject_model_columns,
+    by = "ID"
+  )
+
+pk_data <- bind_rows(
+  dose_records,
+  observation_records
 ) %>%
-  rownames_to_column("COVARIATE_1") %>%
-  pivot_longer(
-    cols = -COVARIATE_1,
-    names_to = "COVARIATE_2",
-    values_to = "SPEARMAN_RHO"
+  arrange(ID, TIME, desc(EVID)) %>%
+  mutate(
+    ID = as.integer(ID),
+    TIME = as.numeric(TIME),
+    DV = as.numeric(DV),
+    AMT = as.numeric(AMT),
+    EVID = as.integer(EVID),
+    CMT = as.integer(CMT),
+    MDV = as.integer(MDV)
   )
 
-write_csv(
-  covariate_correlation_long,
-  file.path(tables_dir, "oral_cl_covariate_correlation_matrix.csv")
-)
-
-p_covariate_correlation <- ggplot(
-  covariate_correlation_long,
-  aes(
-    x = COVARIATE_2,
-    y = COVARIATE_1,
-    fill = SPEARMAN_RHO
-  )
-) +
-  geom_tile() +
-  geom_text(
-    aes(label = sprintf("%.2f", SPEARMAN_RHO)),
-    size = 3.5
-  ) +
-  scale_fill_gradient2(
-    limits = c(-1, 1),
-    midpoint = 0
-  ) +
-  coord_equal() +
-  labs(
-    title = "Shared Cohort Covariate Correlation Matrix",
-    subtitle = "Spearman correlations; SEX and ECOG encoded as 0/1",
-    x = NULL,
-    y = NULL,
-    fill = "Spearman\nrho"
-  ) +
-  theme_bw() +
-  theme(
-    axis.text.x = element_text(
-      angle = 45,
-      hjust = 1
+pk_data_check <- tibble(
+  N_SUBJECTS = n_distinct(pk_data$ID),
+  N_ROWS = nrow(pk_data),
+  N_DOSE_RECORDS = sum(pk_data$EVID == 1),
+  N_OBSERVATION_RECORDS = sum(pk_data$EVID == 0),
+  MISSING_OBSERVATION_DV = sum(
+    is.na(pk_data$DV[pk_data$EVID == 0])
+  ),
+  MISSING_MODEL_COVARIATES = sum(
+    is.na(
+      pk_data %>%
+        select(
+          AGE_LOG,
+          WT_LOG,
+          CRCL_LOG,
+          ALB_LOG,
+          SEX_MALE
+        )
     )
   )
-
-print(p_covariate_correlation)
-
-ggsave(
-  file.path(
-    figures_dir,
-    "oral_cl_covariate_correlation_heatmap.png"
-  ),
-  p_covariate_correlation,
-  width = 8,
-  height = 7,
-  dpi = 300
 )
+
+if (pk_data_check$MISSING_MODEL_COVARIATES[[1]] > 0L) {
+  stop(
+    "Missing transformed covariate values were found in the nlmixr2 dataset."
+  )
+}
+
+write_csv(
+  pk_data,
+  file.path(scenario_data_dir, "oral_covariate_stability_nlmixr_data.csv")
+)
+
+write_csv(
+  pk_data_check,
+  file.path(tables_dir, "oral_covariate_stability_dataset_check.csv")
+)
+
+kable(pk_data_check, caption = "Oral Stability Analysis Dataset Check")
 ```
 
-# True CL correlation by scenario
+# Covariate correlations and design diagnostics
 
-```{r true-cl-correlation-heatmap, fig.width=10, fig.height=7}
-scenario_subject_truth <- purrr::imap_dfr(
-  scenario_objects,
-  function(scenario_object, scenario_id) {
-    scenario_object$subject_truth %>%
-      mutate(SCENARIO = scenario_id)
-  }
+The raw and transformed correlations describe overlap in the data. They are not
+used alone to determine whether a fitted PopPK model is overparameterized.
+
+```{r covariate-correlation-analysis}
+raw_covariate_columns <- c(
+  "WT",
+  "CRCL",
+  "AGE",
+  "ALB",
+  "SEX_MALE"
 )
 
-true_cl_correlation <- scenario_subject_truth %>%
-  group_by(SCENARIO) %>%
-  group_modify(
-    function(data, key) {
-      predictor_data <- data %>%
-        transmute(
-          WT,
-          CRCL,
-          ALB,
-          AGE,
-          SEX_MALE,
-          ECOG1,
-          LOG_CL_TYP = log(CL_TYP),
-          LOG_CL_INDIVIDUAL = log(CL)
-        )
+model_scale_columns <- c(
+  "WT_LOG",
+  "CRCL_LOG",
+  "AGE_LOG",
+  "ALB_LOG",
+  "SEX_MALE"
+)
 
-      correlation_matrix <- cor(
-        predictor_data,
-        method = "spearman",
-        use = "pairwise.complete.obs"
-      )
-
-      tibble(
-        COVARIATE = c(
-          "WT",
-          "CRCL",
-          "ALB",
-          "AGE",
-          "SEX_MALE",
-          "ECOG1"
-        ),
-        CORR_WITH_LOG_CL_TYP = correlation_matrix[
-          c("WT", "CRCL", "ALB", "AGE", "SEX_MALE", "ECOG1"),
-          "LOG_CL_TYP"
-        ],
-        CORR_WITH_LOG_CL_INDIVIDUAL = correlation_matrix[
-          c("WT", "CRCL", "ALB", "AGE", "SEX_MALE", "ECOG1"),
-          "LOG_CL_INDIVIDUAL"
-        ]
-      )
-    }
-  ) %>%
-  ungroup()
+covariate_pairwise_correlations <- bind_rows(
+  pairwise_bootstrap_correlations(
+    data = subject_covariates,
+    columns = raw_covariate_columns,
+    data_scale = "raw",
+    n_boot = correlation_bootstrap_replicates,
+    seed = analysis_seed
+  ),
+  pairwise_bootstrap_correlations(
+    data = subject_covariates,
+    columns = model_scale_columns,
+    data_scale = "model_scale",
+    n_boot = correlation_bootstrap_replicates,
+    seed = analysis_seed + 20000L
+  )
+)
 
 write_csv(
-  true_cl_correlation,
-  file.path(tables_dir, "oral_cl_truth_correlation_by_scenario.csv")
+  covariate_pairwise_correlations,
+  file.path(tables_dir, "oral_covariate_pairwise_bootstrap_correlations.csv")
 )
 
-p_true_cl_correlation <- true_cl_correlation %>%
-  select(
-    SCENARIO,
-    COVARIATE,
-    CORR_WITH_LOG_CL_TYP,
-    CORR_WITH_LOG_CL_INDIVIDUAL
-  ) %>%
-  pivot_longer(
-    cols = starts_with("CORR_"),
-    names_to = "CL_DEFINITION",
-    values_to = "SPEARMAN_RHO"
-  ) %>%
-  mutate(
-    CL_DEFINITION = recode(
-      CL_DEFINITION,
-      CORR_WITH_LOG_CL_TYP = "Typical CL",
-      CORR_WITH_LOG_CL_INDIVIDUAL = "Individual CL with IIV"
-    )
-  ) %>%
+make_correlation_long <- function(data, columns, data_scale) {
+  correlation_matrix <- cor(
+    data %>% select(all_of(columns)),
+    method = "spearman",
+    use = "pairwise.complete.obs"
+  )
+
+  as.data.frame(correlation_matrix) %>%
+    rownames_to_column("COVARIATE_1") %>%
+    pivot_longer(
+      cols = -COVARIATE_1,
+      names_to = "COVARIATE_2",
+      values_to = "SPEARMAN_RHO"
+    ) %>%
+    mutate(DATA_SCALE = data_scale, .before = 1)
+}
+
+covariate_correlation_long <- bind_rows(
+  make_correlation_long(
+    subject_covariates,
+    raw_covariate_columns,
+    "raw"
+  ),
+  make_correlation_long(
+    subject_covariates,
+    model_scale_columns,
+    "model_scale"
+  )
+)
+
+write_csv(
+  covariate_correlation_long,
+  file.path(tables_dir, "oral_covariate_spearman_correlation_matrices.csv")
+)
+
+p_covariate_correlation <- covariate_correlation_long %>%
   ggplot(
     aes(
-      x = COVARIATE,
-      y = SCENARIO,
+      x = COVARIATE_2,
+      y = COVARIATE_1,
       fill = SPEARMAN_RHO
     )
   ) +
   geom_tile() +
   geom_text(
     aes(label = sprintf("%.2f", SPEARMAN_RHO)),
-    size = 3.2
+    size = 3
   ) +
-  facet_wrap(~ CL_DEFINITION) +
+  facet_wrap(~ DATA_SCALE) +
   scale_fill_gradient2(
     limits = c(-1, 1),
     midpoint = 0
   ) +
+  coord_equal() +
   labs(
-    title = "True CL-Covariate Correlation by Scenario",
-    subtitle = "Spearman correlations",
+    title = "Oral Covariate Correlation Matrices",
+    subtitle = "Spearman correlations on raw and model-transformed scales",
     x = NULL,
-    y = "Scenario",
+    y = NULL,
     fill = "Spearman\nrho"
   ) +
   theme_bw() +
   theme(
-    axis.text.x = element_text(
-      angle = 45,
-      hjust = 1
-    )
+    axis.text.x = element_text(angle = 45, hjust = 1)
   )
 
-print(p_true_cl_correlation)
+print(p_covariate_correlation)
 
 ggsave(
-  file.path(
+  filename = file.path(
     figures_dir,
-    "oral_cl_truth_correlation_by_scenario.png"
+    "oral_covariate_spearman_correlation_matrices.png"
   ),
-  p_true_cl_correlation,
-  width = 10,
-  height = 7,
-  dpi = 300
-)
-```
-
-# True CL relationship plots
-
-```{r true-cl-relationship-plots, fig.width=11, fig.height=8}
-continuous_cl_plot_data <- scenario_subject_truth %>%
-  select(
-    SCENARIO,
-    ID,
-    CL_TYP,
-    WT,
-    CRCL,
-    ALB,
-    AGE
-  ) %>%
-  pivot_longer(
-    cols = c(WT, CRCL, ALB, AGE),
-    names_to = "COVARIATE",
-    values_to = "COVARIATE_VALUE"
-  )
-
-p_true_cl_continuous <- ggplot(
-  continuous_cl_plot_data,
-  aes(
-    x = COVARIATE_VALUE,
-    y = log(CL_TYP)
-  )
-) +
-  geom_point(alpha = 0.55) +
-  geom_smooth(
-    method = "lm",
-    se = FALSE
-  ) +
-  facet_grid(
-    SCENARIO ~ COVARIATE,
-    scales = "free_x"
-  ) +
-  labs(
-    title = "True Typical CL versus Continuous Covariates",
-    x = "Covariate value",
-    y = "log(True Typical CL)"
-  ) +
-  theme_bw()
-
-print(p_true_cl_continuous)
-
-ggsave(
-  file.path(
-    figures_dir,
-    "oral_cl_true_relationships_continuous.png"
-  ),
-  p_true_cl_continuous,
-  width = 11,
-  height = 8,
-  dpi = 300
-)
-
-p_true_cl_sex <- ggplot(
-  scenario_subject_truth,
-  aes(
-    x = SEX,
-    y = log(CL_TYP)
-  )
-) +
-  geom_boxplot() +
-  geom_jitter(
-    width = 0.15,
-    alpha = 0.45
-  ) +
-  facet_wrap(~ SCENARIO) +
-  labs(
-    title = "True Typical CL by Sex",
-    x = "Sex",
-    y = "log(True Typical CL)"
-  ) +
-  theme_bw()
-
-print(p_true_cl_sex)
-
-ggsave(
-  file.path(
-    figures_dir,
-    "oral_cl_true_relationship_sex.png"
-  ),
-  p_true_cl_sex,
-  width = 10,
+  plot = p_covariate_correlation,
+  width = 12,
   height = 6,
   dpi = 300
 )
 ```
 
-# Prepare nlmixr2 datasets
+```{r design-diagnostics}
+model_column_lookup <- c(
+  WT = "WT_LOG",
+  CRCL = "CRCL_LOG",
+  AGE = "AGE_LOG",
+  ALB = "ALB_LOG",
+  SEX_MALE = "SEX_MALE"
+)
 
-```{r prepare-nlmixr-datasets}
-prepare_nlmixr_data <- function(
-  simulated_data,
-  dose_amount
-) {
-  subject_data <- simulated_data %>%
-    arrange(ID, time) %>%
-    group_by(ID) %>%
-    slice(1) %>%
-    ungroup()
+design_plan <- tibble(
+  DESIGN_ID = c(
+    "WT_CRCL",
+    "WT_AGE",
+    "CRCL_AGE",
+    "WT_CRCL_AGE",
+    "ALL_SINGLE_CANDIDATES"
+  ),
+  COVARIATES = list(
+    c("WT", "CRCL"),
+    c("WT", "AGE"),
+    c("CRCL", "AGE"),
+    c("WT", "CRCL", "AGE"),
+    single_covariates
+  )
+)
 
-  dose_records <- subject_data %>%
-    transmute(
-      ID = as.integer(ID),
-      TIME = 0,
-      DV = NA_real_,
-      AMT = dose_amount,
-      EVID = 1L,
-      CMT = 1L,
-      MDV = 1L,
-      AGE = as.numeric(AGE),
-      SEX_MALE = as.numeric(SEX_MALE),
-      WT = as.numeric(WT),
-      CRCL = as.numeric(CRCL),
-      ECOG1 = as.numeric(ECOG1),
-      ALB = as.numeric(ALB)
+design_vif <- map2_dfr(
+  design_plan$DESIGN_ID,
+  design_plan$COVARIATES,
+  function(design_id, covariates) {
+    model_columns <- unname(
+      model_column_lookup[covariates]
     )
 
-  observation_records <- simulated_data %>%
-    transmute(
-      ID = as.integer(ID),
-      TIME = as.numeric(time),
-      DV = as.numeric(DV),
-      AMT = 0,
-      EVID = 0L,
-      CMT = 2L,
-      MDV = 0L,
-      AGE = as.numeric(AGE),
-      SEX_MALE = as.numeric(SEX_MALE),
-      WT = as.numeric(WT),
-      CRCL = as.numeric(CRCL),
-      ECOG1 = as.numeric(ECOG1),
-      ALB = as.numeric(ALB)
+    calculate_vif(
+      data = subject_covariates,
+      columns = model_columns,
+      design_id = design_id
+    ) %>%
+      mutate(
+        ORIGINAL_COVARIATE = names(
+          model_column_lookup
+        )[match(COVARIATE, model_column_lookup)]
+      )
+  }
+)
+
+design_condition <- map2_dfr(
+  design_plan$DESIGN_ID,
+  design_plan$COVARIATES,
+  function(design_id, covariates) {
+    model_columns <- unname(
+      model_column_lookup[covariates]
     )
 
-  bind_rows(
-    dose_records,
-    observation_records
-  ) %>%
-    arrange(
-      ID,
-      TIME,
-      desc(EVID)
-    )
-}
-
-pk_data_by_scenario <- purrr::imap(
-  scenario_objects,
-  function(scenario_object, scenario_id) {
-    pk_data <- prepare_nlmixr_data(
-      simulated_data = scenario_object$simulated_data,
-      dose_amount = dose_amount
-    )
-
-    write_csv(
-      pk_data,
-      file.path(
-        scenario_data_dir,
-        paste0(scenario_id, "_oral_2cmt_nlmixr_data.csv")
+    tibble(
+      DESIGN_ID = design_id,
+      COVARIATES = paste(covariates, collapse = ";"),
+      DESIGN_CONDITION_NUMBER = calculate_design_condition(
+        data = subject_covariates,
+        columns = model_columns
       )
     )
-
-    pk_data
   }
+)
+
+design_diagnostics <- design_vif %>%
+  left_join(
+    design_condition,
+    by = "DESIGN_ID"
+  )
+
+write_csv(
+  design_diagnostics,
+  file.path(tables_dir, "oral_covariate_design_diagnostics.csv")
+)
+
+kable(
+  design_diagnostics,
+  digits = 3,
+  caption = "Model-Scale Covariate Design Diagnostics"
 )
 ```
 
-# Model-builder and fit helpers
+# Optional truth-signal correlations
 
-The sensitivity model matches the selected Oral base-model structure: Oral
-2CMT, first-order absorption, proportional residual error, and IIV on CL and
-Vc. Candidate effects are tested on CL only.
+The validated synthetic cohort contains subject-level generating parameters.
+These correlations are descriptive and are not used as a substitute for model
+fit diagnostics.
 
-```{r model-and-fit-helpers}
-candidate_specifications <- tribble(
-  ~COVARIATE, ~PARAMETER_NAME, ~INI_LINE,                         ~MODEL_TERM,
-  "WT",       "theta_wt",      "theta_wt <- c(-3, 0, 3)",        "theta_wt * log(WT / 70)",
-  "CRCL",     "theta_crcl",    "theta_crcl <- c(-3, 0, 3)",      "theta_crcl * log(CRCL / 90)",
-  "ALB",      "theta_alb",     "theta_alb <- c(-3, 0, 3)",       "theta_alb * log(ALB / 3.8)",
-  "SEX",      "theta_sex",     "theta_sex <- c(-2, 0, 2)",       "theta_sex * SEX_MALE",
-  "AGE",      "theta_age",     "theta_age <- c(-3, 0, 3)",       "theta_age * log(AGE / 65)"
+```{r truth-signal-correlations}
+if (any(is.finite(subject_covariates$TRUE_CL))) {
+  truth_signal_correlations <- map_dfr(
+    raw_covariate_columns,
+    function(covariate_name) {
+      bootstrap_correlation(
+        x = subject_covariates[[covariate_name]],
+        y = log(subject_covariates$TRUE_CL),
+        method = "spearman",
+        n_boot = correlation_bootstrap_replicates,
+        seed = analysis_seed + match(
+          covariate_name,
+          raw_covariate_columns
+        )
+      ) %>%
+        mutate(
+          COVARIATE = covariate_name,
+          TARGET = "log(TRUE_CL)",
+          .before = 1
+        )
+    }
+  )
+} else {
+  truth_signal_correlations <- tibble(
+    COVARIATE = character(),
+    TARGET = character(),
+    METHOD = character(),
+    N_SUBJECTS = integer(),
+    CORRELATION = numeric(),
+    BOOTSTRAP_MEDIAN = numeric(),
+    BOOTSTRAP_LOWER_95 = numeric(),
+    BOOTSTRAP_UPPER_95 = numeric(),
+    SIGN_STABILITY = numeric(),
+    N_BOOT_REQUESTED = integer(),
+    N_BOOT_VALID = integer()
+  )
+}
+
+write_csv(
+  truth_signal_correlations,
+  file.path(tables_dir, "oral_true_cl_covariate_correlations.csv")
+)
+
+kable(
+  truth_signal_correlations,
+  digits = 3,
+  caption = "Descriptive True-CL Covariate Correlations"
+)
+```
+
+# Candidate and joint model plan
+
+```{r model-plan}
+model_plan <- tibble(
+  FIT_ID = c(
+    "BASE",
+    "WT",
+    "CRCL",
+    "AGE",
+    "ALB",
+    "SEX",
+    "WT_CRCL",
+    "WT_AGE",
+    "CRCL_AGE",
+    "WT_CRCL_AGE"
+  ),
+  INCLUDED_COVARIATES = list(
+    character(),
+    "WT",
+    "CRCL",
+    "AGE",
+    "ALB",
+    "SEX_MALE",
+    c("WT", "CRCL"),
+    c("WT", "AGE"),
+    c("CRCL", "AGE"),
+    c("WT", "CRCL", "AGE")
+  )
+) %>%
+  mutate(
+    INCLUDED_COVARIATES_TEXT = map_chr(
+      INCLUDED_COVARIATES,
+      ~ if (length(.x) == 0L) {
+        "NONE"
+      } else {
+        paste(.x, collapse = ";")
+      }
+    ),
+    N_COVARIATES = map_int(
+      INCLUDED_COVARIATES,
+      length
+    )
+  )
+
+write_csv(
+  model_plan %>% select(-INCLUDED_COVARIATES),
+  file.path(tables_dir, "oral_covariate_model_plan.csv")
+)
+
+kable(
+  model_plan %>% select(-INCLUDED_COVARIATES),
+  caption = "Oral Covariate Stability Model Plan"
+)
+```
+
+# Build Oral CL covariate models
+
+Candidate models use the same structural model, proportional residual-error
+model, and IIV locations as the validated Oral base model. Candidate continuous
+covariates use median-centered log-linear power terms.
+
+```{r model-builder}
+base_fixed_effects <- safe_fixef(base_fit)
+base_omega_matrix <- safe_omega(base_fit)
+
+initial_values <- list(
+  tka = safe_named_value(
+    base_fixed_effects,
+    c("tka"),
+    log(0.84)
+  ),
+  tcl = safe_named_value(
+    base_fixed_effects,
+    c("tcl"),
+    log(5.2)
+  ),
+  tvc = safe_named_value(
+    base_fixed_effects,
+    c("tvc"),
+    log(18.9)
+  ),
+  tq = safe_named_value(
+    base_fixed_effects,
+    c("tq"),
+    log(3.2)
+  ),
+  tvp = safe_named_value(
+    base_fixed_effects,
+    c("tvp"),
+    log(29.4)
+  ),
+  prop_sd = safe_named_value(
+    base_fixed_effects,
+    c("prop.sd", "propsd"),
+    0.16
+  ),
+  omega_cl = safe_omega_variance(
+    base_omega_matrix,
+    "eta.cl",
+    0.05
+  ),
+  omega_vc = safe_omega_variance(
+    base_omega_matrix,
+    "eta.vc",
+    0.25
+  )
+)
+
+candidate_specifications <- tibble(
+  COVARIATE = c(
+    "WT",
+    "CRCL",
+    "AGE",
+    "ALB",
+    "SEX_MALE"
+  ),
+  THETA_NAME = c(
+    "theta_wt",
+    "theta_crcl",
+    "theta_age",
+    "theta_alb",
+    "theta_sex"
+  ),
+  MODEL_TERM = c(
+    "theta_wt * WT_LOG",
+    "theta_crcl * CRCL_LOG",
+    "theta_age * AGE_LOG",
+    "theta_alb * ALB_LOG",
+    "theta_sex * SEX_MALE"
+  )
 )
 
 write_csv(
   candidate_specifications,
-  file.path(tables_dir, "oral_cl_sensitivity_candidate_specifications.csv")
+  file.path(tables_dir, "oral_covariate_candidate_specifications.csv")
 )
 
-build_oral_cl_model <- function(included_covariates = character()) {
-  included_covariates <- sort(unique(included_covariates))
+numeric_literal <- function(x) {
+  format(
+    as.numeric(x),
+    scientific = FALSE,
+    digits = 16,
+    trim = TRUE
+  )
+}
+
+build_oral_covariate_model <- function(included_covariates) {
+  included_covariates <- unique(included_covariates)
 
   unknown_covariates <- setdiff(
     included_covariates,
     candidate_specifications$COVARIATE
   )
 
-  if (length(unknown_covariates) > 0) {
+  if (length(unknown_covariates) > 0L) {
     stop(
-      "Unknown model covariates: ",
+      "Unknown covariates requested for model construction: ",
       paste(unknown_covariates, collapse = ", ")
     )
   }
@@ -1023,42 +1524,63 @@ build_oral_cl_model <- function(included_covariates = character()) {
   selected_specs <- candidate_specifications %>%
     filter(COVARIATE %in% included_covariates)
 
-  covariate_ini_lines <- selected_specs$INI_LINE
-  covariate_terms <- selected_specs$MODEL_TERM
+theta_ini_lines <- if (nrow(selected_specs) > 0L) {
+  purrr::map2_chr(
+    selected_specs$THETA_NAME,
+    selected_specs$COVARIATE,
+    function(theta_name, covariate_name) {
+      if (identical(covariate_name, "SEX_MALE")) {
+        paste0(
+          "    ",
+          theta_name,
+          " <- c(-1.5, 0.01, 1.5)"
+        )
+      } else {
+        paste0(
+          "    ",
+          theta_name,
+          " <- c(-3, 0, 3)"
+        )
+      }
+    }
+  )
+} else {
+  character()
+}
 
-  cl_linear_predictor <- paste(
-    c(
-      "tcl",
-      covariate_terms,
-      "eta.cl"
-    ),
+  cl_predictor_terms <- c(
+    "tcl",
+    selected_specs$MODEL_TERM,
+    "eta.cl"
+  )
+
+  cl_predictor <- paste(
+    cl_predictor_terms,
     collapse = " + "
   )
 
   model_text <- paste0(
     "function() {\n",
     "  ini({\n",
-    "    tka <- c(-2.302585, 0, 1.609438)\n",
-    "    tcl <- c(-0.693147, 1.609438, 3.218876)\n",
-    "    tvc <- c(0.693147, 2.995732, 4.605170)\n",
-    "    tq <- c(-1.609438, 1.098612, 2.995732)\n",
-    "    tvp <- c(1.098612, 3.401197, 5.298317)\n",
-    if (length(covariate_ini_lines) > 0) {
-      paste0(
-        "    ",
-        paste(covariate_ini_lines, collapse = "\n    "),
-        "\n"
-      )
+    "    tka <- ", numeric_literal(initial_values$tka), "\n",
+    "    tcl <- ", numeric_literal(initial_values$tcl), "\n",
+    "    tvc <- ", numeric_literal(initial_values$tvc), "\n",
+    "    tq <- ", numeric_literal(initial_values$tq), "\n",
+    "    tvp <- ", numeric_literal(initial_values$tvp), "\n",
+    if (length(theta_ini_lines) > 0L) {
+      paste0(paste(theta_ini_lines, collapse = "\n"), "\n")
     } else {
       ""
     },
-    "    eta.cl ~ 0.04\n",
-    "    eta.vc ~ 0.04\n",
-    "    prop.sd <- c(0.001, 0.15, 1)\n",
+    "    eta.cl ~ ", numeric_literal(initial_values$omega_cl), "\n",
+    "    eta.vc ~ ", numeric_literal(initial_values$omega_vc), "\n",
+    "    prop.sd <- c(0.001, ",
+    numeric_literal(initial_values$prop_sd),
+    ", 2)\n",
     "  })\n",
     "  model({\n",
     "    KA <- exp(tka)\n",
-    "    CL <- exp(", cl_linear_predictor, ")\n",
+    "    CL <- exp(", cl_predictor, ")\n",
     "    Vc <- exp(tvc + eta.vc)\n",
     "    Q <- exp(tq)\n",
     "    Vp <- exp(tvp)\n",
@@ -1074,97 +1596,118 @@ build_oral_cl_model <- function(included_covariates = character()) {
     "}"
   )
 
-  eval(parse(text = model_text))
-}
-
-make_file_safe <- function(x) {
-  x %>%
-    stringr::str_replace_all("[^A-Za-z0-9_]+", "_") %>%
-    stringr::str_replace_all("_+", "_") %>%
-    stringr::str_replace_all("^_|_$", "")
-}
-
-safe_objf <- function(fit) {
-  if (inherits(fit, "sensitivity_failed_fit")) {
-    return(NA_real_)
-  }
-
-  value <- tryCatch(
-    {
-      if (!is.null(fit$objf)) {
-        as.numeric(fit$objf)
-      } else if (!is.null(fit$objective)) {
-        as.numeric(fit$objective)
-      } else {
-        NA_real_
-      }
-    },
-    error = function(e) NA_real_
-  )
-
-  if (length(value) == 0 || !is.finite(value[[1]])) {
-    return(NA_real_)
-  }
-
-  value[[1]]
-}
-
-safe_fixef <- function(fit) {
-  if (inherits(fit, "sensitivity_failed_fit")) {
-    return(numeric())
-  }
-
-  tryCatch(
-    fixef(fit),
-    error = function(e) numeric()
+  list(
+    model = eval(parse(text = model_text)),
+    model_text = model_text
   )
 }
 
-fit_or_load_model <- function(
-  scenario_id,
-  pk_data,
-  included_covariates,
-  overwrite_cached_fits = FALSE
+focei_control <- foceiControl(
+  print = 1,
+  maxOuterIterations = 5000,
+  maxInnerIterations = 1000,
+  seed = model_fit_seed
+)
+```
+
+```{r}
+required_objects <- c(
+  "base_fit",
+  "pk_data",
+  "initial_values",
+  "candidate_specifications",
+  "build_oral_covariate_model",
+  "focei_control",
+  "safe_fit_stat",
+  "extract_convergence_code"
+)
+
+object_check <- tibble::tibble(
+  OBJECT = required_objects,
+  EXISTS = vapply(
+    required_objects,
+    exists,
+    logical(1),
+    inherits = TRUE
+  )
+)
+
+object_check
+```
+
+```{r}
+missing_required_objects <- object_check %>%
+  dplyr::filter(!EXISTS) %>%
+  dplyr::pull(OBJECT)
+
+if (length(missing_required_objects) > 0L) {
+  stop(
+    "Required workflow objects are missing: ",
+    paste(
+      missing_required_objects,
+      collapse = ", "
+    ),
+    ". Run the upstream Rmd chunks through model-builder."
+  )
+}
+```
+
+# Fit or load candidate models
+
+```{r fit-models}
+fit_or_load_candidate <- function(
+    fit_id,
+    included_covariates,
+    overwrite = FALSE
 ) {
-  included_covariates <- sort(unique(included_covariates))
-
-  model_label <- if (length(included_covariates) == 0) {
-    "BASE"
-  } else {
-    paste(included_covariates, collapse = "_")
-  }
-
-  fit_file <- file.path(
-    fits_dir,
-    paste0(
-      scenario_id,
-      "__",
-      make_file_safe(model_label),
-      ".rds"
-    )
-  )
-
-  if (file.exists(fit_file) && !overwrite_cached_fits) {
-    fit <- readRDS(fit_file)
-
+  if (identical(fit_id, "BASE")) {
     return(
       list(
-        fit = fit,
-        fit_file = fit_file,
-        loaded_from_cache = TRUE
+        fit = base_fit,
+        fit_file = base_fit_file,
+        model_file = NA_character_,
+        loaded_from_cache = TRUE,
+        runtime_minutes = NA_real_
       )
     )
   }
 
-  model_function <- build_oral_cl_model(
+  fit_file <- file.path(
+    fits_dir,
+    paste0("oral_covariate_stability__", fit_id, ".rds")
+  )
+
+  model_file <- file.path(
+    logs_dir,
+    paste0("oral_covariate_stability__", fit_id, "__model.txt")
+  )
+
+  if (file.exists(fit_file) && !overwrite) {
+    return(
+      list(
+        fit = readRDS(fit_file),
+        fit_file = fit_file,
+        model_file = model_file,
+        loaded_from_cache = TRUE,
+        runtime_minutes = NA_real_
+      )
+    )
+  }
+
+  built_model <- build_oral_covariate_model(
     included_covariates = included_covariates
   )
 
-  started_at <- Sys.time()
+  writeLines(
+    built_model$model_text,
+    model_file
+  )
+
+  start_time <- Sys.time()
 
   fit <- tryCatch(
     nlmixr2(
-      model_function,
+      built_model$model,
       data = pk_data,
       est = "focei",
       control = focei_control
@@ -1172,18 +1715,16 @@ fit_or_load_model <- function(
     error = function(e) {
       structure(
         list(error = conditionMessage(e)),
-        class = "sensitivity_failed_fit"
+        class = "covariate_stability_failed_fit"
       )
     }
   )
 
-  finished_at <- Sys.time()
-
-  attr(fit, "sensitivity_runtime_seconds") <- as.numeric(
+  runtime_minutes <- as.numeric(
     difftime(
-      finished_at,
-      started_at,
-      units = "secs"
+      Sys.time(),
+      start_time,
+      units = "mins"
     )
   )
 
@@ -1192,872 +1733,1111 @@ fit_or_load_model <- function(
   list(
     fit = fit,
     fit_file = fit_file,
-    loaded_from_cache = FALSE
+    model_file = model_file,
+    loaded_from_cache = FALSE,
+    runtime_minutes = runtime_minutes
   )
 }
 
-summarize_fit <- function(
-  fit_result,
-  scenario_id,
-  included_covariates
+model_results <- vector(
+  mode = "list",
+  length = nrow(model_plan)
+)
+
+names(model_results) <- model_plan$FIT_ID
+
+for (model_index in seq_len(nrow(model_plan))) {
+  fit_id <- model_plan$FIT_ID[[model_index]]
+  included_covariates <- model_plan$INCLUDED_COVARIATES[[model_index]]
+
+  if (!run_model_fits && fit_id != "BASE") {
+    next
+  }
+
+  cat(
+    "Processing fit:",
+    fit_id,
+    "with covariates:",
+    if (length(included_covariates) == 0L) {
+      "NONE"
+    } else {
+      paste(included_covariates, collapse = ", ")
+    },
+    "\n"
+  )
+
+  model_results[[fit_id]] <- fit_or_load_candidate(
+    fit_id = fit_id,
+    included_covariates = included_covariates,
+    overwrite = overwrite_cached_fits
+  )
+}
+```
+
+# Fit validity and numerical diagnostics
+
+```{r fit-diagnostics}
+summarize_fit_diagnostics <- function(
+    fit_id,
+    included_covariates,
+    fit_result
 ) {
+  if (is.null(fit_result)) {
+    return(
+      tibble(
+        FIT_ID = fit_id,
+        INCLUDED_COVARIATES = paste(
+          included_covariates,
+          collapse = ";"
+        ),
+        FIT_OBJECT_OK = FALSE,
+        ERROR = "Fit was not run or loaded.",
+        OBJF = NA_real_,
+        AIC = NA_real_,
+        BIC = NA_real_,
+        DELTA_OFV_VS_BASE = NA_real_,
+        CONVERGENCE_CODE = NA_real_,
+        CONVERGENCE_OK = FALSE,
+        COVARIANCE_AVAILABLE = FALSE,
+        COVARIANCE_FINITE = FALSE,
+        COVARIANCE_POSITIVE_DEFINITE = FALSE,
+        COVARIANCE_OK = FALSE,
+        FIT_CONDITION_NUMBER = NA_real_,
+        COVARIANCE_CORRELATION_CONDITION_NUMBER = NA_real_,
+        FIT_EVALUABLE = FALSE,
+        RUNTIME_MINUTES = NA_real_,
+        LOADED_FROM_CACHE = FALSE,
+        FIT_FILE = NA_character_,
+        MODEL_FILE = NA_character_
+      )
+    )
+  }
+
   fit <- fit_result$fit
-  fixed_effects <- safe_fixef(fit)
+  object_ok <- !inherits(
+    fit,
+    "covariate_stability_failed_fit"
+  )
+
+  convergence_code <- if (object_ok) {
+    extract_convergence_code(fit)
+  } else {
+    NA_real_
+  }
+
+  convergence_ok <- if (is.finite(convergence_code)) {
+    convergence_code == 0
+  } else {
+    object_ok
+  }
+
+  covariance_summary <- if (object_ok) {
+    covariance_diagnostics(fit)
+  } else {
+    covariance_diagnostics(
+      structure(
+        list(error = "failed"),
+        class = "covariate_stability_failed_fit"
+      )
+    )
+  }
+
+  objf <- safe_fit_stat(fit, "objf")
+  base_objf <- safe_fit_stat(base_fit, "objf")
+
+  fit_evaluable <- (
+    object_ok &&
+    is.finite(objf) &&
+    convergence_ok &&
+    covariance_summary$COVARIANCE_OK[[1]]
+  )
 
   tibble(
-    SCENARIO = scenario_id,
-    INCLUDED_COVARIATES = if (
-      length(included_covariates) == 0
-    ) {
-      "BASE"
+    FIT_ID = fit_id,
+    INCLUDED_COVARIATES = if (length(included_covariates) == 0L) {
+      "NONE"
     } else {
-      paste(sort(included_covariates), collapse = ";")
+      paste(included_covariates, collapse = ";")
     },
-    FIT_SUCCESS = !inherits(fit, "sensitivity_failed_fit"),
-    ERROR = if (inherits(fit, "sensitivity_failed_fit")) {
+    FIT_OBJECT_OK = object_ok,
+    ERROR = if (inherits(fit, "covariate_stability_failed_fit")) {
       fit$error
     } else {
       NA_character_
     },
-    OBJF = safe_objf(fit),
-    RUNTIME_SECONDS = tryCatch(
-      as.numeric(attr(fit, "sensitivity_runtime_seconds")),
-      error = function(e) NA_real_
-    ),
+    OBJF = objf,
+    AIC = safe_fit_stat(fit, "aic"),
+    BIC = safe_fit_stat(fit, "bic"),
+    DELTA_OFV_VS_BASE = if (
+      is.finite(base_objf) &&
+      is.finite(objf)
+    ) {
+      base_objf - objf
+    } else {
+      NA_real_
+    },
+    CONVERGENCE_CODE = convergence_code,
+    CONVERGENCE_OK = convergence_ok,
+    COVARIANCE_AVAILABLE = covariance_summary$COVARIANCE_AVAILABLE[[1]],
+    COVARIANCE_FINITE = covariance_summary$COVARIANCE_FINITE[[1]],
+    COVARIANCE_POSITIVE_DEFINITE = covariance_summary$COVARIANCE_POSITIVE_DEFINITE[[1]],
+    COVARIANCE_OK = covariance_summary$COVARIANCE_OK[[1]],
+    FIT_CONDITION_NUMBER = extract_fit_condition_number(fit),
+    COVARIANCE_CORRELATION_CONDITION_NUMBER = covariance_summary$COVARIANCE_CORRELATION_CONDITION_NUMBER[[1]],
+    FIT_EVALUABLE = fit_evaluable,
+    RUNTIME_MINUTES = fit_result$runtime_minutes,
     LOADED_FROM_CACHE = fit_result$loaded_from_cache,
     FIT_FILE = fit_result$fit_file,
-    THETA_WT = if ("theta_wt" %in% names(fixed_effects)) {
-      as.numeric(fixed_effects[["theta_wt"]])
-    } else {
-      NA_real_
-    },
-    THETA_CRCL = if ("theta_crcl" %in% names(fixed_effects)) {
-      as.numeric(fixed_effects[["theta_crcl"]])
-    } else {
-      NA_real_
-    },
-    THETA_ALB = if ("theta_alb" %in% names(fixed_effects)) {
-      as.numeric(fixed_effects[["theta_alb"]])
-    } else {
-      NA_real_
-    },
-    THETA_SEX = if ("theta_sex" %in% names(fixed_effects)) {
-      as.numeric(fixed_effects[["theta_sex"]])
-    } else {
-      NA_real_
-    },
-    THETA_AGE = if ("theta_age" %in% names(fixed_effects)) {
-      as.numeric(fixed_effects[["theta_age"]])
-    } else {
-      NA_real_
-    }
+    MODEL_FILE = fit_result$model_file
   )
 }
+
+fit_diagnostics <- pmap_dfr(
+  list(
+    model_plan$FIT_ID,
+    model_plan$INCLUDED_COVARIATES,
+    model_results
+  ),
+  summarize_fit_diagnostics
+)
+
+write_csv(
+  fit_diagnostics,
+  file.path(tables_dir, "oral_covariate_fit_diagnostics.csv")
+)
+
+kable(
+  fit_diagnostics,
+  digits = 3,
+  caption = "Covariate Model Fit and Numerical Diagnostics"
+)
 ```
 
-# Fit base models and extract ETA_CL
+# Fixed-effect estimates and uncertainty
 
-```{r fit-base-models-and-extract-etas}
-base_fit_results <- list()
-base_fit_summaries <- tibble()
-base_eta_data <- tibble()
-
-normalize_eta_name <- function(x) {
-  gsub(
-    "[^a-z0-9]",
-    "",
-    tolower(as.character(x))
-  )
-}
-
-find_eta_column <- function(data_names, requested_name) {
-  match_position <- match(
-    normalize_eta_name(requested_name),
-    normalize_eta_name(data_names)
-  )
-
-  if (is.na(match_position)) {
-    return(NA_character_)
-  }
-
-  data_names[[match_position]]
-}
-
-if (run_model_fits) {
-  for (scenario_id in names(pk_data_by_scenario)) {
-    cat("Fitting base model for", scenario_id, "\n")
-
-    base_fit_result <- fit_or_load_model(
-      scenario_id = scenario_id,
-      pk_data = pk_data_by_scenario[[scenario_id]],
-      included_covariates = character(),
-      overwrite_cached_fits = overwrite_cached_fits
-    )
-
-    base_fit_results[[scenario_id]] <- base_fit_result
-
-    base_fit_summaries <- bind_rows(
-      base_fit_summaries,
-      summarize_fit(
-        fit_result = base_fit_result,
-        scenario_id = scenario_id,
-        included_covariates = character()
-      )
-    )
-
-    if (!inherits(base_fit_result$fit, "sensitivity_failed_fit")) {
-      fit_table <- tryCatch(
-        as_tibble(base_fit_result$fit),
-        error = function(e) tibble()
-      )
-
-      eta_cl_column <- find_eta_column(
-        names(fit_table),
-        "eta.cl"
-      )
-
-      if (
-        nrow(fit_table) > 0 &&
-        !is.na(eta_cl_column) &&
-        "ID" %in% names(fit_table)
-      ) {
-        scenario_eta <- fit_table %>%
-          transmute(
-            ID = as.integer(ID),
-            ETA_CL_BASE = suppressWarnings(
-              as.numeric(.data[[eta_cl_column]])
-            )
-          ) %>%
-          filter(!is.na(ID)) %>%
-          distinct(ID, .keep_all = TRUE) %>%
-          left_join(
-            scenario_objects[[scenario_id]]$subject_truth %>%
-              select(
-                ID,
-                WT,
-                CRCL,
-                ALB,
-                AGE,
-                SEX,
-                SEX_MALE,
-                ECOG1,
-                CL_TYP,
-                CL,
-                ETA_CL_TRUE
-              ),
-            by = "ID"
-          ) %>%
-          mutate(SCENARIO = scenario_id)
-
-        base_eta_data <- bind_rows(
-          base_eta_data,
-          scenario_eta
-        )
-      }
-    }
-  }
-
-  write_csv(
-    base_fit_summaries,
-    file.path(tables_dir, "oral_cl_sensitivity_base_fit_summary.csv")
-  )
-
-  write_csv(
-    base_eta_data,
-    file.path(tables_dir, "oral_cl_sensitivity_base_eta_data.csv")
-  )
-
-  kable(
-    base_fit_summaries,
-    digits = 4,
-    caption = "Base Model Fit Summary"
-  )
-} else {
-  cat("Model fitting disabled; base ETA diagnostics skipped.\n")
-}
-```
-
-# Base-model ETA_CL correlations
-
-```{r base-eta-correlation-analysis, fig.width=10, fig.height=7}
-if (run_model_fits && nrow(base_eta_data) > 0) {
-  eta_correlation_summary <- base_eta_data %>%
-    group_by(SCENARIO) %>%
-    summarise(
-      WT = cor(ETA_CL_BASE, WT, method = "spearman", use = "complete.obs"),
-      CRCL = cor(ETA_CL_BASE, CRCL, method = "spearman", use = "complete.obs"),
-      ALB = cor(ETA_CL_BASE, ALB, method = "spearman", use = "complete.obs"),
-      AGE = cor(ETA_CL_BASE, AGE, method = "spearman", use = "complete.obs"),
-      SEX = cor(ETA_CL_BASE, SEX_MALE, method = "spearman", use = "complete.obs"),
-      ECOG = cor(ETA_CL_BASE, ECOG1, method = "spearman", use = "complete.obs"),
-      .groups = "drop"
-    ) %>%
-    pivot_longer(
-      cols = -SCENARIO,
-      names_to = "COVARIATE",
-      values_to = "SPEARMAN_RHO"
-    )
-
-  write_csv(
-    eta_correlation_summary,
-    file.path(tables_dir, "oral_cl_base_eta_correlation_by_scenario.csv")
-  )
-
-  p_eta_correlation <- ggplot(
-    eta_correlation_summary,
-    aes(
-      x = COVARIATE,
-      y = SCENARIO,
-      fill = SPEARMAN_RHO
-    )
-  ) +
-    geom_tile() +
-    geom_text(
-      aes(label = sprintf("%.2f", SPEARMAN_RHO)),
-      size = 3.5
-    ) +
-    scale_fill_gradient2(
-      limits = c(-1, 1),
-      midpoint = 0
-    ) +
-    labs(
-      title = "Base-Model ETA_CL Correlation by Scenario",
-      subtitle = "Spearman correlations before CL covariates are added",
-      x = NULL,
-      y = "Scenario",
-      fill = "Spearman\nrho"
-    ) +
-    theme_bw()
-
-  print(p_eta_correlation)
-
-  ggsave(
-    file.path(
-      figures_dir,
-      "oral_cl_base_eta_correlation_heatmap.png"
-    ),
-    p_eta_correlation,
-    width = 10,
-    height = 7,
-    dpi = 300
-  )
-
-  eta_continuous_plot_data <- base_eta_data %>%
-    select(
-      SCENARIO,
-      ID,
-      ETA_CL_BASE,
-      WT,
-      CRCL,
-      ALB,
-      AGE
-    ) %>%
-    pivot_longer(
-      cols = c(WT, CRCL, ALB, AGE),
-      names_to = "COVARIATE",
-      values_to = "COVARIATE_VALUE"
-    )
-
-  p_eta_continuous <- ggplot(
-    eta_continuous_plot_data,
-    aes(
-      x = COVARIATE_VALUE,
-      y = ETA_CL_BASE
-    )
-  ) +
-    geom_point(alpha = 0.55) +
-    geom_smooth(
-      method = "lm",
-      se = FALSE
-    ) +
-    facet_grid(
-      SCENARIO ~ COVARIATE,
-      scales = "free_x"
-    ) +
-    geom_hline(
-      yintercept = 0,
-      linetype = "dashed"
-    ) +
-    labs(
-      title = "Base-Model ETA_CL versus Continuous Covariates",
-      x = "Covariate value",
-      y = "Base-model ETA_CL"
-    ) +
-    theme_bw()
-
-  print(p_eta_continuous)
-
-  ggsave(
-    file.path(
-      figures_dir,
-      "oral_cl_base_eta_relationships_continuous.png"
-    ),
-    p_eta_continuous,
-    width = 11,
-    height = 8,
-    dpi = 300
-  )
-
-  p_eta_sex <- ggplot(
-    base_eta_data,
-    aes(
-      x = SEX,
-      y = ETA_CL_BASE
-    )
-  ) +
-    geom_boxplot() +
-    geom_jitter(
-      width = 0.15,
-      alpha = 0.45
-    ) +
-    facet_wrap(~ SCENARIO) +
-    geom_hline(
-      yintercept = 0,
-      linetype = "dashed"
-    ) +
-    labs(
-      title = "Base-Model ETA_CL by Sex",
-      x = "Sex",
-      y = "Base-model ETA_CL"
-    ) +
-    theme_bw()
-
-  print(p_eta_sex)
-
-  ggsave(
-    file.path(
-      figures_dir,
-      "oral_cl_base_eta_relationship_sex.png"
-    ),
-    p_eta_sex,
-    width = 10,
-    height = 6,
-    dpi = 300
-  )
-} else {
-  cat("No fitted base-model ETA data available; ETA plots skipped.\n")
-}
-```
-
-# One-at-a-time CL covariate screening
-
-Each candidate is added separately to the base model. `DELTA_OFV` is calculated
-as base OBJF minus candidate OBJF. A candidate is marked as passing when the fit
-succeeds and `DELTA_OFV > 3.84`.
-
-```{r single-covariate-screening}
-single_covariate_results <- tibble()
-
-if (
-  run_model_fits &&
-  run_single_covariate_screen
+```{r effect-uncertainty}
+extract_parameter_uncertainty <- function(
+    fit_id,
+    fit,
+    included_covariates
 ) {
-  for (scenario_id in names(pk_data_by_scenario)) {
-    base_fit_result <- base_fit_results[[scenario_id]]
-    base_objf <- safe_objf(base_fit_result$fit)
+  fixed_effects <- safe_fixef(fit)
+  covariance_matrix <- safe_vcov(fit)
 
-    for (candidate in candidate_specifications$COVARIATE) {
-      cat(
-        "Single-covariate screen:",
-        scenario_id,
-        candidate,
-        "\n"
-      )
+  if (length(fixed_effects) == 0L) {
+    return(tibble())
+  }
 
-      candidate_fit_result <- fit_or_load_model(
-        scenario_id = scenario_id,
-        pk_data = pk_data_by_scenario[[scenario_id]],
-        included_covariates = candidate,
-        overwrite_cached_fits = overwrite_cached_fits
-      )
+  parameter_names <- names(fixed_effects)
 
-      candidate_summary <- summarize_fit(
-        fit_result = candidate_fit_result,
-        scenario_id = scenario_id,
-        included_covariates = candidate
-      )
+  standard_errors <- rep(
+    NA_real_,
+    length(parameter_names)
+  )
 
-      candidate_objf <- candidate_summary$OBJF[[1]]
-      delta_ofv <- if (
-        is.finite(base_objf) &&
-        is.finite(candidate_objf)
-      ) {
-        base_objf - candidate_objf
-      } else {
-        NA_real_
-      }
+  if (
+    !is.null(covariance_matrix) &&
+    all(is.finite(covariance_matrix)) &&
+    nrow(covariance_matrix) > 0
+  ) {
+    covariance_names <- rownames(covariance_matrix)
 
-      scenario_truth_row <- scenario_plan %>%
-        filter(SCENARIO == scenario_id)
-
-      true_in_scenario <- switch(
-        candidate,
-        WT = scenario_truth_row$TRUE_WT[[1]],
-        CRCL = scenario_truth_row$TRUE_CRCL[[1]],
-        ALB = scenario_truth_row$TRUE_ALB[[1]],
-        SEX = scenario_truth_row$TRUE_SEX[[1]],
-        AGE = scenario_truth_row$TRUE_AGE[[1]],
-        FALSE
-      )
-
-      result_row <- candidate_summary %>%
-        mutate(
-          COVARIATE = candidate,
-          BASE_OBJF = base_objf,
-          CANDIDATE_OBJF = candidate_objf,
-          DELTA_OFV = delta_ofv,
-          FORWARD_THRESHOLD = forward_threshold,
-          PASSES_FORWARD_THRESHOLD = (
-            FIT_SUCCESS &&
-            is.finite(DELTA_OFV) &&
-            DELTA_OFV > forward_threshold
-          ),
-          TRUE_IN_SCENARIO = true_in_scenario,
-          DETECTION_CLASS = case_when(
-            TRUE_IN_SCENARIO && PASSES_FORWARD_THRESHOLD ~ "True positive",
-            TRUE_IN_SCENARIO && !PASSES_FORWARD_THRESHOLD ~ "False negative",
-            !TRUE_IN_SCENARIO && PASSES_FORWARD_THRESHOLD ~ "False positive",
-            TRUE ~ "True negative"
-          )
+    if (!is.null(covariance_names)) {
+      for (parameter_index in seq_along(parameter_names)) {
+        covariance_name <- find_matching_name(
+          covariance_names,
+          parameter_names[[parameter_index]]
         )
 
-      single_covariate_results <- bind_rows(
-        single_covariate_results,
-        result_row
-      )
+        if (!is.na(covariance_name)) {
+          variance <- safe_numeric(
+            covariance_matrix[
+              covariance_name,
+              covariance_name
+            ]
+          )
+
+          if (is.finite(variance) && variance >= 0) {
+            standard_errors[[parameter_index]] <- sqrt(variance)
+          }
+        }
+      }
     }
   }
 
-  write_csv(
-    single_covariate_results,
-    file.path(tables_dir, "oral_cl_single_covariate_screening.csv")
-  )
-
-  kable(
-    single_covariate_results %>%
-      select(
-        SCENARIO,
-        COVARIATE,
-        FIT_SUCCESS,
-        TRUE_IN_SCENARIO,
-        BASE_OBJF,
-        CANDIDATE_OBJF,
-        DELTA_OFV,
-        PASSES_FORWARD_THRESHOLD,
-        DETECTION_CLASS
-      ),
-    digits = 4,
-    caption = "One-at-a-Time CL Covariate Screening"
-  )
-} else {
-  cat("Single-covariate screening disabled or model fitting unavailable.\n")
-}
-```
-
-# Delta-OFV screening graph
-
-```{r delta-ofv-screening-plot, fig.width=10, fig.height=7}
-if (nrow(single_covariate_results) > 0) {
-  p_delta_ofv <- ggplot(
-    single_covariate_results,
-    aes(
-      x = COVARIATE,
-      y = DELTA_OFV,
-      fill = TRUE_IN_SCENARIO
-    )
-  ) +
-    geom_col() +
-    geom_hline(
-      yintercept = forward_threshold,
-      linetype = "dashed"
-    ) +
-    facet_wrap(
-      ~ SCENARIO,
-      scales = "free_y"
-    ) +
-    labs(
-      title = "Single-Covariate CL Screening by Scenario",
-      subtitle = paste0(
-        "Dashed line = forward threshold Delta-OFV ",
-        forward_threshold
-      ),
-      x = "CL covariate candidate",
-      y = "Delta-OFV",
-      fill = "True effect\nin scenario"
-    ) +
-    theme_bw()
-
-  print(p_delta_ofv)
-
-  ggsave(
-    file.path(
-      figures_dir,
-      "oral_cl_single_covariate_delta_ofv.png"
-    ),
-    p_delta_ofv,
-    width = 10,
-    height = 7,
-    dpi = 300
-  )
-
-  delta_ofv_heatmap_data <- single_covariate_results %>%
+  tibble(
+    FIT_ID = fit_id,
+    INCLUDED_COVARIATES = if (length(included_covariates) == 0L) {
+      "NONE"
+    } else {
+      paste(included_covariates, collapse = ";")
+    },
+    PARAMETER = parameter_names,
+    ESTIMATE = as.numeric(fixed_effects),
+    STANDARD_ERROR = standard_errors
+  ) %>%
     mutate(
-      DELTA_OFV_DISPLAY = if_else(
-        is.finite(DELTA_OFV),
-        DELTA_OFV,
+      RSE_PERCENT = if_else(
+        is.finite(STANDARD_ERROR) &
+          is.finite(ESTIMATE) &
+          ESTIMATE != 0,
+        100 * STANDARD_ERROR / abs(ESTIMATE),
         NA_real_
+      ),
+      LOWER_95 = if_else(
+        is.finite(STANDARD_ERROR),
+        ESTIMATE - 1.96 * STANDARD_ERROR,
+        NA_real_
+      ),
+      UPPER_95 = if_else(
+        is.finite(STANDARD_ERROR),
+        ESTIMATE + 1.96 * STANDARD_ERROR,
+        NA_real_
+      ),
+      CI_EXCLUDES_ZERO = if_else(
+        is.finite(LOWER_95) & is.finite(UPPER_95),
+        LOWER_95 > 0 | UPPER_95 < 0,
+        NA
       )
     )
+}
 
-  p_delta_ofv_heatmap <- ggplot(
-    delta_ofv_heatmap_data,
+parameter_uncertainty <- pmap_dfr(
+  list(
+    model_plan$FIT_ID,
+    model_results,
+    model_plan$INCLUDED_COVARIATES
+  ),
+  function(fit_id, fit_result, included_covariates) {
+    if (is.null(fit_result)) {
+      return(tibble())
+    }
+
+    extract_parameter_uncertainty(
+      fit_id = fit_id,
+      fit = fit_result$fit,
+      included_covariates = included_covariates
+    )
+  }
+)
+
+if (ncol(parameter_uncertainty) == 0L) {
+  parameter_uncertainty <- tibble(
+    FIT_ID = character(),
+    INCLUDED_COVARIATES = character(),
+    PARAMETER = character(),
+    ESTIMATE = numeric(),
+    STANDARD_ERROR = numeric(),
+    RSE_PERCENT = numeric(),
+    LOWER_95 = numeric(),
+    UPPER_95 = numeric(),
+    CI_EXCLUDES_ZERO = logical()
+  )
+}
+
+theta_uncertainty <- parameter_uncertainty %>%
+  filter(str_detect(PARAMETER, regex("^theta", ignore_case = TRUE))) %>%
+  mutate(
+    COVARIATE = case_when(
+      normalize_name(PARAMETER) == "thetawt" ~ "WT",
+      normalize_name(PARAMETER) == "thetacrcl" ~ "CRCL",
+      normalize_name(PARAMETER) == "thetaage" ~ "AGE",
+      normalize_name(PARAMETER) == "thetaalb" ~ "ALB",
+      normalize_name(PARAMETER) == "thetasex" ~ "SEX_MALE",
+      TRUE ~ NA_character_
+    )
+  ) %>%
+  left_join(
+    covariate_reference_table,
+    by = "COVARIATE"
+  )
+
+covariate_quantiles <- subject_covariates %>%
+  summarise(
+    across(
+      all_of(c("WT", "CRCL", "AGE", "ALB")),
+      list(
+        Q05 = ~ quantile(.x, 0.05, na.rm = TRUE),
+        Q95 = ~ quantile(.x, 0.95, na.rm = TRUE)
+      )
+    )
+  ) %>%
+  pivot_longer(
+    everything(),
+    names_to = c("COVARIATE", ".value"),
+    names_pattern = "(.+)_(Q05|Q95)"
+  )
+
+theta_uncertainty <- theta_uncertainty %>%
+  left_join(
+    covariate_quantiles,
+    by = "COVARIATE"
+  ) %>%
+  mutate(
+    EFFECT_RATIO_AT_Q05 = case_when(
+      FUNCTIONAL_FORM == "median-centered power" ~
+        exp(
+          ESTIMATE * log(Q05 / REFERENCE_VALUE)
+        ),
+      FUNCTIONAL_FORM == "binary exponential" ~ 1,
+      TRUE ~ NA_real_
+    ),
+    EFFECT_RATIO_AT_Q95 = case_when(
+      FUNCTIONAL_FORM == "median-centered power" ~
+        exp(
+          ESTIMATE * log(Q95 / REFERENCE_VALUE)
+        ),
+      FUNCTIONAL_FORM == "binary exponential" ~ exp(ESTIMATE),
+      TRUE ~ NA_real_
+    )
+  )
+
+write_csv(
+  parameter_uncertainty,
+  file.path(tables_dir, "oral_all_fixed_effect_uncertainty.csv")
+)
+
+write_csv(
+  theta_uncertainty,
+  file.path(tables_dir, "oral_covariate_effect_uncertainty.csv")
+)
+
+kable(
+  theta_uncertainty,
+  digits = 3,
+  caption = "Covariate-Effect Estimates and Wald Uncertainty"
+)
+```
+
+# Correlation among estimated theta parameters
+
+```{r theta-parameter-correlations}
+extract_theta_correlations <- function(fit_id, fit) {
+  covariance_matrix <- safe_vcov(fit)
+
+  if (
+    is.null(covariance_matrix) ||
+    !all(is.finite(covariance_matrix)) ||
+    nrow(covariance_matrix) < 2L
+  ) {
+    return(tibble())
+  }
+
+  parameter_names <- rownames(covariance_matrix)
+
+  if (is.null(parameter_names)) {
+    return(tibble())
+  }
+
+  theta_names <- parameter_names[
+    str_detect(
+      parameter_names,
+      regex("^theta", ignore_case = TRUE)
+    )
+  ]
+
+  if (length(theta_names) < 2L) {
+    return(tibble())
+  }
+
+  theta_covariance <- covariance_matrix[
+    theta_names,
+    theta_names,
+    drop = FALSE
+  ]
+
+  if (any(diag(theta_covariance) <= 0)) {
+    return(tibble())
+  }
+
+  theta_correlation <- cov2cor(theta_covariance)
+
+  theta_pairs <- combn(
+    theta_names,
+    2,
+    simplify = FALSE
+  )
+
+  map_dfr(
+    theta_pairs,
+    function(pair) {
+      tibble(
+        FIT_ID = fit_id,
+        PARAMETER_1 = pair[[1]],
+        PARAMETER_2 = pair[[2]],
+        PARAMETER_CORRELATION = theta_correlation[
+          pair[[1]],
+          pair[[2]]
+        ],
+        ABS_PARAMETER_CORRELATION = abs(
+          theta_correlation[
+            pair[[1]],
+            pair[[2]]
+          ]
+        )
+      )
+    }
+  )
+}
+
+theta_parameter_correlations <- imap_dfr(
+  model_results,
+  function(fit_result, fit_id) {
+    if (is.null(fit_result)) {
+      return(tibble())
+    }
+
+    extract_theta_correlations(
+      fit_id = fit_id,
+      fit = fit_result$fit
+    )
+  }
+)
+
+if (ncol(theta_parameter_correlations) == 0L) {
+  theta_parameter_correlations <- tibble(
+    FIT_ID = character(),
+    PARAMETER_1 = character(),
+    PARAMETER_2 = character(),
+    PARAMETER_CORRELATION = numeric(),
+    ABS_PARAMETER_CORRELATION = numeric()
+  )
+}
+
+write_csv(
+  theta_parameter_correlations,
+  file.path(tables_dir, "oral_theta_parameter_correlations.csv")
+)
+
+kable(
+  theta_parameter_correlations,
+  digits = 3,
+  caption = "Correlations among Estimated Covariate-Effect Parameters"
+)
+```
+
+# Subject-level ETA_CL bootstrap correlations
+
+```{r eta-bootstrap-correlations}
+eta_covariate_correlations <- imap_dfr(
+  model_results,
+  function(fit_result, fit_id) {
+    if (is.null(fit_result)) {
+      return(tibble())
+    }
+
+    eta_data <- extract_eta_cl(fit_result$fit)
+
+    if (nrow(eta_data) == 0L) {
+      return(tibble())
+    }
+
+    eta_subject_data <- eta_data %>%
+      left_join(
+        subject_covariates,
+        by = "ID"
+      )
+
+    map2_dfr(
+      raw_covariate_columns,
+      seq_along(raw_covariate_columns),
+      function(covariate_name, covariate_index) {
+        map_dfr(
+          c("spearman", "pearson"),
+          function(method_name) {
+            bootstrap_correlation(
+              x = eta_subject_data[[covariate_name]],
+              y = eta_subject_data$ETA_CL,
+              method = method_name,
+              n_boot = correlation_bootstrap_replicates,
+              seed = analysis_seed +
+                50000L +
+                covariate_index +
+                match(fit_id, model_plan$FIT_ID) * 100L +
+                if_else(method_name == "pearson", 10000L, 0L)
+            ) %>%
+              mutate(
+                FIT_ID = fit_id,
+                COVARIATE = covariate_name,
+                .before = 1
+              )
+          }
+        )
+      }
+    )
+  }
+)
+
+if (ncol(eta_covariate_correlations) == 0L) {
+  eta_covariate_correlations <- tibble(
+    FIT_ID = character(),
+    COVARIATE = character(),
+    METHOD = character(),
+    N_SUBJECTS = integer(),
+    CORRELATION = numeric(),
+    BOOTSTRAP_MEDIAN = numeric(),
+    BOOTSTRAP_LOWER_95 = numeric(),
+    BOOTSTRAP_UPPER_95 = numeric(),
+    SIGN_STABILITY = numeric(),
+    N_BOOT_REQUESTED = integer(),
+    N_BOOT_VALID = integer()
+  )
+}
+
+write_csv(
+  eta_covariate_correlations,
+  file.path(tables_dir, "oral_eta_covariate_bootstrap_correlations.csv")
+)
+
+eta_spearman_heatmap_data <- eta_covariate_correlations %>%
+  filter(METHOD == "spearman")
+
+if (nrow(eta_spearman_heatmap_data) > 0L) {
+  p_eta_heatmap <- ggplot(
+    eta_spearman_heatmap_data,
     aes(
       x = COVARIATE,
-      y = SCENARIO,
-      fill = DELTA_OFV_DISPLAY
+      y = FIT_ID,
+      fill = CORRELATION
     )
   ) +
     geom_tile() +
     geom_text(
       aes(
         label = if_else(
-          is.finite(DELTA_OFV_DISPLAY),
-          sprintf("%.2f", DELTA_OFV_DISPLAY),
-          "Failed"
+          is.finite(CORRELATION),
+          sprintf("%.2f", CORRELATION),
+          "NA"
         )
       ),
-      size = 3.5
+      size = 3
+    ) +
+    scale_fill_gradient2(
+      limits = c(-1, 1),
+      midpoint = 0
     ) +
     labs(
-      title = "Delta-OFV Heatmap for CL Covariate Screening",
+      title = "ETA_CL-Covariate Correlation by Model",
+      subtitle = "Subject-level Spearman correlations",
       x = NULL,
-      y = "Scenario",
-      fill = "Delta-OFV"
+      y = "Fit",
+      fill = "Spearman\nrho"
     ) +
     theme_bw()
 
-  print(p_delta_ofv_heatmap)
+  print(p_eta_heatmap)
 
   ggsave(
-    file.path(
-      figures_dir,
-      "oral_cl_single_covariate_delta_ofv_heatmap.png"
-    ),
-    p_delta_ofv_heatmap,
+    file.path(figures_dir, "oral_eta_covariate_correlation_heatmap.png"),
+    p_eta_heatmap,
     width = 9,
-    height = 6,
+    height = 7,
     dpi = 300
   )
-} else {
-  cat("No single-covariate screening results available; Delta-OFV plots skipped.\n")
 }
+
+kable(
+  eta_covariate_correlations %>%
+    filter(METHOD == "spearman"),
+  digits = 3,
+  caption = "Subject-Level ETA_CL Bootstrap Correlations"
+)
 ```
 
-# Forward SCM sensitivity
+# Drop-one analysis for WT + CRCL + AGE
 
-At each step, every remaining CL covariate is added to the current model. The
-candidate with the largest valid Delta-OFV is retained when its improvement is
-above 3.84. The procedure stops when no remaining candidate passes.
+The drop-one analysis compares the full priority joint model with each reduced
+model. A positive `DELTA_OFV_FOR_DROPPED_EFFECT` means the full model has a lower
+objective function than the reduced model.
 
-```{r forward-selection-functions}
-run_forward_selection_for_scenario <- function(
-  scenario_id,
-  pk_data,
-  base_fit_result,
-  candidate_names,
-  forward_threshold,
-  max_forward_steps,
-  overwrite_cached_fits
-) {
-  included_covariates <- character()
-  remaining_covariates <- candidate_names
-  current_fit_result <- base_fit_result
-  current_objf <- safe_objf(current_fit_result$fit)
+```{r drop-one-analysis}
+full_fit_id <- "WT_CRCL_AGE"
 
-  history <- tibble()
-  selected_history <- tibble()
+reduced_fit_map <- tibble(
+  DROPPED_COVARIATE = c("WT", "CRCL", "AGE"),
+  REDUCED_FIT_ID = c(
+    "CRCL_AGE",
+    "WT_AGE",
+    "WT_CRCL"
+  )
+)
 
-  for (step_number in seq_len(max_forward_steps)) {
-    if (
-      length(remaining_covariates) == 0 ||
-      !is.finite(current_objf)
-    ) {
-      break
-    }
+full_fit_diagnostics <- fit_diagnostics %>%
+  filter(FIT_ID == full_fit_id)
 
-    step_fit_results <- vector(
-      mode = "list",
-      length = length(remaining_covariates)
-    )
+full_theta <- theta_uncertainty %>%
+  filter(FIT_ID == full_fit_id) %>%
+  select(
+    COVARIATE,
+    FULL_ESTIMATE = ESTIMATE,
+    FULL_STANDARD_ERROR = STANDARD_ERROR,
+    FULL_RSE_PERCENT = RSE_PERCENT
+  )
 
-    names(step_fit_results) <- remaining_covariates
-    step_result_table <- tibble()
+drop_one_comparison <- pmap_dfr(
+  list(
+    reduced_fit_map$DROPPED_COVARIATE,
+    reduced_fit_map$REDUCED_FIT_ID
+  ),
+  function(dropped_covariate, reduced_fit_id) {
+    reduced_diagnostics <- fit_diagnostics %>%
+      filter(FIT_ID == reduced_fit_id)
 
-    for (candidate in remaining_covariates) {
-      trial_covariates <- sort(
-        c(included_covariates, candidate)
+    reduced_theta <- theta_uncertainty %>%
+      filter(FIT_ID == reduced_fit_id) %>%
+      select(
+        COVARIATE,
+        REDUCED_ESTIMATE = ESTIMATE,
+        REDUCED_STANDARD_ERROR = STANDARD_ERROR,
+        REDUCED_RSE_PERCENT = RSE_PERCENT
       )
 
-      trial_fit_result <- fit_or_load_model(
-        scenario_id = scenario_id,
-        pk_data = pk_data,
-        included_covariates = trial_covariates,
-        overwrite_cached_fits = overwrite_cached_fits
+    common_theta_shift <- full_theta %>%
+      filter(COVARIATE != dropped_covariate) %>%
+      inner_join(
+        reduced_theta,
+        by = "COVARIATE"
+      ) %>%
+      mutate(
+        ABSOLUTE_ESTIMATE_SHIFT = abs(
+          REDUCED_ESTIMATE - FULL_ESTIMATE
+        ),
+        RELATIVE_ESTIMATE_SHIFT_PERCENT = if_else(
+          is.finite(FULL_ESTIMATE) & FULL_ESTIMATE != 0,
+          100 * ABSOLUTE_ESTIMATE_SHIFT / abs(FULL_ESTIMATE),
+          NA_real_
+        )
       )
 
-      step_fit_results[[candidate]] <- trial_fit_result
-
-      trial_summary <- summarize_fit(
-        fit_result = trial_fit_result,
-        scenario_id = scenario_id,
-        included_covariates = trial_covariates
-      )
-
-      trial_objf <- trial_summary$OBJF[[1]]
-      delta_ofv <- if (
-        is.finite(current_objf) &&
-        is.finite(trial_objf)
+    tibble(
+      FULL_FIT_ID = full_fit_id,
+      REDUCED_FIT_ID = reduced_fit_id,
+      DROPPED_COVARIATE = dropped_covariate,
+      FULL_FIT_EVALUABLE = full_fit_diagnostics$FIT_EVALUABLE[[1]],
+      REDUCED_FIT_EVALUABLE = reduced_diagnostics$FIT_EVALUABLE[[1]],
+      FULL_OBJF = full_fit_diagnostics$OBJF[[1]],
+      REDUCED_OBJF = reduced_diagnostics$OBJF[[1]],
+      DELTA_OFV_FOR_DROPPED_EFFECT = if (
+        is.finite(full_fit_diagnostics$OBJF[[1]]) &&
+        is.finite(reduced_diagnostics$OBJF[[1]])
       ) {
-        current_objf - trial_objf
+        reduced_diagnostics$OBJF[[1]] -
+          full_fit_diagnostics$OBJF[[1]]
+      } else {
+        NA_real_
+      },
+      MAX_COMMON_THETA_SHIFT_PERCENT = if (
+        nrow(common_theta_shift) > 0L &&
+        any(
+          is.finite(
+            common_theta_shift$RELATIVE_ESTIMATE_SHIFT_PERCENT
+          )
+        )
+      ) {
+        max(
+          common_theta_shift$RELATIVE_ESTIMATE_SHIFT_PERCENT,
+          na.rm = TRUE
+        )
+      } else {
+        NA_real_
+      },
+      MAX_COMMON_THETA_RSE_CHANGE = if (
+        nrow(common_theta_shift) > 0L &&
+        any(
+          is.finite(
+            common_theta_shift$REDUCED_RSE_PERCENT -
+              common_theta_shift$FULL_RSE_PERCENT
+          )
+        )
+      ) {
+        max(
+          abs(
+            common_theta_shift$REDUCED_RSE_PERCENT -
+              common_theta_shift$FULL_RSE_PERCENT
+          ),
+          na.rm = TRUE
+        )
       } else {
         NA_real_
       }
-
-      step_result_table <- bind_rows(
-        step_result_table,
-        trial_summary %>%
-          mutate(
-            STEP = step_number,
-            CANDIDATE_ADDED = candidate,
-            CURRENT_COVARIATES = if (
-              length(included_covariates) == 0
-            ) {
-              "BASE"
-            } else {
-              paste(included_covariates, collapse = ";")
-            },
-            CURRENT_OBJF = current_objf,
-            TRIAL_OBJF = trial_objf,
-            DELTA_OFV = delta_ofv
-          )
-      )
-    }
-
-    history <- bind_rows(
-      history,
-      step_result_table
-    )
-
-    valid_candidates <- step_result_table %>%
-      filter(
-        FIT_SUCCESS,
-        is.finite(DELTA_OFV)
-      ) %>%
-      arrange(desc(DELTA_OFV))
-
-    if (nrow(valid_candidates) == 0) {
-      break
-    }
-
-    best_candidate <- valid_candidates$CANDIDATE_ADDED[[1]]
-    best_delta_ofv <- valid_candidates$DELTA_OFV[[1]]
-
-    if (best_delta_ofv <= forward_threshold) {
-      break
-    }
-
-    selected_row <- valid_candidates[1, ] %>%
-      mutate(
-        SELECTED = TRUE,
-        FORWARD_THRESHOLD = forward_threshold
-      )
-
-    selected_history <- bind_rows(
-      selected_history,
-      selected_row
-    )
-
-    included_covariates <- sort(
-      c(included_covariates, best_candidate)
-    )
-
-    remaining_covariates <- setdiff(
-      remaining_covariates,
-      best_candidate
-    )
-
-    current_fit_result <- step_fit_results[[best_candidate]]
-    current_objf <- safe_objf(current_fit_result$fit)
-  }
-
-  list(
-    history = history,
-    selected_history = selected_history,
-    final_covariates = included_covariates,
-    final_fit_result = current_fit_result,
-    final_objf = current_objf
-  )
-}
-```
-
-# Run forward SCM sensitivity
-
-```{r run-forward-selection}
-forward_selection_history <- tibble()
-forward_selected_steps <- tibble()
-forward_final_summary <- tibble()
-
-if (
-  run_model_fits &&
-  run_forward_selection
-) {
-  for (scenario_id in names(pk_data_by_scenario)) {
-    cat("Running forward selection for", scenario_id, "\n")
-
-    forward_result <- run_forward_selection_for_scenario(
-      scenario_id = scenario_id,
-      pk_data = pk_data_by_scenario[[scenario_id]],
-      base_fit_result = base_fit_results[[scenario_id]],
-      candidate_names = candidate_specifications$COVARIATE,
-      forward_threshold = forward_threshold,
-      max_forward_steps = max_forward_steps,
-      overwrite_cached_fits = overwrite_cached_fits
-    )
-
-    forward_selection_history <- bind_rows(
-      forward_selection_history,
-      forward_result$history
-    )
-
-    forward_selected_steps <- bind_rows(
-      forward_selected_steps,
-      forward_result$selected_history
-    )
-
-    selected_covariates <- forward_result$final_covariates
-    truth_row <- scenario_plan %>%
-      filter(SCENARIO == scenario_id)
-
-    true_covariates <- c(
-      if (truth_row$TRUE_WT[[1]]) "WT",
-      if (truth_row$TRUE_CRCL[[1]]) "CRCL",
-      if (truth_row$TRUE_ALB[[1]]) "ALB",
-      if (truth_row$TRUE_SEX[[1]]) "SEX",
-      if (truth_row$TRUE_AGE[[1]]) "AGE"
-    )
-
-    forward_final_summary <- bind_rows(
-      forward_final_summary,
-      tibble(
-        SCENARIO = scenario_id,
-        TRUE_COVARIATES = paste(true_covariates, collapse = ";"),
-        SELECTED_COVARIATES = if (
-          length(selected_covariates) == 0
-        ) {
-          "NONE"
-        } else {
-          paste(selected_covariates, collapse = ";")
-        },
-        N_TRUE_COVARIATES = length(true_covariates),
-        N_SELECTED_COVARIATES = length(selected_covariates),
-        N_TRUE_POSITIVES = length(
-          intersect(selected_covariates, true_covariates)
-        ),
-        N_FALSE_POSITIVES = length(
-          setdiff(selected_covariates, true_covariates)
-        ),
-        N_FALSE_NEGATIVES = length(
-          setdiff(true_covariates, selected_covariates)
-        ),
-        SENSITIVITY = if (length(true_covariates) > 0) {
-          length(intersect(selected_covariates, true_covariates)) /
-            length(true_covariates)
-        } else {
-          NA_real_
-        },
-        FINAL_OBJF = forward_result$final_objf
-      )
     )
   }
+)
 
-  write_csv(
-    forward_selection_history,
-    file.path(tables_dir, "oral_cl_forward_selection_all_candidates.csv")
-  )
+write_csv(
+  drop_one_comparison,
+  file.path(tables_dir, "oral_drop_one_joint_covariate_comparison.csv")
+)
 
-  write_csv(
-    forward_selected_steps,
-    file.path(tables_dir, "oral_cl_forward_selection_selected_steps.csv")
-  )
-
-  write_csv(
-    forward_final_summary,
-    file.path(tables_dir, "oral_cl_forward_selection_final_summary.csv")
-  )
-
-  kable(
-    forward_final_summary,
-    digits = 4,
-    caption = "Forward SCM Sensitivity Summary"
-  )
-} else {
-  cat("Forward selection disabled or model fitting unavailable.\n")
-}
+kable(
+  drop_one_comparison,
+  digits = 3,
+  caption = "WT-CRCL-AGE Drop-One Comparison"
+)
 ```
 
-# Forward-selection detection graph
+# Joint identifiability assessment
 
-```{r forward-selection-detection-plot, fig.width=10, fig.height=6}
-if (nrow(forward_final_summary) > 0) {
-  p_forward_sensitivity <- ggplot(
-    forward_final_summary,
-    aes(
-      x = SCENARIO,
-      y = SENSITIVITY
+```{r joint-identifiability-summary}
+joint_fit_ids <- model_plan %>%
+  filter(N_COVARIATES >= 2L) %>%
+  pull(FIT_ID)
+
+joint_identifiability_summary <- map_dfr(
+  joint_fit_ids,
+  function(fit_id) {
+    plan_row <- model_plan %>%
+      filter(FIT_ID == fit_id)
+
+    included_covariates <- plan_row$INCLUDED_COVARIATES[[1]]
+
+    fit_row <- fit_diagnostics %>%
+      filter(FIT_ID == fit_id)
+
+    theta_rows <- theta_uncertainty %>%
+      filter(FIT_ID == fit_id)
+
+    theta_correlation_rows <- theta_parameter_correlations %>%
+      filter(FIT_ID == fit_id)
+
+    model_columns <- unname(
+      model_column_lookup[included_covariates]
     )
-  ) +
-    geom_col() +
-    geom_text(
-      aes(
-        label = paste0(
-          N_TRUE_POSITIVES,
-          "/",
-          N_TRUE_COVARIATES
+
+    model_vif <- calculate_vif(
+      data = subject_covariates,
+      columns = model_columns,
+      design_id = fit_id
+    )
+
+    max_vif <- if (
+      nrow(model_vif) > 0L &&
+      any(is.finite(model_vif$VIF))
+    ) {
+      max(model_vif$VIF, na.rm = TRUE)
+    } else {
+      NA_real_
+    }
+
+    design_condition_number <- calculate_design_condition(
+      data = subject_covariates,
+      columns = model_columns
+    )
+
+    max_theta_correlation <- if (
+      nrow(theta_correlation_rows) > 0L &&
+      any(
+        is.finite(
+          theta_correlation_rows$ABS_PARAMETER_CORRELATION
         )
+      )
+    ) {
+      max(
+        theta_correlation_rows$ABS_PARAMETER_CORRELATION,
+        na.rm = TRUE
+      )
+    } else {
+      NA_real_
+    }
+
+    max_theta_rse <- if (
+      nrow(theta_rows) > 0L &&
+      any(is.finite(theta_rows$RSE_PERCENT))
+    ) {
+      max(theta_rows$RSE_PERCENT, na.rm = TRUE)
+    } else {
+      NA_real_
+    }
+
+    all_theta_uncertainty_available <- (
+      nrow(theta_rows) == length(included_covariates) &&
+      all(is.finite(theta_rows$STANDARD_ERROR))
+    )
+
+    severe_identifiability_signal <- (
+      isTRUE(
+        is.finite(max_theta_correlation) &&
+          max_theta_correlation >=
+            theta_correlation_severe_threshold
+      ) ||
+      isTRUE(
+        is.finite(max_theta_rse) &&
+          max_theta_rse >= theta_rse_severe_threshold
+      ) ||
+      isTRUE(
+        is.finite(
+          fit_row$COVARIANCE_CORRELATION_CONDITION_NUMBER[[1]]
+        ) &&
+          fit_row$COVARIANCE_CORRELATION_CONDITION_NUMBER[[1]] >=
+            fit_condition_caution_threshold
+      )
+    )
+
+    caution_signal <- (
+      isTRUE(
+        is.finite(max_vif) &&
+          max_vif >= vif_caution_threshold
+      ) ||
+      isTRUE(
+        is.finite(design_condition_number) &&
+          design_condition_number >=
+            design_condition_caution_threshold
+      ) ||
+      isTRUE(
+        is.finite(max_theta_correlation) &&
+          max_theta_correlation >=
+            theta_correlation_caution_threshold
+      ) ||
+      isTRUE(
+        is.finite(max_theta_rse) &&
+          max_theta_rse >= theta_rse_caution_threshold
+      )
+    )
+
+    identifiability_status <- case_when(
+      !fit_row$FIT_EVALUABLE[[1]] ~ "NOT_EVALUABLE",
+      !all_theta_uncertainty_available ~ "NOT_EVALUABLE",
+      severe_identifiability_signal ~ "POORLY_IDENTIFIABLE",
+      caution_signal ~ "CAUTION",
+      TRUE ~ "JOINTLY_IDENTIFIABLE"
+    )
+
+    overparameterization_conclusion <- case_when(
+      identifiability_status == "NOT_EVALUABLE" ~ paste(
+        "The model cannot be evaluated for overparameterization because",
+        "the fit or effect uncertainty is not numerically valid."
       ),
-      vjust = -0.4
-    ) +
-    coord_cartesian(
-      ylim = c(0, 1.08)
-    ) +
-    labs(
-      title = "Forward SCM Sensitivity by Scenario",
-      subtitle = "Labels show true covariates selected / true covariates present",
-      x = "Scenario",
-      y = "Sensitivity"
-    ) +
-    theme_bw()
+      identifiability_status == "POORLY_IDENTIFIABLE" ~ paste(
+        "The model shows evidence that individual correlated covariate",
+        "effects may not be separately identifiable. Review theta",
+        "correlations, uncertainty, condition numbers, and drop-one results."
+      ),
+      identifiability_status == "CAUTION" ~ paste(
+        "The covariates contain overlapping information and require",
+        "caution, but their joint selection alone is not proof of",
+        "overparameterization."
+      ),
+      TRUE ~ paste(
+        "No strong numerical evidence of overparameterization was found",
+        "for this joint covariate set."
+      )
+    )
 
-  print(p_forward_sensitivity)
+    tibble(
+      FIT_ID = fit_id,
+      INCLUDED_COVARIATES = paste(
+        included_covariates,
+        collapse = ";"
+      ),
+      FIT_EVALUABLE = fit_row$FIT_EVALUABLE[[1]],
+      OBJF = fit_row$OBJF[[1]],
+      DELTA_OFV_VS_BASE = fit_row$DELTA_OFV_VS_BASE[[1]],
+      COVARIANCE_OK = fit_row$COVARIANCE_OK[[1]],
+      FIT_CONDITION_NUMBER = fit_row$FIT_CONDITION_NUMBER[[1]],
+      COVARIANCE_CORRELATION_CONDITION_NUMBER = fit_row$COVARIANCE_CORRELATION_CONDITION_NUMBER[[1]],
+      MAX_VIF = max_vif,
+      DESIGN_CONDITION_NUMBER = design_condition_number,
+      MAX_ABS_THETA_CORRELATION = max_theta_correlation,
+      MAX_THETA_RSE_PERCENT = max_theta_rse,
+      ALL_THETA_UNCERTAINTY_AVAILABLE = all_theta_uncertainty_available,
+      IDENTIFIABILITY_STATUS = identifiability_status,
+      OVERPARAMETERIZATION_CONCLUSION = overparameterization_conclusion
+    )
+  }
+)
 
-  ggsave(
-    file.path(
-      figures_dir,
-      "oral_cl_forward_selection_sensitivity.png"
-    ),
-    p_forward_sensitivity,
-    width = 10,
-    height = 6,
-    dpi = 300
-  )
-} else {
-  cat("No forward-selection summary available; sensitivity graph skipped.\n")
-}
+write_csv(
+  joint_identifiability_summary,
+  file.path(tables_dir, "oral_joint_covariate_identifiability_summary.csv")
+)
+
+kable(
+  joint_identifiability_summary,
+  digits = 3,
+  caption = "Joint Covariate Identifiability Summary"
+)
 ```
 
-# Final output inventory
+# Covariate stability table
 
-```{r final-output-inventory}
+This table combines the fit-validity gate, effect estimate and uncertainty, and
+residual `ETA_CL` relationship for every estimated covariate effect.
+
+```{r final-stability-table}
+eta_spearman <- eta_covariate_correlations %>%
+  filter(METHOD == "spearman") %>%
+  select(
+    FIT_ID,
+    COVARIATE,
+    ETA_CL_SPEARMAN = CORRELATION,
+    ETA_CL_BOOTSTRAP_MEDIAN = BOOTSTRAP_MEDIAN,
+    ETA_CL_BOOTSTRAP_LOWER_95 = BOOTSTRAP_LOWER_95,
+    ETA_CL_BOOTSTRAP_UPPER_95 = BOOTSTRAP_UPPER_95,
+    ETA_CL_SIGN_STABILITY = SIGN_STABILITY
+  )
+
+covariate_stability_summary <- theta_uncertainty %>%
+  left_join(
+    fit_diagnostics,
+    by = c("FIT_ID", "INCLUDED_COVARIATES")
+  ) %>%
+  left_join(
+    eta_spearman,
+    by = c("FIT_ID", "COVARIATE")
+  ) %>%
+  mutate(
+    EFFECT_UNCERTAINTY_AVAILABLE = (
+      is.finite(ESTIMATE) &
+      is.finite(STANDARD_ERROR)
+    ),
+    EFFECT_STABILITY_STATUS = case_when(
+      !FIT_EVALUABLE ~ "NOT_EVALUABLE",
+      !EFFECT_UNCERTAINTY_AVAILABLE ~ "NOT_EVALUABLE",
+      is.finite(RSE_PERCENT) &
+        RSE_PERCENT >= theta_rse_severe_threshold ~ "UNSTABLE",
+      is.finite(RSE_PERCENT) &
+        RSE_PERCENT >= theta_rse_caution_threshold ~ "UNCERTAIN",
+      CI_EXCLUDES_ZERO %in% FALSE ~ "UNCERTAIN",
+      TRUE ~ "STABLE_ESTIMATE"
+    ),
+    INTERPRETATION = case_when(
+      EFFECT_STABILITY_STATUS == "NOT_EVALUABLE" ~ paste(
+        "Do not interpret this effect until convergence, covariance,",
+        "or uncertainty problems are resolved."
+      ),
+      EFFECT_STABILITY_STATUS == "UNSTABLE" ~ paste(
+        "The estimated effect is numerically imprecise and may not be",
+        "reliably identified."
+      ),
+      EFFECT_STABILITY_STATUS == "UNCERTAIN" ~ paste(
+        "The fit is evaluable, but the individual effect has substantial",
+        "uncertainty."
+      ),
+      TRUE ~ paste(
+        "The effect estimate is numerically stable under the current",
+        "Wald-uncertainty assessment."
+      )
+    )
+  ) %>%
+  select(
+    FIT_ID,
+    INCLUDED_COVARIATES,
+    COVARIATE,
+    FIT_EVALUABLE,
+    OBJF,
+    DELTA_OFV_VS_BASE,
+    CONVERGENCE_OK,
+    COVARIANCE_OK,
+    FIT_CONDITION_NUMBER,
+    COVARIANCE_CORRELATION_CONDITION_NUMBER,
+    PARAMETER,
+    ESTIMATE,
+    STANDARD_ERROR,
+    RSE_PERCENT,
+    LOWER_95,
+    UPPER_95,
+    CI_EXCLUDES_ZERO,
+    EFFECT_RATIO_AT_Q05,
+    EFFECT_RATIO_AT_Q95,
+    ETA_CL_SPEARMAN,
+    ETA_CL_BOOTSTRAP_MEDIAN,
+    ETA_CL_BOOTSTRAP_LOWER_95,
+    ETA_CL_BOOTSTRAP_UPPER_95,
+    ETA_CL_SIGN_STABILITY,
+    EFFECT_STABILITY_STATUS,
+    INTERPRETATION
+  )
+
+write_csv(
+  covariate_stability_summary,
+  file.path(tables_dir, "oral_covariate_stability_summary.csv")
+)
+
+kable(
+  covariate_stability_summary,
+  digits = 3,
+  caption = "Oral Covariate Stability Summary"
+)
+```
+
+# S0-style diagnostic gate
+
+WT and CRCL should not be classified as false negatives solely from objective
+function results when their candidate fits are invalid. This table applies the
+fit-validity gate before interpreting the likelihood comparison.
+
+```{r s0-diagnostic-gate}
+s0_diagnostic_gate <- fit_diagnostics %>%
+  filter(FIT_ID %in% c("BASE", "WT", "CRCL")) %>%
+  mutate(
+    OFV_THRESHOLD_PASSED = if_else(
+      FIT_EVALUABLE & is.finite(DELTA_OFV_VS_BASE),
+      DELTA_OFV_VS_BASE > forward_delta_ofv_reference,
+      NA
+    ),
+    SCREENING_INTERPRETATION = case_when(
+      !FIT_EVALUABLE ~ "NOT_EVALUABLE_CANDIDATE_FIT",
+      FIT_ID == "BASE" ~ "VALIDATED_BASE_REFERENCE",
+      OFV_THRESHOLD_PASSED ~ "LIKELIHOOD_SIGNAL_PRESENT",
+      TRUE ~ "LIKELIHOOD_SIGNAL_NOT_DETECTED"
+    )
+  )
+
+write_csv(
+  s0_diagnostic_gate,
+  file.path(tables_dir, "oral_s0_wt_crcl_fit_validity_gate.csv")
+)
+
+kable(
+  s0_diagnostic_gate,
+  digits = 3,
+  caption = "Base, WT, and CRCL Fit-Validity Gate"
+)
+```
+
+# Workflow interpretation
+
+```{r interpretation}
+interpretation_guide <- tibble(
+  ORDER = 1:9,
+  REVIEW_ITEM = c(
+    "Dataset and path audit",
+    "Raw and transformed covariate correlations",
+    "Bootstrap correlation intervals",
+    "VIF and design condition numbers",
+    "Base, WT, and CRCL fit-validity gate",
+    "Covariate-effect uncertainty",
+    "ETA_CL bootstrap correlations",
+    "Theta parameter correlations",
+    "Joint-model and drop-one identifiability"
+  ),
+  INTERPRETATION = c(
+    "Confirm that the validated Oral cohort and validated base fit were used.",
+    "Identify overlapping information; do not call the model overparameterized from correlation alone.",
+    "Determine whether observed correlation direction and magnitude are stable across subject resamples.",
+    "Use as design-level warnings rather than automatic covariate exclusions.",
+    "Do not interpret Delta-OFV when convergence, covariance, or uncertainty is invalid.",
+    "Review estimate, SE, RSE, confidence interval, and effect ratios at clinically meaningful covariate values.",
+    "Assess whether adding a covariate removes its relationship with residual ETA_CL.",
+    "Determine whether the fitted model can separate individual covariate effects.",
+    "Integrate likelihood, uncertainty, theta shifts, covariance, condition numbers, and biological plausibility."
+  )
+)
+
+write_csv(
+  interpretation_guide,
+  file.path(tables_dir, "oral_covariate_stability_interpretation_guide.csv")
+)
+
+kable(
+  interpretation_guide,
+  caption = "Recommended Output Review Order"
+)
+```
+
+# Output inventory
+
+```{r output-inventory}
 output_inventory <- list.files(
   results_dir,
   recursive = TRUE,
@@ -2083,34 +2863,507 @@ output_inventory <- list.files(
 
 write_csv(
   output_inventory,
-  file.path(tables_dir, "oral_cl_sensitivity_output_inventory.csv")
+  file.path(tables_dir, "oral_covariate_stability_output_inventory.csv")
 )
 
 kable(
   output_inventory,
-  caption = "Oral CL Covariate Sensitivity Output Inventory"
+  caption = "Oral Covariate Stability Output Inventory"
 )
 ```
 
-# Interpretation guide
+# Final notes
 
-Use the outputs in this order:
+The simultaneous inclusion of WT, CRCL, and AGE is not automatically evidence
+of overparameterization. These covariates may represent overlapping but still
+separately estimable physiological effects. A conclusion of poor joint
+identifiability should be based on the combined evidence from fit validity,
+parameter uncertainty, theta correlations, condition numbers, ETA behavior,
+and drop-one comparisons.
 
-1. Confirm the shared covariate correlation matrix does not show severe
-   collinearity that would make effects indistinguishable.
-2. Review the true CL correlation heatmap to confirm each added effect produces
-   a visible signal before model fitting.
-3. Review base-model ETA_CL correlations. A true covariate should generally
-   leave a relationship with ETA_CL when it is omitted from the base model.
-4. Review single-covariate Delta-OFV results against the 3.84 threshold.
-5. Review the forward SCM final summary for true positives, false positives,
-   false negatives, and overall sensitivity.
-6. If WT or CRCL are not recovered in S0, investigate Oral study design,
-   absorption/disposition identifiability, fitting controls, or SCM validity
-   rules before testing weaker effects.
-7. If S0 succeeds but ALB, SEX, or AGE fail, create a second effect-strength
-   ladder while keeping the same subjects and common random numbers.
+The full PopPK model-refit bootstrap remains disabled until the ordinary WT,
+CRCL, AGE, and joint fits pass the numerical-validity gate.
 
-The first complete run is a single-cohort sensitivity experiment. A later power
-extension can repeat the full scenario ladder across multiple seeds and report
-covariate detection rates.
+# Session information
+
+```{r session-info}
+sessionInfo()
+```
+
+```{r}
+fit_wt_from_start <- function(start_value) {
+  wt_built <- build_oral_covariate_model(
+    included_covariates = "WT"
+  )
+
+  old_ini <- "theta_wt <- c(-3, 0, 3)"
+
+  new_ini <- paste0(
+    "theta_wt <- c(-3, ",
+    format(
+      start_value,
+      scientific = FALSE,
+      trim = TRUE
+    ),
+    ", 3)"
+  )
+
+  wt_model_text <- sub(
+    old_ini,
+    new_ini,
+    wt_built$model_text,
+    fixed = TRUE
+  )
+
+  if (identical(
+    wt_model_text,
+    wt_built$model_text
+  )) {
+    stop(
+      "The theta_wt initialization line was not replaced."
+    )
+  }
+
+  wt_model <- eval(
+    parse(
+      text = wt_model_text
+    )
+  )
+
+  fit <- tryCatch(
+    {
+      nlmixr2(
+        wt_model,
+        data = pk_data,
+        est = "focei",
+        control = focei_control
+      )
+    },
+    error = function(e) {
+      structure(
+        list(
+          error = conditionMessage(e)
+        ),
+        class = "covariate_stability_failed_fit"
+      )
+    }
+  )
+
+  list(
+    start_value = start_value,
+    model_text = wt_model_text,
+    fit = fit
+  )
+}
+```
+
+```{r}
+wt_start_01 <- fit_wt_from_start(
+  start_value = 0.1
+)
+```
+
+```{r}
+if (
+  inherits(
+    wt_start_01$fit,
+    "covariate_stability_failed_fit"
+  )
+) {
+  cat(
+    "WT fit failed:\n",
+    wt_start_01$fit$error,
+    "\n"
+  )
+} else {
+  cat(
+    "WT fit completed successfully.\n"
+  )
+}
+```
+
+```{r}
+wt_fit_01 <- wt_start_01$fit
+
+wt_objf_01 <- safe_fit_stat(
+  wt_fit_01,
+  "objf"
+)
+
+wt_fixef_01 <- safe_fixef(
+  wt_fit_01
+)
+
+wt_covariance_01 <- covariance_diagnostics(
+  wt_fit_01
+)
+
+wt_summary_01 <- tibble::tibble(
+  START_VALUE = 0.1,
+  OBJF = wt_objf_01,
+  DELTA_OFV_VS_LOCAL_BASE = (
+    local_base_objf -
+      wt_objf_01
+  ),
+  CONVERGENCE_CODE = extract_convergence_code(
+    wt_fit_01
+  ),
+  COVARIANCE_OK = wt_covariance_01$COVARIANCE_OK[[1]],
+  THETA_WT = safe_named_value(
+    wt_fixef_01,
+    c("theta_wt"),
+    NA_real_
+  ),
+  ERROR = if (
+    inherits(
+      wt_fit_01,
+      "covariate_stability_failed_fit"
+    )
+  ) {
+    wt_fit_01$error
+  } else {
+    NA_character_
+  }
+)
+
+wt_summary_01
+```
+## Continue WT covariate analysis
+
+```{r}
+wt_start_values <- c(
+  0.05,
+  0.1,
+  0.25,
+  0.5,
+  -0.05,
+  -0.1
+)
+
+wt_multistart <- purrr::map(
+  wt_start_values,
+  fit_wt_from_start
+)
+```
+
+```{r}
+wt_multistart_summary <- purrr::map_dfr(
+  wt_multistart,
+  function(result) {
+    fit <- result$fit
+
+    failed <- inherits(
+      fit,
+      "covariate_stability_failed_fit"
+    )
+
+    objf <- if (failed) {
+      NA_real_
+    } else {
+      safe_fit_stat(
+        fit,
+        "objf"
+      )
+    }
+
+    fixed_effects <- if (failed) {
+      numeric()
+    } else {
+      safe_fixef(
+        fit
+      )
+    }
+
+    covariance_ok <- if (failed) {
+      FALSE
+    } else {
+      covariance_diagnostics(
+        fit
+      )$COVARIANCE_OK[[1]]
+    }
+
+    tibble::tibble(
+      START_VALUE = result$start_value,
+      FIT_OBJECT_OK = !failed,
+      OBJF = objf,
+      DELTA_OFV_VS_LOCAL_BASE = if (
+        is.finite(objf)
+      ) {
+        local_base_objf - objf
+      } else {
+        NA_real_
+      },
+      CONVERGENCE_CODE = if (failed) {
+        NA_real_
+      } else {
+        extract_convergence_code(
+          fit
+        )
+      },
+      COVARIANCE_OK = covariance_ok,
+      THETA_WT = safe_named_value(
+        fixed_effects,
+        "theta_wt",
+        NA_real_
+      ),
+      ERROR = if (failed) {
+        fit$error
+      } else {
+        NA_character_
+      }
+    )
+  }
+)
+
+wt_multistart_summary %>%
+  arrange(
+    OBJF
+  )
+```
+
+```{r}
+wt_multistart_summary <- purrr::map_dfr(
+  wt_multistart,
+  function(result) {
+    fit <- result$fit
+
+    failed <- inherits(
+      fit,
+      "covariate_stability_failed_fit"
+    )
+
+    objf <- if (failed) {
+      NA_real_
+    } else {
+      safe_fit_stat(
+        fit,
+        "objf"
+      )
+    }
+
+    fixed_effects <- if (failed) {
+      numeric()
+    } else {
+      safe_fixef(
+        fit
+      )
+    }
+
+    covariance_ok <- if (failed) {
+      FALSE
+    } else {
+      covariance_diagnostics(
+        fit
+      )$COVARIANCE_OK[[1]]
+    }
+
+    tibble::tibble(
+      START_VALUE = result$start_value,
+      FIT_OBJECT_OK = !failed,
+      OBJF = objf,
+      DELTA_OFV_VS_LOCAL_BASE = if (
+        is.finite(objf)
+      ) {
+        local_base_objf - objf
+      } else {
+        NA_real_
+      },
+      CONVERGENCE_CODE = if (failed) {
+        NA_real_
+      } else {
+        extract_convergence_code(
+          fit
+        )
+      },
+      COVARIANCE_OK = covariance_ok,
+      THETA_WT = safe_named_value(
+        fixed_effects,
+        "theta_wt",
+        NA_real_
+      ),
+      ERROR = if (failed) {
+        fit$error
+      } else {
+        NA_character_
+      }
+    )
+  }
+)
+
+wt_multistart_summary %>%
+  arrange(
+    OBJF
+  )
+```
+
+```{r}
+wt_objfs <- vapply(
+  wt_multistart,
+  function(result) {
+    safe_fit_stat(
+      result$fit,
+      "objf"
+    )
+  },
+  numeric(1)
+)
+
+best_wt_index <- which.min(wt_objfs)
+
+wt_best_result <- wt_multistart[[best_wt_index]]
+
+wt_best_fit <- wt_best_result$fit
+
+cat(
+  "Selected WT start:",
+  wt_best_result$start_value,
+  "\n"
+)
+
+cat(
+  "Selected WT OBJF:",
+  safe_fit_stat(
+    wt_best_fit,
+    "objf"
+  ),
+  "\n"
+)
+
+print(
+  safe_fixef(
+    wt_best_fit
+  )
+)
+```
+
+```{r}
+wt_parameter_uncertainty <- extract_parameter_uncertainty(
+  fit_id = "WT",
+  fit = wt_best_fit,
+  included_covariates = "WT"
+)
+
+wt_uncertainty <- wt_parameter_uncertainty %>%
+  dplyr::filter(
+    normalize_name(PARAMETER) == "thetawt"
+  )
+
+wt_uncertainty
+```
+
+```{r}
+base_omega_cl <- safe_omega_variance(
+  safe_omega(local_base_fit),
+  "eta.cl",
+  NA_real_
+)
+
+wt_omega_cl <- safe_omega_variance(
+  safe_omega(wt_best_fit),
+  "eta.cl",
+  NA_real_
+)
+
+omega_cl_comparison <- tibble::tibble(
+  FIT = c(
+    "LOCAL_BASE",
+    "WT"
+  ),
+  OMEGA_CL_VARIANCE = c(
+    base_omega_cl,
+    wt_omega_cl
+  ),
+  PERCENT_REDUCTION_VS_BASE = c(
+    0,
+    100 * (
+      base_omega_cl -
+        wt_omega_cl
+    ) /
+      base_omega_cl
+  )
+)
+
+omega_cl_comparison
+```
+
+```{r}
+base_eta_wt <- extract_eta_cl(
+  local_base_fit
+) %>%
+  dplyr::left_join(
+    subject_covariates %>%
+      dplyr::select(
+        ID,
+        WT
+      ),
+    by = "ID"
+  )
+
+wt_eta_wt <- extract_eta_cl(
+  wt_best_fit
+) %>%
+  dplyr::left_join(
+    subject_covariates %>%
+      dplyr::select(
+        ID,
+        WT
+      ),
+    by = "ID"
+  )
+
+eta_wt_comparison <- tibble::tibble(
+  FIT = c(
+    "LOCAL_BASE",
+    "WT"
+  ),
+  SPEARMAN_WT_ETA_CL = c(
+    cor(
+      base_eta_wt$WT,
+      base_eta_wt$ETA_CL,
+      method = "spearman",
+      use = "complete.obs"
+    ),
+    cor(
+      wt_eta_wt$WT,
+      wt_eta_wt$ETA_CL,
+      method = "spearman",
+      use = "complete.obs"
+    )
+  )
+)
+
+eta_wt_comparison
+```
+
+```{r}
+wt_fit_file <- file.path(
+  fits_dir,
+  "oral_covariate_stability__WT.rds"
+)
+
+wt_model_file <- file.path(
+  logs_dir,
+  "oral_covariate_stability__WT__model.txt"
+)
+
+saveRDS(
+  wt_best_fit,
+  wt_fit_file
+)
+
+writeLines(
+  wt_best_result$model_text,
+  wt_model_file
+)
+```
+
+```{r}
+model_results$WT <- list(
+  fit = wt_best_fit,
+  fit_file = wt_fit_file,
+  model_file = wt_model_file,
+  loaded_from_cache = FALSE,
+  runtime_minutes = NA_real_
+)
+```
+
