@@ -1,0 +1,7 @@
+DOMAIN,CLASSICAL,AI_INFORMED,COMPARABILITY_NOTE
+Overall model qualification,PASS,PASS,Both independently qualified
+GOF,PASS,PASS,Directly comparable
+Residual covariate review,PASS,PASS,Directly comparable for shared covariates
+VPC,PASS,PASS,Previous VPC supported acceptable predictive performance for the final base model
+NPDE,NOT IMPLEMENTED,PASS WITH SENSITIVITY NOTE,AI-only supporting evidence; not a head-to-head superiority metric
+Bootstrap,PASS,PASS,"Bootstrap sizes differ: classical 100, AI 500"

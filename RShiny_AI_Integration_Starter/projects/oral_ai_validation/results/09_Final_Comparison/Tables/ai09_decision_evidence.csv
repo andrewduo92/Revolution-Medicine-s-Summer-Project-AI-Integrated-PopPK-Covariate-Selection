@@ -1,0 +1,9 @@
+CRITERION,SUPPORTS_AI
+Lower AIC,TRUE
+Lower BIC,TRUE
+Lower population PRED RMSE,TRUE
+Lower population PRED MAE,TRUE
+Reduced absolute WT-CWRES correlation,TRUE
+Reduced absolute CRCL-CWRES correlation,TRUE
+AI bootstrap stability >=95%,TRUE
+Classical bootstrap stability >=95%,TRUE

@@ -1,0 +1,8 @@
+FEATURE,CLASSICAL,AI_INFORMED
+Structural model,Oral 2CMT with first-order absorption,Oral 2CMT with first-order absorption
+Residual error,Proportional,Proportional
+Retained covariate effects,0,3
+CRCL on CL,No,Yes
+WT on CL,No,Yes
+WT on Vc,No,Yes
+Qualification status,Qualified,Qualified

@@ -1,0 +1,4 @@
+METRIC,CLASSICAL,AI_INFORMED,NOTE
+Attempted replicates,100,500,Different bootstrap sizes; not a symmetric count comparison
+Successful replicates,100,491,Different bootstrap sizes; interpret success rate
+Success rate percent,100,98.2,Both exceed the prespecified 95% AI08 stability criterion

@@ -1,0 +1,8 @@
+ITEM,VALUE
+Classical model qualification,PASS
+AI-informed model qualification,PASS
+Classical retained covariate effects,0
+AI retained covariate effects,"3: CRCL->CL, WT->CL, WT->Vc"
+AI09 final decision,AI-INFORMED PREFERRED
+AI09 rationale,"The AI-informed model is preferred because it improves penalized likelihood criteria and population prediction, substantially reduces residual WT and CRCL structure, and remains independently qualified by GOF, VPC, NPDE, and bootstrap assessment. The additional covariate complexity is supported by the lower BIC."
+Important limitation,Classical NPDE was not implemented and bootstrap replicate counts differ (100 classical vs 500 AI). These are documented as comparability limitations.
