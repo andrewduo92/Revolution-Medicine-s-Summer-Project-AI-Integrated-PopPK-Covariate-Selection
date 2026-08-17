@@ -1,0 +1,9 @@
+parameter,value,source
+KA,0.8411480182319189,qualified_fit_or_validated_fallback
+CL,5.217181299504275,qualified_fit_or_validated_fallback
+Vc,18.850679521729397,qualified_fit_or_validated_fallback
+Q,3.2429908375922736,qualified_fit_or_validated_fallback
+Vp,29.387801998861992,qualified_fit_or_validated_fallback
+prop.sd,0.16116431280694068,qualified_fit_or_validated_fallback
+omega_eta_cl_var,0.053,omega_or_documented_validated_fallback
+omega_eta_vc_var,0.066,omega_or_documented_validated_fallback

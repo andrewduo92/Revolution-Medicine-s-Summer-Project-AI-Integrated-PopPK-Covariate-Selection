@@ -1,0 +1,2 @@
+source_event_data,n_total_rows,n_subjects,n_dose_records,n_observation_records,min_time,max_time,nominal_times
+../07_Final_Model_Qualification/Results/oral_2cmt_qualified_final_event_data_full_covariates.csv,800,100,100,700,0.5,24,0.5; 1; 2; 4; 8; 12; 24

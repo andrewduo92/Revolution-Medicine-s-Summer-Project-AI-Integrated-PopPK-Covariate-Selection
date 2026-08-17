@@ -76,3 +76,8 @@ Cohort_Covariate_Oral_SGNN_Validation_pre_github_cleanup.tar.gz
 
 # Temporary inventory file
 project_file_inventory.txt
+Model_Validation/Oral_2CMT/08_Classical_NPDE/Results/Simulations/
+Model_Validation/Oral_2CMT/08_Classical_NPDE/Oral_2CMT_Classical_NPDE_extracted.R
+Model_Validation/Oral_2CMT/08_Classical_NPDE/Oral_2CMT_Classical_NPDE_*failed*.Rmd
+Model_Validation/Oral_2CMT/08_Classical_NPDE/Oral_2CMT_Classical_NPDE_old_bugged.Rmd
+Model_Validation/Oral_2CMT/08_Classical_NPDE/Rplots.pdf

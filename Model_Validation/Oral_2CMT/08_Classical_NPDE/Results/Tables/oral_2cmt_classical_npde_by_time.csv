@@ -1,0 +1,8 @@
+TIME,n,mean_npde,sd_npde,median_npde,p05_npde,p95_npde,abs_npde_gt_2_pct,abs_npde_gt_3_pct
+0.5,100,NA,NA,NA,NA,NA,NA,NA
+1,100,NA,NA,NA,NA,NA,NA,NA
+2,100,NA,NA,NA,NA,NA,NA,NA
+4,100,NA,NA,NA,NA,NA,NA,NA
+8,100,NA,NA,NA,NA,NA,NA,NA
+12,100,NA,NA,NA,NA,NA,NA,NA
+24,100,NA,NA,NA,NA,NA,NA,NA

@@ -1,0 +1,8 @@
+input_name,path,exists
+qualified_final_fit,../07_Final_Model_Qualification/Results/Fits/oral_2cmt_qualified_final_fit.rds,TRUE
+qualified_event_data_full_covariates,../07_Final_Model_Qualification/Results/oral_2cmt_qualified_final_event_data_full_covariates.csv,TRUE
+qualified_event_data_fallback,../07_Final_Model_Qualification/Results/oral_2cmt_qualified_final_event_data.csv,TRUE
+final_parameter_estimates,../07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_parameter_estimates.csv,TRUE
+final_bootstrap_base_estimates,../07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_bootstrap_base_estimates.csv,TRUE
+final_model_overview,../07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_model_overview.csv,TRUE
+stage02_iiv_ruv_selection,../02_IIV_RUV_FOCEI/Tables/final_iiv_ruv_selection.csv,TRUE
