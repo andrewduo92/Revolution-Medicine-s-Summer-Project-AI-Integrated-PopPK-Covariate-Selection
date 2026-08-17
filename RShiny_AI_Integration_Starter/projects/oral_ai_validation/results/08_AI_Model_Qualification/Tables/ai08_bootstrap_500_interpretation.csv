@@ -1,0 +1,9 @@
+ITEM,VALUE
+Bootstrap replicates attempted,500
+Successful bootstrap replicates,491
+Bootstrap success rate,98.2%
+Bootstrap stability gate,PASS
+Parameters with final estimate outside empirical 95% CI,0
+Parameters with absolute median bias >20%,0
+Total parameters flagged,0
+AI08 bootstrap qualification,PASS

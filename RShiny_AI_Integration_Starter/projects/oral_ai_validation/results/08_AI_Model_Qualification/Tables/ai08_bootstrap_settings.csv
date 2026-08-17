@@ -1,0 +1,9 @@
+SETTING,VALUE
+model,AI_CUMULATIVE
+replicates,500
+seed,20260816
+resampling_unit,Subject ID
+estimation_method,FOCEi
+max_outer_iterations,5000
+max_inner_iterations,1000
+successful_fit_cache,FALSE

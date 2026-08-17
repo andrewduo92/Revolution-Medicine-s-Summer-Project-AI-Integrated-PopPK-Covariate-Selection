@@ -1,0 +1,6 @@
+DIAGNOSTIC,VALUE,STATUS
+Median observed coverage inside simulated 90% PI,87%,PASS
+Observed 5th percentile outside simulated interval,0,PASS
+Observed median outside simulated interval,0,PASS
+Observed 95th percentile outside simulated interval,1,PASS
+AI08 VPC qualification,PASS,PASS
