@@ -1,0 +1,2 @@
+"MODEL_ID","OBJF","AIC","BIC","FIT_FILE","EVENT_FILE"
+"QUALIFIED_REFERENCE",-1548.52818230481,-246.014235818264,-209.605593137916,"/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Fits/oral_2cmt_qualified_final_fit.rds","/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/oral_2cmt_qualified_final_event_data_full_covariates.csv"

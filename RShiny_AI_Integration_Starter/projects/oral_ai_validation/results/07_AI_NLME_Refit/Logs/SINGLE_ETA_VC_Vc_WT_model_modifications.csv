@@ -1,0 +1,2 @@
+"PARAMETER","MODEL_LHS","ORIGINAL_LINE","MODIFIED_LINE","N_AI_EFFECTS"
+"Vc","Vc","Vc <- exp(tvc + eta_vc)","Vc <- (exp(tvc + eta_vc)) * exp(theta_wt_vc * log(WT / 70.3280328182))",1

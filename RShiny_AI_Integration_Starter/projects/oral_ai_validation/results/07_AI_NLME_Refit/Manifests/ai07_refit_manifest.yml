@@ -1,0 +1,22 @@
+stage: AI07_NLME_REFIT
+version: 0.1.0
+config_file: /home/aduong/AI-integrated-PopPK-model/RShiny_AI_Integration_Starter/projects/oral_ai_validation/config/project.yml
+source_ai06_specification: /home/aduong/AI-integrated-PopPK-model/RShiny_AI_Integration_Starter/projects/oral_ai_validation/results/06_AI_Model_Specification/Tables/ai06_candidate_model_specification.csv
+event_level_file: /home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/oral_2cmt_qualified_final_event_data_full_covariates.csv
+qualified_reference_fit: /home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Fits/oral_2cmt_qualified_final_fit.rds
+dry_run: no
+estimation:
+  method: focei
+  max_outer_iterations: 5000
+  max_inner_iterations: 1000
+  print: 1
+provisional_single_effect_rule:
+  delta_ofv_max: -3.84
+  require_bic_nonincrease: yes
+counts:
+  ai06_candidates: 9
+  ready_for_refit: 3
+  ai_confirmed_existing: 0
+  scientific_review: 6
+final_model_selection_performed: no
+next_stage: AI08_MODEL_QUALIFICATION

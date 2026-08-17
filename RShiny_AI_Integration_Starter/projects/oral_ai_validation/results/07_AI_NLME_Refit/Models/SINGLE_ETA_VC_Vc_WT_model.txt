@@ -1,0 +1,53 @@
+ ── rxode2-based free-form 3-cmt ODE model ────────────────────────────────────── 
+ ── Initalization: ──  
+Fixed Effects ($theta): 
+        tka         tcl         tvc          tq         tvp     prop.sd 
+ -0.1729876   1.6519573   2.9365490   1.1764960   3.3805797   0.1611643 
+theta_wt_vc 
+  0.0000000 
+
+Omega ($omega): 
+           eta_cl    eta_vc
+eta_cl 0.05302932 0.0000000
+eta_vc 0.00000000 0.0660456
+
+States ($state or $stateDf): 
+  Compartment Number Compartment Name
+1                  1            depot
+2                  2            centr
+3                  3             peri
+ ── μ-referencing ($muRefTable): ──  
+  theta    eta level
+1   tcl eta_cl    id
+2   tvc eta_vc    id
+
+ ── Model (Normalized Syntax): ── 
+function() {
+    ini({
+        tka <- -0.172987631841952
+        tcl <- 1.65195727511446
+        tvc <- 2.93654896214239
+        tq <- 1.17649600203358
+        tvp <- 3.38057969025276
+        prop.sd <- c(0, 0.161164312806941)
+        theta_wt_vc <- 0
+        eta_cl ~ 0.0530293202619234
+        eta_vc ~ 0.0660456045508301
+    })
+    model({
+        KA <- exp(tka)
+        CL <- exp(tcl + eta_cl)
+        Vc <- (exp(tvc + eta_vc)) * exp(theta_wt_vc * log(WT/70.3280328182))
+        Q <- exp(tq)
+        Vp <- exp(tvp)
+        k10 <- CL/Vc
+        k12 <- Q/Vc
+        k21 <- Q/Vp
+        d/dt(depot) = -KA * depot
+        d/dt(centr) = KA * depot - k10 * centr - k12 * centr + 
+            k21 * peri
+        d/dt(peri) = k12 * centr - k21 * peri
+        cp = centr/Vc
+        cp ~ prop(prop.sd)
+    })
+}

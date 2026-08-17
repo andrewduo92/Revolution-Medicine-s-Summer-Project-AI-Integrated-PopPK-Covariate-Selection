@@ -1,0 +1,2 @@
+"PARAMETER","MODEL_LHS","ORIGINAL_LINE","MODIFIED_LINE","N_AI_EFFECTS"
+"CL","CL","CL <- exp(tcl + eta_cl)","CL <- (exp(tcl + eta_cl)) * exp(theta_crcl_cl * log(CRCL / 95.5575363246))",1

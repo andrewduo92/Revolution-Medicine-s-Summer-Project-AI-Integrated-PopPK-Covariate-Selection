@@ -1,0 +1,66 @@
+project:
+  name: oral_ai_validation
+  root: /home/aduong/AI-integrated-PopPK-model/RShiny_AI_Integration_Starter/projects/oral_ai_validation
+input:
+  subject_level_file: /home/aduong/AI-integrated-PopPK-model/RShiny_AI_Integration_Starter/projects/oral_ai_validation/input/subject_level_ai_dataset.csv
+  id_column: ID
+ai:
+  targets:
+  - ETA_CL
+  - ETA_VC
+  continuous_covariates:
+  - AGE
+  - WT
+  - CRCL
+  - ALB
+  - ALT
+  - AST
+  - HGB
+  - TARGET_LESION_SUM
+  categorical_covariates:
+  - SEX
+  - ECOG
+  - PRIOR_IO
+  - PRIOR_DOCETAXEL
+  - SMOKING_HISTORY
+  - LIVER_METS
+  excluded_columns:
+  - ROUTE
+  - MODEL
+  - DATASET_VERSION
+  - SIM_TRUE_CL
+  - SIM_TRUE_VC
+  - SIM_TRUE_Q
+  - SIM_TRUE_VP
+  - SIM_TRUE_KA
+poppk:
+  id_column: ID
+  eta_target_map:
+    ETA_CL: CL
+    ETA_VC: Vc
+  event_level_file: /home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/oral_2cmt_qualified_final_event_data_full_covariates.csv
+  qualified_fit_file: /home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Fits/oral_2cmt_qualified_final_fit.rds
+  nlmixr_parameter_lhs:
+    CL: CL
+    Vc: Vc
+ai07:
+  dry_run: true
+  max_outer_iterations: 5000
+  max_inner_iterations: 1000
+  print: 1
+  single_effect_delta_ofv_max: -3.84
+  require_bic_nonincrease: true
+sgnn:
+  version: 3.0.1
+  run_mode: full
+  device: cpu
+  python_executable: /opt/python/3.12/bin/python
+  cpu_threads: 1
+xgboost:
+  run_mode: full
+  random_seed: 20260704
+  n_jobs: 1
+shap:
+  run_mode: full
+  random_seed: 20260704
+  n_jobs: 1
