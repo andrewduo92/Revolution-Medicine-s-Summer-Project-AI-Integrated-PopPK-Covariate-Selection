@@ -1,0 +1,15 @@
+model: Oral_2CMT
+stage: 02_IIV_RUV_FOCEI
+run_timestamp: 2026-08-17 13:28:44 PDT
+selected_candidate_id: FOCEi__proportional__CL_Vc
+structural_model: oral two-compartment model with first-order absorption
+estimator: focei
+iiv_structure: CL_Vc
+residual_error: proportional
+selection_rule: Lowest BIC among valid FOCEi candidates
+selection_consistency: selected_candidate_matches_lowest_BIC_valid_FOCEi_candidate
+OBJF: -1548.52818230481
+AIC: -246.014235818264
+BIC: -209.605593137916
+selected_fit: /home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Fits/oral_2cmt_iiv_ruv_focei_selected_fit.rds
+downstream_use: selected classical IIV/RUV/FOCEI model object for parameter uncertainty, GOF, VPC, SCM, and final qualification

@@ -1,0 +1,2 @@
+component,row,col,value,source,note
+omega,,,,not_extracted,omega could not be extracted from stored fit object by standard accessors

@@ -1,0 +1,22 @@
+file,relative_file,size_bytes,modified_time
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Figures/oral_2cmt_iiv_ruv_focei_aic_comparison.png,Figures/oral_2cmt_iiv_ruv_focei_aic_comparison.png,103037,2026-08-17 13:28:43.049089
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Figures/oral_2cmt_iiv_ruv_focei_bic_comparison.png,Figures/oral_2cmt_iiv_ruv_focei_bic_comparison.png,103273,2026-08-17 13:28:42.769093
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Figures/oral_2cmt_iiv_ruv_focei_bic_heatmap.png,Figures/oral_2cmt_iiv_ruv_focei_bic_heatmap.png,93789,2026-08-17 13:28:43.611081
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Figures/oral_2cmt_iiv_ruv_focei_objf_comparison.png,Figures/oral_2cmt_iiv_ruv_focei_objf_comparison.png,103300,2026-08-17 13:28:43.318085
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Figures/oral_2cmt_iiv_structure_best_bic.png,Figures/oral_2cmt_iiv_structure_best_bic.png,53150,2026-08-17 13:28:43.848078
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Figures/oral_2cmt_ruv_structure_best_bic.png,Figures/oral_2cmt_ruv_structure_best_bic.png,52447,2026-08-17 13:28:44.086075
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Fits/oral_2cmt_iiv_ruv_focei_selected_fit.rds,Fits/oral_2cmt_iiv_ruv_focei_selected_fit.rds,143757,2026-08-17 13:28:41.715107
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Models/oral_2cmt_iiv_ruv_focei_model_spec.yml,Models/oral_2cmt_iiv_ruv_focei_model_spec.yml,750,2026-08-17 13:28:44.087075
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Oral_2CMT_IIV_RUV_FOCEI_extracted.R,Oral_2CMT_IIV_RUV_FOCEI_extracted.R,27443,2026-08-17 13:28:40.892118
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Oral_2CMT_IIV_RUV_FOCEI.Rmd,Oral_2CMT_IIV_RUV_FOCEI.Rmd,27688,2026-08-17 13:26:59.492476
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/candidate_model_summary.csv,Tables/candidate_model_summary.csv,6228,2026-08-17 13:28:41.649108
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/convergence_summary.csv,Tables/convergence_summary.csv,1723,2026-08-17 13:28:42.422097
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/final_iiv_ruv_selection.csv,Tables/final_iiv_ruv_selection.csv,911,2026-08-17 13:28:41.719107
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/iiv_model_comparison.csv,Tables/iiv_model_comparison.csv,618,2026-08-17 13:28:41.701107
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/omega_summary.csv,Tables/omega_summary.csv,133,2026-08-17 13:28:42.417098
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/oral_2cmt_iiv_ruv_focei_input_manifest.csv,Tables/oral_2cmt_iiv_ruv_focei_input_manifest.csv,1109,2026-08-17 13:28:41.565109
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/parameter_estimates.csv,Tables/parameter_estimates.csv,722,2026-08-17 13:28:41.727107
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/ruv_model_comparison.csv,Tables/ruv_model_comparison.csv,573,2026-08-17 13:28:41.712107
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/saem_sensitivity_summary_source_copy.csv,Tables/saem_sensitivity_summary_source_copy.csv,714,2026-08-17 13:28:42.423097
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/selected_focei_fit_table_source_copy.csv,Tables/selected_focei_fit_table_source_copy.csv,316399,2026-08-17 13:28:41.812106
+/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Tables/sigma_summary.csv,Tables/sigma_summary.csv,205,2026-08-17 13:28:42.418097

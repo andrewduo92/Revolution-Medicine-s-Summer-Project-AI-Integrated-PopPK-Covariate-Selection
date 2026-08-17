@@ -1,0 +1,7 @@
+input_name,path,exists
+focei_base_model_comparison,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/01_Base_Model_Development/Results/Tables/focei_base_model_comparison_oral_2cmt.csv,TRUE
+selected_focei_base_model_summary,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/01_Base_Model_Development/Results/Tables/selected_focei_base_model_summary_oral_2cmt.csv,TRUE
+selected_focei_base_model_fit_table,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/01_Base_Model_Development/Results/Tables/selected_focei_base_model_fit_table_oral_2cmt.csv,TRUE
+saem_sensitivity_summary,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/01_Base_Model_Development/Results/Tables/saem_sensitivity_summary_oral_2cmt.csv,TRUE
+candidate_plan,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/01_Base_Model_Development/Results/Tables/oral_2cmt_base_model_candidate_plan.csv,TRUE
+selected_focei_fit,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/01_Base_Model_Development/Results/Fits/selected_focei_base_model_oral_2cmt.rds,TRUE
