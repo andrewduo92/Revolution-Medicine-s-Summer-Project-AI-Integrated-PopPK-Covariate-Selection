@@ -1210,17 +1210,345 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "02 IIV / RUV / FOCEI",
+
         shiny::br(),
+
         shiny::div(
           class = "section-card",
+
           shiny::h4(
             "02 IIV / RUV / FOCEI"
           ),
+
           shiny::p(
             paste(
-              "Stage 02 will be connected",
-              "after Stage 01 is checkpointed."
+              "Evaluate alternative between-subject variability",
+              "(IIV) and residual unexplained variability (RUV)",
+              "structures using FOCEI."
             )
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Stage 01 establishes the structural model.",
+              "Stage 02 asks which variability model is supported",
+              "by the data."
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "IIV Candidate Structures"
+              ),
+
+              shiny::checkboxGroupInput(
+                ns("stage02_iiv"),
+                NULL,
+                choices = c(
+                  "CL + Vc" =
+                    "CL_VC",
+
+                  "CL + Vc + Q + Vp" =
+                    "CL_VC_Q_VP",
+
+                  "CL + Vc + Q + Vp + KA" =
+                    "CL_VC_Q_VP_KA"
+                ),
+                selected = c(
+                  "CL_VC",
+                  "CL_VC_Q_VP",
+                  "CL_VC_Q_VP_KA"
+                )
+              ),
+
+              shiny::hr(),
+
+              shiny::h5(
+                "What does this mean?"
+              ),
+
+              shiny::uiOutput(
+                ns("stage02_iiv_explanation")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "RUV Candidate Structures"
+              ),
+
+              shiny::checkboxGroupInput(
+                ns("stage02_ruv"),
+                NULL,
+                choices = c(
+                  "Proportional" =
+                    "proportional",
+
+                  "Additive" =
+                    "additive",
+
+                  "Combined additive + proportional" =
+                    "combined"
+                ),
+                selected = c(
+                  "proportional",
+                  "additive",
+                  "combined"
+                )
+              ),
+
+              shiny::hr(),
+
+              shiny::h5(
+                "What does this mean?"
+              ),
+
+              shiny::uiOutput(
+                ns("stage02_ruv_explanation")
+              )
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            4,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Initial ETA SD"
+              ),
+
+              shiny::numericInput(
+                ns("stage02_eta_sd"),
+                NULL,
+                value = 0.20,
+                min = 0.01,
+                step = 0.05
+              ),
+
+              shiny::p(
+                class = "subtle",
+                paste(
+                  "Starting value only.",
+                  "FOCEI estimates the final IIV."
+                )
+              ),
+
+              shiny::p(
+                paste(
+                  "An ETA SD of 0.20 corresponds",
+                  "to an initial variance of 0.04."
+                )
+              )
+            )
+          ),
+
+
+          shiny::column(
+            4,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Initial Proportional SD"
+              ),
+
+              shiny::numericInput(
+                ns("stage02_prop_sd"),
+                NULL,
+                value = 0.15,
+                min = 0.001,
+                step = 0.01
+              ),
+
+              shiny::p(
+                class = "subtle",
+                paste(
+                  "Starting fractional residual error.",
+                  "0.15 is approximately 15%."
+                )
+              ),
+
+              shiny::p(
+                "Used for proportional and combined candidates."
+              )
+            )
+          ),
+
+
+          shiny::column(
+            4,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Initial Additive SD"
+              ),
+
+              shiny::numericInput(
+                ns("stage02_add_sd"),
+                NULL,
+                value = 0.10,
+                min = 0.0001,
+                step = 0.05
+              ),
+
+              shiny::p(
+                class = "subtle",
+                paste(
+                  "Starting residual SD in the same",
+                  "units as DV."
+                )
+              ),
+
+              shiny::p(
+                "Used only for additive and combined candidates."
+              )
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            5,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Model Selection"
+              ),
+
+              shiny::selectInput(
+                ns("stage02_selection"),
+                "Production selection criterion",
+                choices = c(
+                  "BIC — validated production rule" =
+                    "BIC"
+                ),
+                selected = "BIC"
+              ),
+
+              shiny::p(
+                class = "subtle",
+                paste(
+                  "Lower is better.",
+                  "BIC rewards improved fit while",
+                  "penalizing unnecessary complexity."
+                )
+              ),
+
+              shiny::uiOutput(
+                ns("stage02_grid_size")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            7,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Candidate Model Preview"
+              ),
+
+              shiny::uiOutput(
+                ns("stage02_math_preview")
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "FOCEI Candidate Grid"
+          ),
+
+          shiny::p(
+            paste(
+              "Each selected IIV structure will be fit",
+              "against each selected RUV structure."
+            )
+          ),
+
+          shiny::actionButton(
+            ns("stage02_run"),
+            "Run Stage 02 Candidate Grid",
+            class = "btn-primary"
+          ),
+
+          shiny::br(),
+          shiny::br(),
+
+          shiny::verbatimTextOutput(
+            ns("stage02_status")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Candidate Comparison"
+          ),
+
+          DT::DTOutput(
+            ns("stage02_comparison")
+          ),
+
+          shiny::plotOutput(
+            ns("stage02_comparison_plot"),
+            height = "260px"
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Selected Model"
+          ),
+
+          shiny::uiOutput(
+            ns("stage02_selected_model")
+          ),
+
+          shiny::verbatimTextOutput(
+            ns("stage02_output_path")
           )
         )
       ),
@@ -1369,6 +1697,804 @@ classical_poppk_server <- function(
         shiny::reactiveVal(
           "Not run in this session."
         )
+
+
+      # ======================================================
+      # Stage 02 educational controls
+      # ======================================================
+
+      output$stage02_iiv_explanation <-
+        shiny::renderUI({
+
+          selected <- input$stage02_iiv
+
+          if (!length(selected)) {
+
+            return(
+              shiny::p(
+                class = "status-review",
+                "Select at least one IIV structure."
+              )
+            )
+          }
+
+          pieces <- list()
+
+
+          if ("CL_VC" %in% selected) {
+
+            pieces <- c(
+              pieces,
+              list(
+                shiny::tags$b(
+                  "CL + Vc"
+                ),
+
+                shiny::p(
+                  paste(
+                    "Subjects may differ in clearance",
+                    "and central volume."
+                  )
+                ),
+
+                shiny::tags$code(
+                  "CL_i = CLpop × exp(ETA_CL)"
+                ),
+
+                shiny::br(),
+
+                shiny::tags$code(
+                  "Vc_i = Vcpop × exp(ETA_Vc)"
+                ),
+
+                shiny::br(),
+                shiny::br()
+              )
+            )
+          }
+
+
+          if ("CL_VC_Q_VP" %in% selected) {
+
+            pieces <- c(
+              pieces,
+              list(
+                shiny::tags$b(
+                  "CL + Vc + Q + Vp"
+                ),
+
+                shiny::p(
+                  paste(
+                    "Adds subject-to-subject variability",
+                    "in intercompartmental clearance and",
+                    "peripheral volume."
+                  )
+                )
+              )
+            )
+          }
+
+
+          if ("CL_VC_Q_VP_KA" %in% selected) {
+
+            pieces <- c(
+              pieces,
+              list(
+                shiny::tags$b(
+                  "CL + Vc + Q + Vp + KA"
+                ),
+
+                shiny::p(
+                  paste(
+                    "Also allows absorption rate",
+                    "to vary between subjects."
+                  )
+                )
+              )
+            )
+          }
+
+
+          shiny::tagList(
+            pieces
+          )
+        })
+
+
+      output$stage02_ruv_explanation <-
+        shiny::renderUI({
+
+          selected <- input$stage02_ruv
+
+          if (!length(selected)) {
+
+            return(
+              shiny::p(
+                class = "status-review",
+                "Select at least one RUV structure."
+              )
+            )
+          }
+
+
+          pieces <- list()
+
+
+          if (
+            "proportional" %in%
+              selected
+          ) {
+
+            pieces <- c(
+              pieces,
+              list(
+                shiny::tags$b(
+                  "Proportional"
+                ),
+
+                shiny::tags$code(
+                  "DV = IPRED × (1 + EPSprop)"
+                ),
+
+                shiny::p(
+                  paste(
+                    "Residual variability grows as",
+                    "concentration increases."
+                  )
+                )
+              )
+            )
+          }
+
+
+          if (
+            "additive" %in%
+              selected
+          ) {
+
+            pieces <- c(
+              pieces,
+              list(
+                shiny::tags$b(
+                  "Additive"
+                ),
+
+                shiny::tags$code(
+                  "DV = IPRED + EPSadd"
+                ),
+
+                shiny::p(
+                  paste(
+                    "Residual SD remains approximately",
+                    "constant in concentration units."
+                  )
+                )
+              )
+            )
+          }
+
+
+          if (
+            "combined" %in%
+              selected
+          ) {
+
+            pieces <- c(
+              pieces,
+              list(
+                shiny::tags$b(
+                  "Combined"
+                ),
+
+                shiny::tags$code(
+                  paste(
+                    "DV = IPRED × (1 + EPSprop)",
+                    "+ EPSadd"
+                  )
+                ),
+
+                shiny::p(
+                  paste(
+                    "Allows both concentration-dependent",
+                    "and constant residual variability."
+                  )
+                )
+              )
+            )
+          }
+
+
+          shiny::tagList(
+            pieces
+          )
+        })
+
+
+      output$stage02_grid_size <-
+        shiny::renderUI({
+
+          niiv <-
+            length(
+              input$stage02_iiv
+            )
+
+          nruv <-
+            length(
+              input$stage02_ruv
+            )
+
+          nfits <-
+            niiv *
+            nruv
+
+
+          shiny::tagList(
+
+            shiny::h5(
+              paste0(
+                "Candidate fits: ",
+                nfits
+              )
+            ),
+
+            shiny::p(
+              class = "subtle",
+
+              paste0(
+                niiv,
+                " IIV structure",
+                ifelse(
+                  niiv == 1,
+                  "",
+                  "s"
+                ),
+                " × ",
+                nruv,
+                " RUV structure",
+                ifelse(
+                  nruv == 1,
+                  "",
+                  "s"
+                ),
+                " = ",
+                nfits,
+                " FOCEI fit",
+                ifelse(
+                  nfits == 1,
+                  "",
+                  "s"
+                )
+              )
+            )
+          )
+        })
+
+
+      output$stage02_math_preview <-
+        shiny::renderUI({
+
+          eta_sd <-
+            input$stage02_eta_sd
+
+          prop_sd <-
+            input$stage02_prop_sd
+
+          add_sd <-
+            input$stage02_add_sd
+
+
+          shiny::tagList(
+
+            shiny::tags$pre(
+              paste0(
+                "ETA ~ N(0, ",
+                format(
+                  eta_sd^2,
+                  digits = 4
+                ),
+                ")\n\n",
+
+                "Initial ETA SD = ",
+                eta_sd,
+                "\n",
+
+                "Initial proportional SD = ",
+                prop_sd,
+                "\n",
+
+                "Initial additive SD = ",
+                add_sd,
+                "\n\n",
+
+                "Selection = lowest ",
+                input$stage02_selection
+              )
+            ),
+
+            shiny::p(
+              class = "subtle",
+
+              paste(
+                "These SD values are optimizer starting",
+                "values, not fixed final estimates."
+              )
+            )
+          )
+        })
+
+
+      stage02_status <-
+        shiny::reactiveVal(
+          "READY — configure candidate structures and run Stage 02."
+        )
+
+
+      stage02_result <-
+        shiny::reactiveVal(
+          NULL
+        )
+
+
+      output$stage02_status <-
+        shiny::renderText(
+          stage02_status()
+        )
+
+
+      output$stage02_comparison <-
+        DT::renderDT({
+
+          x <- stage02_result()
+
+          if (is.null(x)) {
+
+            return(
+              DT::datatable(
+                data.frame(
+                  Status =
+                    "Run Stage 02 to generate candidate comparison."
+                ),
+                rownames = FALSE,
+                options = list(
+                  dom = "t"
+                )
+              )
+            )
+          }
+
+
+          tab <- x$comparison
+
+
+          display <- data.frame(
+
+            Candidate =
+              tab$candidate_id,
+
+            IIV =
+              tab$iiv_structure,
+
+            RUV =
+              tab$residual_error,
+
+            Fit_Success =
+              tab$fit_success,
+
+            Fit_Valid =
+              tab$fit_valid,
+
+            OBJF =
+              round(
+                tab$OBJF,
+                3
+              ),
+
+            AIC =
+              round(
+                tab$AIC,
+                3
+              ),
+
+            BIC =
+              round(
+                tab$BIC,
+                3
+              ),
+
+            Delta_BIC =
+              round(
+                tab$delta_BIC,
+                3
+              ),
+
+            Selected =
+              tab$selected,
+
+            stringsAsFactors = FALSE
+          )
+
+
+          DT::datatable(
+            display,
+            rownames = FALSE,
+            selection = "single",
+            options = list(
+              pageLength = 10,
+              scrollX = TRUE,
+              dom = "tip"
+            )
+          )
+        })
+
+
+      output$stage02_comparison_plot <-
+        shiny::renderPlot({
+
+          x <- stage02_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+          tab <- x$comparison
+
+          keep <-
+            tab$fit_success &
+            tab$fit_valid &
+            is.finite(
+              tab$delta_BIC
+            )
+
+          tab <- tab[
+            keep,
+            ,
+            drop = FALSE
+          ]
+
+          shiny::req(
+            nrow(tab) > 0
+          )
+
+
+          labels <- paste(
+            gsub(
+              "_",
+              "+",
+              tab$iiv_structure
+            ),
+            tab$residual_error,
+            sep = " / "
+          )
+
+
+          ord <- order(
+            tab$delta_BIC,
+            decreasing = TRUE
+          )
+
+
+          graphics::par(
+            mar = c(
+              4,
+              12,
+              2,
+              2
+            )
+          )
+
+
+          graphics::barplot(
+            tab$delta_BIC[ord],
+            names.arg = labels[ord],
+            horiz = TRUE,
+            las = 1,
+            xlab = "Delta BIC from selected model",
+            main = "Stage 02 Candidate Comparison"
+          )
+
+
+          graphics::abline(
+            v = 0,
+            lty = 2
+          )
+        })
+
+
+      output$stage02_selected_model <-
+        shiny::renderUI({
+
+          x <- stage02_result()
+
+          if (is.null(x)) {
+
+            return(
+              shiny::p(
+                class = "subtle",
+                paste(
+                  "The selected model will appear here",
+                  "after Stage 02 is run."
+                )
+              )
+            )
+          }
+
+
+          sel <- x$selected
+
+
+          shiny::tagList(
+
+            shiny::h4(
+              sel$candidate_id[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "IIV: "
+              ),
+              sel$iiv_structure[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "RUV: "
+              ),
+              sel$residual_error[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "BIC: "
+              ),
+              round(
+                sel$BIC[1],
+                3
+              )
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Selection rule: "
+              ),
+              sel$selection_rule[1]
+            )
+          )
+        })
+
+
+      output$stage02_output_path <-
+        shiny::renderText({
+
+          x <- stage02_result()
+
+          if (is.null(x)) {
+            return("")
+          }
+
+
+          paste(
+
+            "COMPLETE",
+
+            "",
+
+            paste0(
+              "Selected fit: ",
+              x$selected_fit_path
+            ),
+
+            paste0(
+              "Output: ",
+              x$output_dir
+            ),
+
+            paste0(
+              "Worker log: ",
+              x$worker_log
+            ),
+
+            sep = "\n"
+          )
+        })
+
+
+      shiny::observeEvent(
+        input$stage02_run,
+        {
+
+          dat <- data_reactive()
+
+          shiny::req(
+            !is.null(dat)
+          )
+
+
+          project_name <-
+            project_name_reactive()
+
+
+          dataset_name <-
+            dataset_name_reactive()
+
+
+          shiny::validate(
+
+            shiny::need(
+              nzchar(
+                project_name
+              ),
+              "Enter or open a working project first."
+            ),
+
+            shiny::need(
+              length(
+                input$stage02_iiv
+              ) > 0,
+              "Select at least one IIV structure."
+            ),
+
+            shiny::need(
+              length(
+                input$stage02_ruv
+              ) > 0,
+              "Select at least one RUV structure."
+            ),
+
+            shiny::need(
+              is.finite(
+                input$stage02_eta_sd
+              ) &&
+              input$stage02_eta_sd > 0,
+              "Initial ETA SD must be > 0."
+            ),
+
+            shiny::need(
+              is.finite(
+                input$stage02_prop_sd
+              ) &&
+              input$stage02_prop_sd > 0,
+              "Initial proportional SD must be > 0."
+            ),
+
+            shiny::need(
+              is.finite(
+                input$stage02_add_sd
+              ) &&
+              input$stage02_add_sd > 0,
+              "Initial additive SD must be > 0."
+            )
+          )
+
+
+          stage02_result(
+            NULL
+          )
+
+
+          n_candidates <-
+            length(
+              input$stage02_iiv
+            ) *
+            length(
+              input$stage02_ruv
+            )
+
+
+          stage02_status(
+            paste0(
+              "RUNNING — ",
+              n_candidates,
+              " FOCEI candidate fit",
+              ifelse(
+                n_candidates == 1,
+                "",
+                "s"
+              ),
+              ". Please wait."
+            )
+          )
+
+
+          tryCatch(
+            {
+
+              result <-
+                shiny::withProgress(
+                  message =
+                    "Running Stage 02 IIV / RUV / FOCEI candidate grid",
+
+                  detail =
+                    paste(
+                      n_candidates,
+                      "candidate fits in isolated R worker"
+                    ),
+
+                  value = 0.5,
+
+                  {
+
+                    .cp_run_stage02_isolated(
+
+                      data =
+                        dat,
+
+                      mapping =
+                        mapping_reactive(),
+
+                      app_root =
+                        app_root,
+
+                      project_name =
+                        project_name,
+
+                      dataset_name =
+                        dataset_name,
+
+                      iiv_structures =
+                        input$stage02_iiv,
+
+                      ruv_structures =
+                        input$stage02_ruv,
+
+                      eta_sd =
+                        input$stage02_eta_sd,
+
+                      prop_sd =
+                        input$stage02_prop_sd,
+
+                      add_sd =
+                        input$stage02_add_sd
+                    )
+                  }
+                )
+
+
+              stage02_result(
+                result
+              )
+
+
+              stage02_status(
+                paste0(
+                  "COMPLETE — selected ",
+                  result$selected$candidate_id[1],
+                  " by lowest valid BIC."
+                )
+              )
+
+
+              shiny::showNotification(
+                paste(
+                  "Stage 02 complete.",
+                  "Selected:",
+                  result$selected$candidate_id[1]
+                ),
+                type = "message",
+                duration = 8
+              )
+            },
+
+            error = function(e) {
+
+              stage02_status(
+                paste0(
+                  "ERROR — ",
+                  conditionMessage(e)
+                )
+              )
+
+
+              shiny::showNotification(
+                conditionMessage(e),
+                type = "error",
+                duration = NULL
+              )
+            }
+          )
+        },
+        ignoreInit = TRUE
+      )
+
 
 
       output$stage01_input_status <-
@@ -2049,6 +3175,295 @@ classical_poppk_stage01_smoke <- function() {
       mustWork = TRUE
     )
 
+
+  result
+}
+
+
+# ============================================================
+# STAGE 02 EDUCATIONAL HELPERS
+# ============================================================
+
+
+.cp_stage02_iiv_label <- function(x) {
+
+  labels <- c(
+    CL_VC =
+      "CL + Vc",
+
+    CL_VC_Q_VP =
+      "CL + Vc + Q + Vp",
+
+    CL_VC_Q_VP_KA =
+      "CL + Vc + Q + Vp + KA"
+  )
+
+  unname(
+    labels[x]
+  )
+}
+
+
+.cp_stage02_ruv_label <- function(x) {
+
+  labels <- c(
+    proportional =
+      "Proportional",
+
+    additive =
+      "Additive",
+
+    combined =
+      "Combined"
+  )
+
+  unname(
+    labels[x]
+  )
+}
+
+
+# ============================================================
+# ISOLATED STAGE 02 EXECUTION
+# ============================================================
+
+.cp_run_stage02_isolated <- function(
+    data,
+    mapping,
+    app_root,
+    project_name,
+    dataset_name,
+    iiv_structures,
+    ruv_structures,
+    eta_sd = 0.20,
+    prop_sd = 0.15,
+    add_sd = 0.10,
+    model_setup_path = NULL) {
+
+  worker_path <- file.path(
+    app_root,
+    "scripts",
+    "classical_stage02_worker.R"
+  )
+
+  backend_path <- file.path(
+    app_root,
+    "R",
+    "classical_stage02_backend.R"
+  )
+
+  module_path <- file.path(
+    app_root,
+    "R",
+    "classical_poppk.R"
+  )
+
+  if (!file.exists(worker_path)) {
+    stop(
+      paste(
+        "Stage 02 worker not found:",
+        worker_path
+      )
+    )
+  }
+
+  if (!file.exists(backend_path)) {
+    stop(
+      paste(
+        "Stage 02 backend not found:",
+        backend_path
+      )
+    )
+  }
+
+  if (is.null(model_setup_path)) {
+
+    model_setup_path <- .cp_latest_model_setup(
+      app_root = app_root,
+      project_name = project_name
+    )
+  }
+
+  if (
+    is.null(model_setup_path) ||
+    !file.exists(model_setup_path)
+  ) {
+    stop(
+      "A saved Model Setup is required before Stage 02."
+    )
+  }
+
+  project_slug <- .cp_slug(
+    project_name
+  )
+
+  log_dir <- file.path(
+    app_root,
+    "projects",
+    project_slug,
+    "classical_poppk",
+    "02_IIV_RUV_FOCEI",
+    "Logs"
+  )
+
+  dir.create(
+    log_dir,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+  stamp <- format(
+    Sys.time(),
+    "%Y%m%d_%H%M%S"
+  )
+
+  log_path <- file.path(
+    log_dir,
+    paste0(
+      "stage02_worker_",
+      stamp,
+      ".log"
+    )
+  )
+
+  request_path <- tempfile(
+    pattern = "stage02_request_",
+    fileext = ".rds"
+  )
+
+  result_path <- tempfile(
+    pattern = "stage02_result_",
+    fileext = ".rds"
+  )
+
+  on.exit(
+    unlink(
+      c(
+        request_path,
+        result_path
+      )
+    ),
+    add = TRUE
+  )
+
+  request <- list(
+
+    module_path = normalizePath(
+      module_path,
+      winslash = "/",
+      mustWork = TRUE
+    ),
+
+    backend_path = normalizePath(
+      backend_path,
+      winslash = "/",
+      mustWork = TRUE
+    ),
+
+    app_root = normalizePath(
+      app_root,
+      winslash = "/",
+      mustWork = TRUE
+    ),
+
+    project_name = project_name,
+
+    dataset_name = dataset_name,
+
+    data = data,
+
+    mapping = mapping,
+
+    iiv_structures = iiv_structures,
+
+    ruv_structures = ruv_structures,
+
+    eta_sd = eta_sd,
+
+    prop_sd = prop_sd,
+
+    add_sd = add_sd,
+
+    model_setup_path = model_setup_path
+  )
+
+  saveRDS(
+    request,
+    request_path
+  )
+
+  rscript <- Sys.which(
+    "Rscript"
+  )
+
+  if (!nzchar(rscript)) {
+    stop(
+      "Rscript executable could not be located."
+    )
+  }
+
+  status <- system2(
+    command = rscript,
+
+    args = c(
+      "--vanilla",
+      worker_path,
+      request_path,
+      result_path
+    ),
+
+    stdout = log_path,
+    stderr = log_path
+  )
+
+  if (
+    !identical(
+      as.integer(status),
+      0L
+    ) ||
+    !file.exists(result_path)
+  ) {
+
+    log_text <- character()
+
+    if (file.exists(log_path)) {
+
+      log_text <- readLines(
+        log_path,
+        warn = FALSE
+      )
+
+      log_text <- tail(
+        log_text,
+        60
+      )
+    }
+
+    stop(
+      paste(
+        c(
+          "Isolated Stage 02 worker failed.",
+          paste0(
+            "Log: ",
+            log_path
+          ),
+          "",
+          log_text
+        ),
+        collapse = "\n"
+      )
+    )
+  }
+
+  result <- readRDS(
+    result_path
+  )
+
+  result$worker_log <- normalizePath(
+    log_path,
+    winslash = "/",
+    mustWork = TRUE
+  )
 
   result
 }
