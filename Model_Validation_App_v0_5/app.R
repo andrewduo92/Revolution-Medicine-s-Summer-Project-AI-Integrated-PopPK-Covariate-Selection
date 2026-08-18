@@ -6,6 +6,7 @@ APP_ROOT <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
 source(file.path(APP_ROOT, "R", "project_config.R"))
 source(file.path(APP_ROOT, "R", "stage_manager.R"))
 source(file.path(APP_ROOT, "R", "report_bundle.R"))
+source(file.path(APP_ROOT, "R", "project_report_bundle.R"))
 source(file.path(APP_ROOT, "R", "integration_results.R"))
 source(file.path(APP_ROOT, "R", "custom_cohort_builder.R"))
 source(file.path(APP_ROOT, "R", "data_checkout.R"))
@@ -191,6 +192,22 @@ ui <- fluidPage(
 
       tabPanel(
       "1 Project / Cohort",
+
+      shiny::div(
+        class = "section-card",
+        shiny::div(
+          style = "display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap;",
+          shiny::div(
+            shiny::tags$b("Accumulated Project Report"),
+            shiny::div(
+              class = "subtle",
+              "Download the latest saved results and supporting project documents as one ZIP archive."
+            )
+          ),
+          project_report_download_ui("report_project")
+        )
+      ),
+
       div(
         class = "section-card",
         h4("Project / cohort setup path"),
@@ -318,11 +335,43 @@ ui <- fluidPage(
 
     shiny::tabPanel(
       "2 Classical PopPK",
+
+      shiny::div(
+        class = "section-card",
+        shiny::div(
+          style = "display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap;",
+          shiny::div(
+            shiny::tags$b("Accumulated Project Report"),
+            shiny::div(
+              class = "subtle",
+              "Download the latest saved results and supporting project documents as one ZIP archive."
+            )
+          ),
+          project_report_download_ui("report_classical")
+        )
+      ),
+
       classical_poppk_ui("classical_poppk")
     ),
 
     tabPanel(
       "3 AI Integration",
+
+      shiny::div(
+        class = "section-card",
+        shiny::div(
+          style = "display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap;",
+          shiny::div(
+            shiny::tags$b("Accumulated Project Report"),
+            shiny::div(
+              class = "subtle",
+              "Download the latest saved results and supporting project documents as one ZIP archive."
+            )
+          ),
+          project_report_download_ui("report_ai")
+        )
+      ),
+
       div(class="section-card",
         fluidRow(
           column(5, h4("AI project"), selectInput("ai_project", "Existing validated/project result set", choices = character(0))),
@@ -358,6 +407,22 @@ ui <- fluidPage(
 
     tabPanel(
       "4 Comparison / Reporting",
+
+      shiny::div(
+        class = "section-card",
+        shiny::div(
+          style = "display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap;",
+          shiny::div(
+            shiny::tags$b("Accumulated Project Report"),
+            shiny::div(
+              class = "subtle",
+              "Download the latest saved results and supporting project documents as one ZIP archive."
+            )
+          ),
+          project_report_download_ui("report_comparison")
+        )
+      ),
+
       fluidRow(
         column(4, div(class="section-card", div(class="metric-title", "Current AI09 decision"), div(class="metric-value", textOutput("ai09_decision")))),
         column(
@@ -413,6 +478,46 @@ ui <- fluidPage(
 )
 
 server <- function(input, output, session) {
+
+  # ==========================================================
+  # Accumulated Project Report downloads
+  #
+  # All four top-level tabs use the same project-level report
+  # builder. The ZIP reflects the latest saved project state.
+  # ==========================================================
+
+  project_report_download_server(
+    "report_project",
+    app_root = APP_ROOT,
+    project_name_reactive = shiny::reactive({
+      input$project_name
+    })
+  )
+
+  project_report_download_server(
+    "report_classical",
+    app_root = APP_ROOT,
+    project_name_reactive = shiny::reactive({
+      input$project_name
+    })
+  )
+
+  project_report_download_server(
+    "report_ai",
+    app_root = APP_ROOT,
+    project_name_reactive = shiny::reactive({
+      input$project_name
+    })
+  )
+
+  project_report_download_server(
+    "report_comparison",
+    app_root = APP_ROOT,
+    project_name_reactive = shiny::reactive({
+      input$project_name
+    })
+  )
+
 
   # ----------------------------------------------------------
   # Classical PopPK
