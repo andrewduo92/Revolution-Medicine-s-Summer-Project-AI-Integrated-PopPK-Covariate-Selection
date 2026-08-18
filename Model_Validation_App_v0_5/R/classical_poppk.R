@@ -1057,11 +1057,1529 @@
 }
 
 
+
+# ============================================================
+# CLASSICAL POPPK PROJECT PERSISTENCE / RESTORATION
+#
+# Saved project artifacts are the persistent source of truth.
+# Opening a project restores the latest COMPLETE run for each
+# implemented Classical PopPK stage without rerunning models.
+# ============================================================
+
+.cp_restore_csv <- function(path) {
+
+  if (
+    is.null(path) ||
+    !length(path) ||
+    !file.exists(path)
+  ) {
+    return(data.frame())
+  }
+
+  tryCatch(
+    utils::read.csv(
+      path,
+      stringsAsFactors = FALSE,
+      check.names = FALSE
+    ),
+    error = function(e) {
+      data.frame()
+    }
+  )
+}
+
+
+.cp_restore_yaml <- function(path) {
+
+  if (
+    is.null(path) ||
+    !length(path) ||
+    !file.exists(path)
+  ) {
+    return(list())
+  }
+
+  tryCatch(
+    yaml::read_yaml(path),
+    error = function(e) {
+      list()
+    }
+  )
+}
+
+
+.cp_restore_latest_complete_run <- function(
+    stage_root,
+    required_files) {
+
+  if (!dir.exists(stage_root)) {
+    return(NULL)
+  }
+
+  runs <- list.dirs(
+    stage_root,
+    recursive = FALSE,
+    full.names = TRUE
+  )
+
+  runs <- runs[
+    grepl(
+      "^run_[0-9]{8}_[0-9]{6}$",
+      basename(runs)
+    )
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+  runs <- runs[
+    order(
+      basename(runs),
+      decreasing = TRUE
+    )
+  ]
+
+  for (run_dir in runs) {
+
+    required_paths <- file.path(
+      run_dir,
+      required_files
+    )
+
+    if (all(file.exists(required_paths))) {
+      return(run_dir)
+    }
+  }
+
+  NULL
+}
+
+
+.cp_restore_latest_log <- function(
+    log_dir,
+    pattern) {
+
+  if (!dir.exists(log_dir)) {
+    return(NA_character_)
+  }
+
+  files <- list.files(
+    log_dir,
+    pattern = pattern,
+    full.names = TRUE
+  )
+
+  if (!length(files)) {
+    return(NA_character_)
+  }
+
+  info <- file.info(files)
+
+  files[
+    order(
+      info$mtime,
+      decreasing = TRUE
+    )
+  ][1]
+}
+
+
+.cp_restore_latest_model_setup <- function(
+    app_root,
+    project_name) {
+
+  root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "model_setup"
+  )
+
+  if (!dir.exists(root)) {
+    return(NA_character_)
+  }
+
+  dirs <- list.dirs(
+    root,
+    recursive = FALSE,
+    full.names = TRUE
+  )
+
+  dirs <- dirs[
+    grepl(
+      "^model_setup_[0-9]{8}_[0-9]{6}$",
+      basename(dirs)
+    )
+  ]
+
+  if (!length(dirs)) {
+    return(NA_character_)
+  }
+
+  dirs <- dirs[
+    order(
+      basename(dirs),
+      decreasing = TRUE
+    )
+  ]
+
+  paths <- file.path(
+    dirs,
+    "model_setup.yml"
+  )
+
+  paths <- paths[
+    file.exists(paths)
+  ]
+
+  if (!length(paths)) {
+    return(NA_character_)
+  }
+
+  paths[1]
+}
+
+
+.cp_restore_table_pass <- function(x) {
+
+  if (
+    is.null(x) ||
+    !is.data.frame(x) ||
+    !nrow(x)
+  ) {
+    return(NA)
+  }
+
+  values <- toupper(
+    trimws(
+      as.character(
+        unlist(
+          x,
+          use.names = FALSE
+        )
+      )
+    )
+  )
+
+  if (
+    any(
+      values %in%
+      c(
+        "REVIEW",
+        "FAIL",
+        "FAILED",
+        "NOT SUITABLE"
+      )
+    )
+  ) {
+    return(FALSE)
+  }
+
+  if (
+    any(
+      values %in%
+      c(
+        "PASS",
+        "STABLE",
+        "YES",
+        "SUITABLE",
+        "ACCEPTABLE"
+      )
+    )
+  ) {
+    return(TRUE)
+  }
+
+  NA
+}
+
+
+.cp_restore_run_after <- function(
+    child_run,
+    parent_run) {
+
+  if (
+    is.null(child_run) ||
+    is.null(parent_run) ||
+    !length(child_run) ||
+    !length(parent_run) ||
+    is.na(child_run[1]) ||
+    is.na(parent_run[1])
+  ) {
+    return(TRUE)
+  }
+
+  basename(child_run[1]) >
+    basename(parent_run[1])
+}
+
+
+.cp_restore_stage01 <- function(
+    app_root,
+    project_name) {
+
+  classical_root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk"
+  )
+
+  stage_root <- file.path(
+    classical_root,
+    "01_Base_Model"
+  )
+
+  run_dir <-
+    .cp_restore_latest_complete_run(
+      stage_root,
+      c(
+        "Tables/stage01_fit_metrics.csv",
+        "Tables/stage01_parameter_estimates.csv",
+        "Fits/stage01_base_model_fit.rds"
+      )
+    )
+
+  if (is.null(run_dir)) {
+    return(NULL)
+  }
+
+  list(
+
+    metrics =
+      .cp_restore_csv(
+        file.path(
+          run_dir,
+          "Tables",
+          "stage01_fit_metrics.csv"
+        )
+      ),
+
+    parameters =
+      .cp_restore_csv(
+        file.path(
+          run_dir,
+          "Tables",
+          "stage01_parameter_estimates.csv"
+        )
+      ),
+
+    setup_path =
+      .cp_restore_latest_model_setup(
+        app_root,
+        project_name
+      ),
+
+    fit_path =
+      file.path(
+        run_dir,
+        "Fits",
+        "stage01_base_model_fit.rds"
+      ),
+
+    output_dir =
+      run_dir,
+
+    worker_log =
+      .cp_restore_latest_log(
+        file.path(
+          classical_root,
+          "Logs"
+        ),
+        "^stage01_worker_.*[.]log$"
+      ),
+
+    restored =
+      TRUE,
+
+    stale =
+      FALSE
+  )
+}
+
+
+.cp_restore_stage02 <- function(
+    app_root,
+    project_name) {
+
+  stage_root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "02_IIV_RUV_FOCEI"
+  )
+
+  run_dir <-
+    .cp_restore_latest_complete_run(
+      stage_root,
+      c(
+        "Tables/stage02_candidate_comparison.csv",
+        "Tables/stage02_selected_model.csv",
+        "Fits/stage02_selected_fit.rds"
+      )
+    )
+
+  if (is.null(run_dir)) {
+    return(NULL)
+  }
+
+  comparison <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage02_candidate_comparison.csv"
+      )
+    )
+
+  selected <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage02_selected_model.csv"
+      )
+    )
+
+  candidate_plan <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage02_candidate_plan.csv"
+      )
+    )
+
+  fit_path <- file.path(
+    run_dir,
+    "Fits",
+    "stage02_selected_fit.rds"
+  )
+
+  selected_candidate <-
+    if (
+      nrow(selected) &&
+      "candidate_id" %in%
+      names(selected)
+    ) {
+      as.character(
+        selected$candidate_id[1]
+      )
+    } else {
+      NA_character_
+    }
+
+  # Several aliases are intentional. They let the existing
+  # Stage 02 renderers consume both newly-run and restored state.
+  list(
+
+    comparison =
+      comparison,
+
+    candidate_comparison =
+      comparison,
+
+    results =
+      comparison,
+
+    selected =
+      selected,
+
+    selected_model =
+      selected,
+
+    candidate_plan =
+      candidate_plan,
+
+    selected_candidate =
+      selected_candidate,
+
+    fit_path =
+      fit_path,
+
+    selected_fit_path =
+      fit_path,
+
+    output_dir =
+      run_dir,
+
+    run_dir =
+      run_dir,
+
+    worker_log =
+      .cp_restore_latest_log(
+        file.path(
+          stage_root,
+          "Logs"
+        ),
+        "^stage02_worker_.*[.]log$"
+      ),
+
+    restored =
+      TRUE,
+
+    stale =
+      FALSE
+  )
+}
+
+
+.cp_restore_stage03 <- function(
+    app_root,
+    project_name,
+    stage02_state = NULL) {
+
+  stage_root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "03_Parameter_Uncertainty"
+  )
+
+  run_dir <-
+    .cp_restore_latest_complete_run(
+      stage_root,
+      c(
+        "Tables/stage03_covariance_precision.csv",
+        "Tables/stage03_covariance_diagnostics.csv",
+        "Tables/stage03_parameter_stability.csv",
+        "Tables/stage03_final_interpretation.csv"
+      )
+    )
+
+  if (is.null(run_dir)) {
+    return(NULL)
+  }
+
+  covariance_precision <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage03_covariance_precision.csv"
+      )
+    )
+
+  covariance_diagnostics <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage03_covariance_diagnostics.csv"
+      )
+    )
+
+  parameter_stability <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage03_parameter_stability.csv"
+      )
+    )
+
+  bootstrap_summary <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage03_bootstrap_parameter_summary.csv"
+      )
+    )
+
+  success_summary <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage03_bootstrap_success_summary.csv"
+      )
+    )
+
+  final_interpretation <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage03_final_interpretation.csv"
+      )
+    )
+
+  base_estimates <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage03_base_parameter_estimates.csv"
+      )
+    )
+
+  pass <-
+    .cp_restore_table_pass(
+      parameter_stability
+    )
+
+  if (is.na(pass)) {
+    pass <-
+      .cp_restore_table_pass(
+        final_interpretation
+      )
+  }
+
+  if (
+    is.null(stage02_state)
+  ) {
+    stage02_state <-
+      .cp_restore_stage02(
+        app_root,
+        project_name
+      )
+  }
+
+  selected_fit_path <-
+    if (!is.null(stage02_state)) {
+      stage02_state$selected_fit_path
+    } else {
+      NA_character_
+    }
+
+  stale <-
+    if (!is.null(stage02_state)) {
+      isTRUE(stage02_state$stale) ||
+      !.cp_restore_run_after(
+        run_dir,
+        stage02_state$output_dir
+      )
+    } else {
+      FALSE
+    }
+
+  list(
+
+    covariance_precision =
+      covariance_precision,
+
+    population_precision =
+      covariance_precision,
+
+    precision =
+      covariance_precision,
+
+    covariance_diagnostics =
+      covariance_diagnostics,
+
+    parameter_stability =
+      parameter_stability,
+
+    stability =
+      parameter_stability,
+
+    bootstrap_parameter_summary =
+      bootstrap_summary,
+
+    bootstrap_summary =
+      bootstrap_summary,
+
+    bootstrap_success_summary =
+      success_summary,
+
+    success_summary =
+      success_summary,
+
+    final_interpretation =
+      final_interpretation,
+
+    base_parameter_estimates =
+      base_estimates,
+
+    selected_fit_path =
+      selected_fit_path,
+
+    fit_path =
+      selected_fit_path,
+
+    output_dir =
+      run_dir,
+
+    worker_log =
+      .cp_restore_latest_log(
+        file.path(
+          stage_root,
+          "Logs"
+        ),
+        "^stage03_worker_.*[.]log$"
+      ),
+
+    pass =
+      pass,
+
+    base_suitable =
+      pass,
+
+    overall_pass =
+      pass,
+
+    restored =
+      TRUE,
+
+    stale =
+      stale
+  )
+}
+
+
+.cp_restore_stage04 <- function(
+    app_root,
+    project_name,
+    stage02_state = NULL) {
+
+  stage_root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "04_Model_Diagnostics"
+  )
+
+  run_dir <-
+    .cp_restore_latest_complete_run(
+      stage_root,
+      c(
+        "Tables/stage04_integrated_assessment.csv",
+        "Tables/stage04_gof_interpretation.csv",
+        "Tables/stage04_vpc_interpretation.csv",
+        "Models/stage04_model_diagnostics_spec.yml"
+      )
+    )
+
+  if (is.null(run_dir)) {
+    return(NULL)
+  }
+
+  gof_interpretation <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage04_gof_interpretation.csv"
+      )
+    )
+
+  vpc_interpretation <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage04_vpc_interpretation.csv"
+      )
+    )
+
+  integrated <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage04_integrated_assessment.csv"
+      )
+    )
+
+  spec <-
+    .cp_restore_yaml(
+      file.path(
+        run_dir,
+        "Models",
+        "stage04_model_diagnostics_spec.yml"
+      )
+    )
+
+  gof_pass <-
+    .cp_restore_table_pass(
+      gof_interpretation
+    )
+
+  vpc_pass <-
+    .cp_restore_table_pass(
+      vpc_interpretation
+    )
+
+  overall_pass <-
+    .cp_restore_table_pass(
+      integrated
+    )
+
+  if (
+    is.null(stage02_state)
+  ) {
+    stage02_state <-
+      .cp_restore_stage02(
+        app_root,
+        project_name
+      )
+  }
+
+  selected_fit_path <-
+    if (
+      !is.null(spec$selected_stage02_fit)
+    ) {
+      as.character(
+        spec$selected_stage02_fit
+      )
+    } else if (
+      !is.null(stage02_state)
+    ) {
+      stage02_state$selected_fit_path
+    } else {
+      NA_character_
+    }
+
+  selected_candidate <-
+    if (
+      !is.null(spec$selected_candidate)
+    ) {
+      as.character(
+        spec$selected_candidate
+      )
+    } else if (
+      !is.null(stage02_state)
+    ) {
+      stage02_state$selected_candidate
+    } else {
+      NA_character_
+    }
+
+  stale <-
+    if (!is.null(stage02_state)) {
+      isTRUE(stage02_state$stale) ||
+      !.cp_restore_run_after(
+        run_dir,
+        stage02_state$output_dir
+      )
+    } else {
+      FALSE
+    }
+
+  n_vpc <-
+    if (
+      !is.null(spec$vpc) &&
+      !is.null(spec$vpc$n_replicates)
+    ) {
+      as.integer(
+        spec$vpc$n_replicates
+      )
+    } else {
+      NA_integer_
+    }
+
+  seed <-
+    if (
+      !is.null(spec$vpc) &&
+      !is.null(spec$vpc$seed)
+    ) {
+      as.integer(
+        spec$vpc$seed
+      )
+    } else {
+      NA_integer_
+    }
+
+  list(
+
+    selected_candidate =
+      selected_candidate,
+
+    selected_fit_path =
+      selected_fit_path,
+
+    gof =
+      list(
+
+        prediction_metrics =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_gof_prediction_metrics.csv"
+            )
+          ),
+
+        residual_summary =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_gof_residual_summary.csv"
+            )
+          ),
+
+        residual_by_time =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_gof_residual_by_time.csv"
+            )
+          ),
+
+        outlier_summary =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_gof_outlier_summary.csv"
+            )
+          ),
+
+        outlier_records =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_gof_outlier_records_abs_cwres_gt_3.csv"
+            )
+          ),
+
+        interpretation =
+          gof_interpretation,
+
+        pass =
+          isTRUE(gof_pass)
+      ),
+
+    vpc =
+      list(
+
+        simulation_summary =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_vpc_simulation_summary.csv"
+            )
+          ),
+
+        observed_percentiles =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_vpc_observed_percentiles.csv"
+            )
+          ),
+
+        simulated_percentiles =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_vpc_simulated_percentiles_by_replicate.csv"
+            )
+          ),
+
+        summary =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_vpc_summary.csv"
+            )
+          ),
+
+        coverage_by_time =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_vpc_coverage_by_time.csv"
+            )
+          ),
+
+        percentile_check =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_vpc_percentile_check.csv"
+            )
+          ),
+
+        coverage_overall =
+          .cp_restore_csv(
+            file.path(
+              run_dir,
+              "Tables",
+              "stage04_vpc_coverage_overall.csv"
+            )
+          ),
+
+        interpretation =
+          vpc_interpretation,
+
+        pass =
+          isTRUE(vpc_pass)
+      ),
+
+    integrated_assessment =
+      integrated,
+
+    overall_pass =
+      isTRUE(overall_pass),
+
+    output_dir =
+      run_dir,
+
+    worker_log =
+      .cp_restore_latest_log(
+        file.path(
+          stage_root,
+          "Logs"
+        ),
+        "^stage04_worker_.*[.]log$"
+      ),
+
+    n_vpc =
+      n_vpc,
+
+    seed =
+      seed,
+
+    restored =
+      TRUE,
+
+    stale =
+      stale
+  )
+}
+
+
+
+.cp_restore_stage05 <- function(
+    app_root,
+    project_name,
+    stage02_state = NULL,
+    stage04_state = NULL) {
+
+  stage_root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "05_ETA_Shrinkage"
+  )
+
+  run_dir <-
+    .cp_restore_latest_complete_run(
+      stage_root,
+      c(
+        "Tables/stage05_eta_summary.csv",
+        "Tables/stage05_eta_shrinkage.csv",
+        "Tables/stage05_eta_correlation.csv",
+        "Tables/stage05_covariate_subject_consistency.csv",
+        "Tables/stage05_ai_readiness.csv",
+        "Exports/stage05_subject_level_ai_dataset.csv",
+        "Models/stage05_eta_handoff_spec.yml"
+      )
+    )
+
+  if (is.null(run_dir)) {
+    return(NULL)
+  }
+
+  eta_summary <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage05_eta_summary.csv"
+      )
+    )
+
+  shrinkage <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage05_eta_shrinkage.csv"
+      )
+    )
+
+  eta_correlation <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage05_eta_correlation.csv"
+      )
+    )
+
+  covariate_consistency <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage05_covariate_subject_consistency.csv"
+      )
+    )
+
+  readiness <-
+    .cp_restore_csv(
+      file.path(
+        run_dir,
+        "Tables",
+        "stage05_ai_readiness.csv"
+      )
+    )
+
+  ai_dataset_path <- file.path(
+    run_dir,
+    "Exports",
+    "stage05_subject_level_ai_dataset.csv"
+  )
+
+  ai_dataset <-
+    .cp_restore_csv(
+      ai_dataset_path
+    )
+
+  spec <-
+    .cp_restore_yaml(
+      file.path(
+        run_dir,
+        "Models",
+        "stage05_eta_handoff_spec.yml"
+      )
+    )
+
+  overall_status <- "REVIEW"
+
+  if (
+    nrow(readiness) &&
+    all(
+      c(
+        "check",
+        "value"
+      ) %in%
+      names(readiness)
+    )
+  ) {
+
+    idx <- which(
+      grepl(
+        "Overall AI handoff",
+        readiness$check,
+        ignore.case = TRUE
+      )
+    )
+
+    if (length(idx)) {
+      overall_status <-
+        as.character(
+          readiness$value[idx[1]]
+        )
+    }
+  }
+
+  ai_pass <-
+    overall_status %in%
+      c(
+        "READY FOR AI",
+        "READY WITH CAUTION"
+      )
+
+  stale <- FALSE
+
+  if (!is.null(stage02_state)) {
+
+    stale <-
+      stale ||
+      isTRUE(stage02_state$stale) ||
+      !.cp_restore_run_after(
+        run_dir,
+        stage02_state$output_dir
+      )
+  }
+
+  if (!is.null(stage04_state)) {
+
+    stale <-
+      stale ||
+      isTRUE(stage04_state$stale) ||
+      !.cp_restore_run_after(
+        run_dir,
+        stage04_state$output_dir
+      )
+  }
+
+  selected_candidate <- NA_character_
+  selected_fit_path <- NA_character_
+
+  if (
+    !is.null(spec) &&
+    length(spec)
+  ) {
+
+    if (
+      !is.null(spec$selected_candidate) &&
+      length(spec$selected_candidate)
+    ) {
+      selected_candidate <-
+        as.character(
+          spec$selected_candidate[[1]]
+        )
+    }
+
+    if (
+      !is.null(spec$selected_stage02_fit) &&
+      length(spec$selected_stage02_fit)
+    ) {
+      selected_fit_path <-
+        as.character(
+          spec$selected_stage02_fit[[1]]
+        )
+    }
+  }
+
+  figure_candidates <- c(
+    file.path(
+      run_dir,
+      "Figures",
+      "stage05_eta_cl_distribution.png"
+    ),
+    file.path(
+      run_dir,
+      "Figures",
+      "stage05_eta_vc_distribution.png"
+    ),
+    file.path(
+      run_dir,
+      "Figures",
+      "stage05_eta_pair_plot.png"
+    )
+  )
+
+  figure_paths <-
+    figure_candidates[
+      file.exists(
+        figure_candidates
+      )
+    ]
+
+  list(
+
+    selected_candidate =
+      selected_candidate,
+
+    selected_fit_path =
+      selected_fit_path,
+
+    eta_summary =
+      eta_summary,
+
+    shrinkage =
+      shrinkage,
+
+    eta_correlation =
+      eta_correlation,
+
+    covariate_consistency =
+      covariate_consistency,
+
+    readiness =
+      readiness,
+
+    ai_dataset =
+      ai_dataset,
+
+    ai_dataset_path =
+      ai_dataset_path,
+
+    overall_status =
+      overall_status,
+
+    ai_pass =
+      ai_pass,
+
+    figure_paths =
+      figure_paths,
+
+    output_dir =
+      run_dir,
+
+    worker_log =
+      .cp_restore_latest_log(
+        file.path(
+          stage_root,
+          "Logs"
+        ),
+        "^stage05_worker_.*[.]log$"
+      ),
+
+    restored =
+      TRUE,
+
+    stale =
+      stale
+  )
+}
+
+
+.cp_restore_classical_project_state <- function(
+    app_root,
+    project_name) {
+
+  if (
+    is.null(project_name) ||
+    !length(project_name) ||
+    is.na(project_name[1]) ||
+    !nzchar(
+      trimws(
+        as.character(
+          project_name[1]
+        )
+      )
+    )
+  ) {
+
+    return(
+      list(
+        stage01 = NULL,
+        stage02 = NULL,
+        stage03 = NULL,
+        stage04 = NULL,
+        stage05 = NULL
+      )
+    )
+  }
+
+  project_name <-
+    trimws(
+      as.character(
+        project_name[1]
+      )
+    )
+
+  stage01 <-
+    .cp_restore_stage01(
+      app_root,
+      project_name
+    )
+
+  stage02 <-
+    .cp_restore_stage02(
+      app_root,
+      project_name
+    )
+
+  if (
+    !is.null(stage02) &&
+    !is.null(stage01)
+  ) {
+
+    stage02$stale <-
+      !.cp_restore_run_after(
+        stage02$output_dir,
+        stage01$output_dir
+      )
+  }
+
+  stage03 <-
+    .cp_restore_stage03(
+      app_root,
+      project_name,
+      stage02_state =
+        stage02
+    )
+
+  stage04 <-
+    .cp_restore_stage04(
+      app_root,
+      project_name,
+      stage02_state =
+        stage02
+    )
+
+  stage05 <-
+    .cp_restore_stage05(
+      app_root,
+      project_name,
+      stage02_state =
+        stage02,
+      stage04_state =
+        stage04
+    )
+
+  list(
+    stage01 = stage01,
+    stage02 = stage02,
+    stage03 = stage03,
+    stage04 = stage04,
+    stage05 = stage05
+  )
+}
+
+
 classical_poppk_ui <- function(id) {
 
   ns <- shiny::NS(id)
 
   shiny::tagList(
+
+    shiny::tags$style(
+      shiny::HTML(
+        "
+        ul.nav-tabs[id$='classical_stage_tabs'] {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+          border-bottom: 0;
+          margin-bottom: 18px;
+        }
+
+        ul.nav-tabs[id$='classical_stage_tabs'] > li {
+          float: none !important;
+          margin: 0 !important;
+          width: auto !important;
+        }
+
+        ul.nav-tabs[id$='classical_stage_tabs'] > li > a {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          min-height: 72px;
+          margin: 0;
+          padding: 12px 10px;
+          border: 1px solid #cbd5e1;
+          border-radius: 10px;
+          background: #f8fafc;
+          font-size: 14px;
+          font-weight: 700;
+          line-height: 1.25;
+          white-space: normal;
+        }
+
+        ul.nav-tabs[id$='classical_stage_tabs'] > li > a:hover {
+          border-color: #64748b;
+          background: #f1f5f9;
+        }
+
+        ul.nav-tabs[id$='classical_stage_tabs'] > li.active > a,
+        ul.nav-tabs[id$='classical_stage_tabs'] > li.active > a:hover,
+        ul.nav-tabs[id$='classical_stage_tabs'] > li.active > a:focus {
+          border: 2px solid #2f6b45;
+          background: #eef7f0;
+          font-weight: 800;
+        }
+
+        .classical-progress-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+          margin-top: 12px;
+        }
+
+        .classical-progress-card {
+          border: 1px solid #d8dee5;
+          border-radius: 9px;
+          padding: 10px 12px;
+          background: #ffffff;
+          min-height: 78px;
+        }
+
+        .classical-progress-number {
+          font-size: 12px;
+          font-weight: 800;
+          opacity: 0.65;
+        }
+
+        .classical-progress-name {
+          font-size: 13px;
+          font-weight: 700;
+          margin-top: 2px;
+          min-height: 32px;
+        }
+
+        .classical-progress-status {
+          display: inline-block;
+          margin-top: 5px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 800;
+        }
+
+        .classical-progress-complete .classical-progress-status {
+          background: #e8f5e9;
+          border: 1px solid #8bbf98;
+        }
+
+        .classical-progress-review .classical-progress-status,
+        .classical-progress-stale .classical-progress-status {
+          background: #fff5df;
+          border: 1px solid #d8b56a;
+        }
+
+        .classical-progress-not-run .classical-progress-status {
+          background: #f1f5f9;
+          border: 1px solid #cbd5e1;
+        }
+
+        @media (max-width: 1100px) {
+          ul.nav-tabs[id$='classical_stage_tabs'],
+          .classical-progress-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+
+        @media (max-width: 650px) {
+          ul.nav-tabs[id$='classical_stage_tabs'],
+          .classical-progress-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+        "
+      )
+    ),
+
+    shiny::tags$style(
+      shiny::HTML(
+        "
+        /* The workflow cards are now the stage navigation.
+           Hide the duplicate Bootstrap tab headers below them. */
+        ul.nav-tabs[id$='classical_stage_tabs'] {
+          display: none !important;
+        }
+
+        a.classical-progress-card {
+          display: block;
+          color: inherit !important;
+          text-decoration: none !important;
+          cursor: pointer;
+          transition:
+            border-color 0.15s ease,
+            box-shadow 0.15s ease,
+            transform 0.15s ease;
+        }
+
+        a.classical-progress-card:hover {
+          color: inherit !important;
+          text-decoration: none !important;
+          border-color: #64748b;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+          transform: translateY(-1px);
+        }
+
+        a.classical-progress-card.classical-progress-active {
+          border: 2px solid #2f6b45;
+          background: #eef7f0;
+          box-shadow: 0 2px 8px rgba(47,107,69,0.12);
+        }
+        "
+      )
+    ),
+
 
     shiny::div(
       class = "section-card",
@@ -1075,6 +2593,46 @@ classical_poppk_ui <- function(id) {
           "Validated oral two-compartment",
           "nlmixr2 workflow."
         )
+      )
+    ),
+
+
+    shiny::div(
+      class = "section-card",
+
+      shiny::fluidRow(
+
+        shiny::column(
+          8,
+
+          shiny::h4(
+            "Classical PopPK Workflow"
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Click a stage below to navigate. Completed stages",
+              "are restored automatically from the active project's",
+              "saved artifacts and do not need to be rerun."
+            )
+          )
+        ),
+
+        shiny::column(
+          4,
+
+          style = "text-align:right; padding-top:8px;",
+
+          shiny::actionButton(
+            ns("classical_reload"),
+            "Reload Saved Results"
+          )
+        )
+      ),
+
+      shiny::uiOutput(
+        ns("classical_saved_progress")
       )
     ),
 
@@ -1555,30 +3113,512 @@ classical_poppk_ui <- function(id) {
 
 
       shiny::tabPanel(
-        "03 Parameter Uncertainty",
+        "03 Parameter Uncertainty / Bootstrap",
+
         shiny::br(),
+
         shiny::div(
           class = "section-card",
+
           shiny::h4(
-            "03 Parameter Uncertainty"
+            "03 Parameter Uncertainty / Bootstrap"
           ),
+
           shiny::p(
-            "Backend integration pending."
+            paste(
+              "Assess precision of the selected Stage 02 model",
+              "using FOCEI covariance diagnostics and",
+              "subject-level nonparametric bootstrap refitting."
+            )
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Bootstrap subjects are sampled with replacement.",
+              "The selected Stage 02 model is refit to each",
+              "bootstrap cohort."
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Selected Stage 02 Model"
+          ),
+
+          shiny::uiOutput(
+            ns("stage03_selected_input")
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Bootstrap Settings"
+              ),
+
+              shiny::selectInput(
+                ns("stage03_n_bootstrap"),
+                "Bootstrap replicates",
+                choices = c(
+                  "20 — quick / development assessment" = "20",
+                  "100 — intermediate assessment" = "100",
+                  "500 — confirmatory / final assessment" = "500"
+                ),
+                selected = "20"
+              ),
+
+              shiny::numericInput(
+                ns("stage03_seed"),
+                "Random seed",
+                value = 20260706,
+                min = 1,
+                step = 1
+              ),
+
+              shiny::p(
+                class = "subtle",
+                paste(
+                  "The same scientific workflow is used at all",
+                  "three replicate counts. Higher counts provide",
+                  "a more stable empirical uncertainty estimate",
+                  "but require proportionally more computation."
+                )
+              ),
+
+              shiny::actionButton(
+                ns("stage03_run"),
+                "Run Stage 03 Parameter Uncertainty",
+                class = "btn-primary"
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Stability Rules"
+              ),
+
+              shiny::tags$ul(
+                shiny::tags$li(
+                  "Bootstrap success rate must be at least 80%."
+                ),
+                shiny::tags$li(
+                  paste(
+                    "Absolute bootstrap-median difference from",
+                    "the selected fit must not exceed 25%."
+                  )
+                ),
+                shiny::tags$li(
+                  "Bootstrap CV must not exceed 0.50."
+                ),
+                shiny::tags$li(
+                  paste(
+                    "Relative 95% interval width must not",
+                    "exceed 2."
+                  )
+                )
+              ),
+
+              shiny::p(
+                class = "subtle",
+                paste(
+                  "Simulation-truth comparisons are intentionally",
+                  "excluded from the production application."
+                )
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Run Status"
+          ),
+
+          shiny::verbatimTextOutput(
+            ns("stage03_status")
+          )
+        ),
+
+
+        shiny::uiOutput(
+          ns("stage03_assessment")
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "A. Population Parameter Precision"
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Typical/back-transformed estimates and covariance-",
+              "based precision from the selected FOCEI model."
+            )
+          ),
+
+          DT::DTOutput(
+            ns("stage03_precision")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "B. Covariance Diagnostics"
+          ),
+
+          DT::DTOutput(
+            ns("stage03_covariance")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "C. Bootstrap Parameter Stability"
+          ),
+
+          DT::DTOutput(
+            ns("stage03_stability")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Saved Stage 03 Run"
+          ),
+
+          shiny::verbatimTextOutput(
+            ns("stage03_output_path")
           )
         )
       ),
 
 
       shiny::tabPanel(
-        "04 GOF",
+        "04 Model Diagnostics — GOF / VPC",
+
         shiny::br(),
+
         shiny::div(
           class = "section-card",
+
           shiny::h4(
-            "04 GOF"
+            "04 Model Diagnostics — GOF / VPC"
           ),
+
           shiny::p(
-            "Backend integration pending."
+            paste(
+              "Evaluate model fit and predictive performance",
+              "using goodness-of-fit diagnostics and a visual",
+              "predictive check generated from the selected",
+              "Stage 02 nlmixr2 model."
+            )
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "GOF examines prediction accuracy and residual",
+              "behavior. VPC examines whether simulated datasets",
+              "reproduce the observed concentration-time",
+              "distribution."
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Selected Stage 02 Model"
+          ),
+
+          shiny::uiOutput(
+            ns("stage04_selected_input")
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "VPC Settings"
+              ),
+
+              shiny::selectInput(
+                ns("stage04_n_vpc"),
+                "VPC simulation replicates",
+                choices = c(
+                  "20 — quick / development" = "20",
+                  "100 — intermediate" = "100",
+                  "200 — validated / default" = "200",
+                  "500 — extended assessment" = "500"
+                ),
+                selected = "200"
+              ),
+
+              shiny::numericInput(
+                ns("stage04_seed"),
+                "Random seed",
+                value = 20260706,
+                min = 1,
+                step = 1
+              ),
+
+              shiny::p(
+                class = "subtle",
+                paste(
+                  "VPC simulations are generated directly from",
+                  "the selected Stage 02 fit using",
+                  "nlmixr2est::vpcSim(). No FOCEI refitting",
+                  "is performed."
+                )
+              ),
+
+              shiny::actionButton(
+                ns("stage04_run"),
+                "Run Stage 04 Model Diagnostics",
+                class = "btn-primary"
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Diagnostic Rules"
+              ),
+
+              shiny::tags$ul(
+
+                shiny::tags$li(
+                  "DV–IPRED correlation ≥ 0.90."
+                ),
+
+                shiny::tags$li(
+                  "|Mean CWRES| ≤ 0.25."
+                ),
+
+                shiny::tags$li(
+                  "CWRES SD between 0.5 and 1.5."
+                ),
+
+                shiny::tags$li(
+                  "≤10% of observations with |CWRES| > 2."
+                ),
+
+                shiny::tags$li(
+                  "≤2% of observations with |CWRES| > 3."
+                ),
+
+                shiny::tags$li(
+                  paste(
+                    "Median observed VPC coverage within the",
+                    "simulated 90% interval between 80% and 100%."
+                  )
+                ),
+
+                shiny::tags$li(
+                  paste(
+                    "At most one time point outside each",
+                    "simulated q05/q50/q95 percentile envelope."
+                  )
+                )
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Run Status"
+          ),
+
+          shiny::verbatimTextOutput(
+            ns("stage04_status")
+          )
+        ),
+
+
+        shiny::uiOutput(
+          ns("stage04_assessment")
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "A. Goodness-of-Fit Assessment"
+          ),
+
+          DT::DTOutput(
+            ns("stage04_gof_table")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "B. Core Goodness-of-Fit Plots"
+          ),
+
+          shiny::fluidRow(
+
+            shiny::column(
+              6,
+              shiny::imageOutput(
+                ns("stage04_dv_pred"),
+                width = "100%",
+                height = "430px"
+              )
+            ),
+
+            shiny::column(
+              6,
+              shiny::imageOutput(
+                ns("stage04_dv_ipred"),
+                width = "100%",
+                height = "430px"
+              )
+            )
+          ),
+
+          shiny::fluidRow(
+
+            shiny::column(
+              6,
+              shiny::imageOutput(
+                ns("stage04_cwres_time"),
+                width = "100%",
+                height = "430px"
+              )
+            ),
+
+            shiny::column(
+              6,
+              shiny::imageOutput(
+                ns("stage04_cwres_pred"),
+                width = "100%",
+                height = "430px"
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "C. Visual Predictive Check Assessment"
+          ),
+
+          DT::DTOutput(
+            ns("stage04_vpc_table")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "D. Visual Predictive Check"
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Observed percentiles are compared with percentile",
+              "distributions obtained from repeated simulations",
+              "of the selected population model."
+            )
+          ),
+
+          shiny::imageOutput(
+            ns("stage04_vpc_plot"),
+            width = "100%",
+            height = "560px"
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "E. VPC Coverage by Time"
+          ),
+
+          shiny::imageOutput(
+            ns("stage04_coverage_plot"),
+            width = "100%",
+            height = "520px"
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Saved Stage 04 Run"
+          ),
+
+          shiny::verbatimTextOutput(
+            ns("stage04_output_path")
           )
         )
       ),
@@ -1586,53 +3626,269 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "05 ETA / Shrinkage",
+
         shiny::br(),
+
         shiny::div(
           class = "section-card",
+
           shiny::h4(
             "05 ETA / Shrinkage"
           ),
+
           shiny::p(
-            "Backend integration pending."
-          )
-        )
-      ),
-
-
-      shiny::tabPanel(
-        "06 VPC",
-        shiny::br(),
-        shiny::div(
-          class = "section-card",
-          shiny::h4("06 VPC"),
-          shiny::p(
-            "Backend integration pending."
-          )
-        )
-      ),
-
-
-      shiny::tabPanel(
-        "07 Bootstrap",
-        shiny::br(),
-        shiny::div(
-          class = "section-card",
-          shiny::h4(
-            "07 Bootstrap"
+            paste(
+              "Extract subject-level empirical Bayes estimates",
+              "(ETAs), assess ETA shrinkage, evaluate subject-level",
+              "covariates, and prepare the dataset for ML covariate discovery."
+            )
           ),
+
           shiny::p(
-            "Backend integration pending."
+            class = "subtle",
+            paste(
+              "This stage uses the saved selected Stage 02 nlmixr2 fit.",
+              "No model refitting, bootstrap, or VPC simulation is performed."
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Selected Model"
+              ),
+
+              shiny::uiOutput(
+                ns("stage05_selected_input")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Stage 05 Execution"
+              ),
+
+              shiny::actionButton(
+                ns("stage05_run"),
+                "Run Stage 05 ETA / Shrinkage",
+                class = "btn-primary"
+              ),
+
+              shiny::br(),
+              shiny::br(),
+
+              shiny::verbatimTextOutput(
+                ns("stage05_status")
+              )
+            )
+          )
+        ),
+
+
+        shiny::uiOutput(
+          ns("stage05_assessment")
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "A. ETA Summary"
+              ),
+
+              DT::DTOutput(
+                ns("stage05_eta_summary")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "B. ETA Shrinkage"
+              ),
+
+              shiny::p(
+                class = "subtle",
+                paste(
+                  "Current project interpretation:",
+                  "<20% LOW; 20–30% CAUTION; >30% REVIEW."
+                )
+              ),
+
+              DT::DTOutput(
+                ns("stage05_shrinkage")
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "C. ETA Correlation"
+          ),
+
+          DT::DTOutput(
+            ns("stage05_eta_correlation")
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "ETA_CL Distribution"
+              ),
+
+              shiny::imageOutput(
+                ns("stage05_eta_cl_plot"),
+                width = "100%",
+                height = "280px"
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "ETA_VC Distribution"
+              ),
+
+              shiny::imageOutput(
+                ns("stage05_eta_vc_plot"),
+                width = "100%",
+                height = "280px"
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "D. Subject-Level Covariate Consistency"
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Candidate AI covariates must be suitable for a",
+              "one-row-per-subject dataset. Time-varying covariates",
+              "are flagged rather than silently reduced."
+            )
+          ),
+
+          DT::DTOutput(
+            ns("stage05_covariate_consistency")
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            7,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "E. ML Readiness Check"
+              ),
+
+              DT::DTOutput(
+                ns("stage05_readiness")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            5,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "ML Dataset"
+              ),
+
+              shiny::uiOutput(
+                ns("stage05_ai_dataset_summary")
+              ),
+
+              shiny::br(),
+
+              shiny::uiOutput(
+                ns("stage05_continue_ml")
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Saved Stage 05 Run"
+          ),
+
+          shiny::verbatimTextOutput(
+            ns("stage05_output_path")
           )
         )
       ),
 
 
       shiny::tabPanel(
-        "08 NPDE",
+        "06 NPDE",
         shiny::br(),
         shiny::div(
           class = "section-card",
-          shiny::h4("08 NPDE"),
+          shiny::h4("06 NPDE"),
           shiny::p(
             "Backend integration pending."
           )
@@ -1641,11 +3897,11 @@ classical_poppk_ui <- function(id) {
 
 
       shiny::tabPanel(
-        "09 SCM",
+        "07 SCM",
         shiny::br(),
         shiny::div(
           class = "section-card",
-          shiny::h4("09 SCM"),
+          shiny::h4("07 SCM"),
           shiny::p(
             "Backend integration pending."
           )
@@ -1654,12 +3910,12 @@ classical_poppk_ui <- function(id) {
 
 
       shiny::tabPanel(
-        "10 Qualification / ETA Export",
+        "08 Qualification / ETA Export",
         shiny::br(),
         shiny::div(
           class = "section-card",
           shiny::h4(
-            "10 Qualification / ETA Export"
+            "08 Qualification / ETA Export"
           ),
           shiny::p(
             "Backend integration pending."
@@ -1695,7 +3951,7 @@ classical_poppk_server <- function(
 
       stage01_status <-
         shiny::reactiveVal(
-          "Not run in this session."
+          "No saved Stage 01 run loaded."
         )
 
 
@@ -2033,6 +4289,2968 @@ classical_poppk_server <- function(
         shiny::reactiveVal(
           NULL
         )
+
+
+      # ======================================================
+      # Stage 03 — Parameter Uncertainty / Bootstrap
+      # ======================================================
+
+      stage03_result <-
+        shiny::reactiveVal(
+          NULL
+        )
+
+
+      stage03_status <-
+        shiny::reactiveVal(
+          paste(
+            "READY — Stage 03 will use the latest",
+            "selected Stage 02 FOCEI fit."
+          )
+        )
+
+
+      # ======================================================
+      # Stage 04 — Model Diagnostics: GOF / VPC
+      # ======================================================
+
+      stage04_result <-
+        shiny::reactiveVal(
+          NULL
+        )
+
+
+      stage04_status <-
+        shiny::reactiveVal(
+          paste(
+            "READY — Stage 04 will evaluate the latest",
+            "selected Stage 02 model."
+          )
+        )
+
+
+      # ======================================================
+      # Stage 05 — ETA / Shrinkage / AI Handoff
+      # ======================================================
+
+      stage05_result <-
+        shiny::reactiveVal(
+          NULL
+        )
+
+
+      stage05_status <-
+        shiny::reactiveVal(
+          paste(
+            "READY — Stage 05 will use the latest selected",
+            "Stage 02 fit and saved Stage 04 diagnostics."
+          )
+        )
+
+
+      .cp_stage05_display_status <- function(
+          x) {
+
+        if (is.null(x)) {
+          return(
+            "NOT RUN"
+          )
+        }
+
+
+        if (isTRUE(x$stale)) {
+          return(
+            "STALE — REVIEW REQUIRED"
+          )
+        }
+
+
+        if (isTRUE(x$ai_pass)) {
+          return(
+            "DATA READY FOR ML ASSESSMENT"
+          )
+        }
+
+
+        "ML READINESS REVIEW REQUIRED"
+      }
+
+
+      # ======================================================
+      # Persistent Classical project state
+      # ======================================================
+
+      .cp_apply_restored_classical_state <- function(
+          show_notification = FALSE) {
+
+        raw_project <-
+          project_name_reactive()
+
+        project_name <-
+          if (
+            is.null(raw_project) ||
+            !length(raw_project) ||
+            is.na(raw_project[1])
+          ) {
+            ""
+          } else {
+            trimws(
+              as.character(
+                raw_project[1]
+              )
+            )
+          }
+
+
+        if (!nzchar(project_name)) {
+
+          stage01(NULL)
+          stage02_result(NULL)
+          stage03_result(NULL)
+          stage04_result(NULL)
+
+          stage01_status(
+            "No saved Stage 01 run loaded."
+          )
+
+          stage02_status(
+            "READY — configure candidate structures and run Stage 02."
+          )
+
+          stage03_status(
+            paste(
+              "READY — Stage 03 will use the latest",
+              "selected Stage 02 FOCEI fit."
+            )
+          )
+
+          stage04_status(
+            paste(
+              "READY — Stage 04 will evaluate the latest",
+              "selected Stage 02 model."
+            )
+          )
+
+          return(
+            invisible(NULL)
+          )
+        }
+
+
+        restored <-
+          .cp_restore_classical_project_state(
+            app_root =
+              app_root,
+            project_name =
+              project_name
+          )
+
+
+        stage01(
+          restored$stage01
+        )
+
+        stage02_result(
+          restored$stage02
+        )
+
+        stage03_result(
+          restored$stage03
+        )
+
+        stage04_result(
+          restored$stage04
+        )
+
+        stage05_result(
+          restored$stage05
+        )
+
+
+        if (!is.null(restored$stage01)) {
+
+          stage01_status(
+            paste0(
+              "RESTORED — ",
+              basename(
+                restored$stage01$output_dir
+              ),
+              ". No refit required."
+            )
+          )
+
+        } else {
+
+          stage01_status(
+            "No saved Stage 01 run found for this project."
+          )
+        }
+
+
+        if (!is.null(restored$stage02)) {
+
+          if (isTRUE(restored$stage02$stale)) {
+
+            stage02_status(
+              paste(
+                "RESTORED — saved Stage 02 result exists but",
+                "predates the latest Stage 01 run and is marked STALE."
+              )
+            )
+
+          } else {
+
+            stage02_status(
+              paste0(
+                "RESTORED — ",
+                basename(
+                  restored$stage02$output_dir
+                ),
+                ". No FOCEI rerun required."
+              )
+            )
+          }
+
+        } else {
+
+          stage02_status(
+            "READY — no saved Stage 02 run found."
+          )
+        }
+
+
+        if (!is.null(restored$stage03)) {
+
+          if (isTRUE(restored$stage03$stale)) {
+
+            stage03_status(
+              paste(
+                "RESTORED — saved Stage 03 Bootstrap exists but",
+                "predates the latest Stage 02 model and is marked STALE."
+              )
+            )
+
+          } else {
+
+            stage03_status(
+              paste0(
+                "RESTORED — ",
+                basename(
+                  restored$stage03$output_dir
+                ),
+                ". Existing Bootstrap results loaded; no rerun required."
+              )
+            )
+          }
+
+        } else {
+
+          stage03_status(
+            paste(
+              "READY — no saved Stage 03 run found.",
+              "Stage 03 will use the selected Stage 02 fit."
+            )
+          )
+        }
+
+
+        if (!is.null(restored$stage04)) {
+
+          if (isTRUE(restored$stage04$stale)) {
+
+            stage04_status(
+              paste(
+                "RESTORED — saved Stage 04 GOF/VPC exists but",
+                "predates the latest Stage 02 model and is marked STALE."
+              )
+            )
+
+          } else {
+
+            stage04_status(
+              paste0(
+                "RESTORED — ",
+                basename(
+                  restored$stage04$output_dir
+                ),
+                ". Existing GOF/VPC results loaded; no rerun required."
+              )
+            )
+          }
+
+
+          if (
+            !is.na(
+              restored$stage04$n_vpc
+            )
+          ) {
+
+            shiny::updateSelectInput(
+              session,
+              "stage04_n_vpc",
+              selected =
+                as.character(
+                  restored$stage04$n_vpc
+                )
+            )
+          }
+
+
+          if (
+            !is.na(
+              restored$stage04$seed
+            )
+          ) {
+
+            shiny::updateNumericInput(
+              session,
+              "stage04_seed",
+              value =
+                restored$stage04$seed
+            )
+          }
+
+        } else {
+
+          stage04_status(
+            paste(
+              "READY — no saved Stage 04 run found.",
+              "GOF/VPC will use the selected Stage 02 model."
+            )
+          )
+        }
+
+
+        if (!is.null(restored$stage05)) {
+
+          if (isTRUE(restored$stage05$stale)) {
+
+            stage05_status(
+              paste(
+                "RESTORED — saved Stage 05 ETA / Shrinkage",
+                "results exist but are older than the current",
+                "upstream Classical results and are marked STALE."
+              )
+            )
+
+          } else {
+
+            stage05_status(
+              paste0(
+                "RESTORED — ",
+                basename(
+                  restored$stage05$output_dir
+                ),
+                " — ",
+                .cp_stage05_display_status(
+                  restored$stage05
+                ),
+                ". No recalculation required."
+              )
+            )
+          }
+
+        } else {
+
+          stage05_status(
+            paste(
+              "READY — no saved Stage 05 run found.",
+              "Run ETA / Shrinkage when ready."
+            )
+          )
+        }
+
+
+        if (isTRUE(show_notification)) {
+
+          n_restored <-
+            sum(
+              !vapply(
+                restored,
+                is.null,
+                logical(1)
+              )
+            )
+
+          shiny::showNotification(
+            paste0(
+              "Restored ",
+              n_restored,
+              " saved Classical stage",
+              ifelse(
+                n_restored == 1,
+                "",
+                "s"
+              ),
+              " for project ",
+              project_name,
+              "."
+            ),
+            type = "message",
+            duration = 6
+          )
+        }
+
+
+        invisible(
+          restored
+        )
+      }
+
+
+      .cp_progress_pass_value <- function(x) {
+
+        if (is.null(x)) {
+          return(NA)
+        }
+
+        candidate_names <- c(
+          "overall_pass",
+          "pass",
+          "base_suitable",
+          "suitable_for_next_stage"
+        )
+
+        for (nm in candidate_names) {
+
+          value <- x[[nm]]
+
+          if (
+            !is.null(value) &&
+            length(value) == 1 &&
+            !is.na(value)
+          ) {
+            return(
+              isTRUE(value)
+            )
+          }
+        }
+
+        NA
+      }
+
+
+      .cp_progress_status <- function(
+          x,
+          kind = "complete") {
+
+        if (is.null(x)) {
+          return("NOT RUN")
+        }
+
+        if (
+          !is.null(x$stale) &&
+          isTRUE(x$stale)
+        ) {
+          return("STALE")
+        }
+
+        if (identical(kind, "assessment")) {
+
+          value <-
+            .cp_progress_pass_value(
+              x
+            )
+
+          if (isTRUE(value)) {
+            return("PASS")
+          }
+
+          if (identical(value, FALSE)) {
+            return("REVIEW")
+          }
+        }
+
+        "COMPLETE"
+      }
+
+
+      output$classical_saved_progress <-
+        shiny::renderUI({
+
+          stages <- data.frame(
+
+            number = sprintf(
+              "%02d",
+              1:8
+            ),
+
+            name = c(
+              "Base Model",
+              "IIV / RUV / FOCEI",
+              "Parameter Uncertainty / Bootstrap",
+              "Model Diagnostics — GOF / VPC",
+              "ETA / Shrinkage",
+              "NPDE",
+              "SCM",
+              "Qualification / ETA Export"
+            ),
+
+            status = c(
+              .cp_progress_status(
+                stage01(),
+                "complete"
+              ),
+
+              .cp_progress_status(
+                stage02_result(),
+                "complete"
+              ),
+
+              .cp_progress_status(
+                stage03_result(),
+                "assessment"
+              ),
+
+              .cp_progress_status(
+                stage04_result(),
+                "assessment"
+              ),
+
+              if (
+                is.null(
+                  stage05_result()
+                )
+              ) {
+                "NOT RUN"
+
+              } else if (
+                isTRUE(
+                  stage05_result()$stale
+                )
+              ) {
+                "REVIEW"
+
+              } else if (
+                isTRUE(
+                  stage05_result()$ai_pass
+                )
+              ) {
+                "PASS"
+
+              } else {
+                "REVIEW"
+              },
+
+              "NOT RUN",
+              "NOT RUN",
+              "NOT RUN"
+            ),
+
+            stringsAsFactors = FALSE
+          )
+
+
+          stage_titles <- c(
+            "01 Base Model",
+            "02 IIV / RUV / FOCEI",
+            "03 Parameter Uncertainty / Bootstrap",
+            "04 Model Diagnostics — GOF / VPC",
+            "05 ETA / Shrinkage",
+            "06 NPDE",
+            "07 SCM",
+            "08 Qualification / ETA Export"
+          )
+
+
+          active_title <-
+            input$classical_stage_tabs
+
+
+          cards <- lapply(
+            seq_len(
+              nrow(stages)
+            ),
+            function(i) {
+
+              status <-
+                stages$status[i]
+
+
+              status_class <-
+                if (
+                  status %in%
+                  c(
+                    "PASS",
+                    "COMPLETE"
+                  )
+                ) {
+                  "complete"
+                } else if (
+                  identical(
+                    status,
+                    "REVIEW"
+                  )
+                ) {
+                  "review"
+                } else if (
+                  identical(
+                    status,
+                    "STALE"
+                  )
+                ) {
+                  "stale"
+                } else {
+                  "not-run"
+                }
+
+
+              active_class <-
+                if (
+                  !is.null(active_title) &&
+                  identical(
+                    active_title,
+                    stage_titles[i]
+                  )
+                ) {
+                  " classical-progress-active"
+                } else {
+                  ""
+                }
+
+
+              shiny::actionLink(
+                inputId =
+                  session$ns(
+                    paste0(
+                      "classical_nav_",
+                      i
+                    )
+                  ),
+
+                label =
+                  shiny::tagList(
+
+                    shiny::div(
+                      class =
+                        "classical-progress-number",
+                      stages$number[i]
+                    ),
+
+                    shiny::div(
+                      class =
+                        "classical-progress-name",
+                      stages$name[i]
+                    ),
+
+                    shiny::span(
+                      class =
+                        "classical-progress-status",
+                      status
+                    )
+                  ),
+
+                class =
+                  paste0(
+                    "classical-progress-card ",
+                    "classical-progress-",
+                    status_class,
+                    active_class
+                  )
+              )
+            }
+          )
+
+
+          shiny::div(
+            class =
+              "classical-progress-grid",
+            cards
+          )
+        })
+
+
+      # Workflow cards are the Classical stage navigator.
+      local({
+
+        stage_titles <- c(
+          "01 Base Model",
+          "02 IIV / RUV / FOCEI",
+          "03 Parameter Uncertainty / Bootstrap",
+          "04 Model Diagnostics — GOF / VPC",
+          "05 ETA / Shrinkage",
+          "06 NPDE",
+          "07 SCM",
+          "08 Qualification / ETA Export"
+        )
+
+
+        for (
+          i in seq_along(
+            stage_titles
+          )
+        ) {
+
+          local({
+
+            ii <- i
+
+
+            shiny::observeEvent(
+              input[[
+                paste0(
+                  "classical_nav_",
+                  ii
+                )
+              ]],
+              {
+
+                shiny::updateTabsetPanel(
+                  session,
+                  "classical_stage_tabs",
+                  selected =
+                    stage_titles[ii]
+                )
+              },
+              ignoreInit = TRUE
+            )
+          })
+        }
+      })
+
+
+      classical_project_key <-
+        shiny::debounce(
+          shiny::reactive(
+            project_name_reactive()
+          ),
+          300
+        )
+
+
+      shiny::observeEvent(
+        classical_project_key(),
+        {
+
+          .cp_apply_restored_classical_state(
+            show_notification =
+              FALSE
+          )
+        },
+        ignoreInit = FALSE
+      )
+
+
+      shiny::observeEvent(
+        input$classical_reload,
+        {
+
+          .cp_apply_restored_classical_state(
+            show_notification =
+              TRUE
+          )
+        },
+        ignoreInit = TRUE
+      )
+
+
+      # ======================================================
+      # Stage 05 — ETA / Shrinkage / AI Handoff
+      # ======================================================
+
+      output$stage05_selected_input <-
+        shiny::renderUI({
+
+          project_name <-
+            project_name_reactive()
+
+
+          selected <-
+            .cp_stage03_latest_selected_model(
+              app_root,
+              project_name
+            )
+
+
+          if (
+            is.null(selected) ||
+            !nrow(selected)
+          ) {
+
+            return(
+              shiny::p(
+                class = "status-review",
+                paste(
+                  "No completed Stage 02 selected model found.",
+                  "Complete Stage 02 first."
+                )
+              )
+            )
+          }
+
+
+          shiny::tagList(
+
+            shiny::h4(
+              selected$candidate_id[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("IIV: "),
+              selected$iiv_structure[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("RUV: "),
+              selected$residual_error[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("BIC: "),
+              round(
+                selected$BIC[1],
+                3
+              )
+            ),
+
+            shiny::p(
+              class = "subtle",
+              paste0(
+                "Source: ",
+                selected$stage02_run_dir[1]
+              )
+            )
+          )
+        })
+
+
+      output$stage05_status <-
+        shiny::renderText(
+          stage05_status()
+        )
+
+
+      output$stage05_assessment <-
+        shiny::renderUI({
+
+          x <- stage05_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          if (isTRUE(x$stale)) {
+
+            overall <-
+              "STALE — REVIEW REQUIRED"
+
+            css_class <-
+              "status-review"
+
+          } else {
+
+            overall <-
+              .cp_stage05_display_status(
+                x
+              )
+
+            css_class <-
+              if (
+                isTRUE(x$ai_pass)
+              ) {
+                "status-pass"
+              } else {
+                "status-review"
+              }
+          }
+
+
+          shiny::div(
+            class = "section-card",
+
+            shiny::h4(
+              "Stage 05 Assessment"
+            ),
+
+            shiny::h3(
+              class = css_class,
+              overall
+            ),
+
+            shiny::p(
+              class = "subtle",
+              paste(
+                "The Stage 05 assessment determines whether",
+                "the subject-level ETA dataset is suitable for",
+                "the downstream ML covariate assessment workflow."
+              )
+            )
+          )
+        })
+
+
+      output$stage05_eta_summary <-
+        DT::renderDT({
+
+          x <- stage05_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          tab <- x$eta_summary
+
+
+          numeric_columns <-
+            intersect(
+              c(
+                "mean",
+                "sd",
+                "min",
+                "q025",
+                "median",
+                "q975",
+                "max"
+              ),
+              names(tab)
+            )
+
+
+          for (nm in numeric_columns) {
+            tab[[nm]] <-
+              round(
+                tab[[nm]],
+                4
+              )
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage05_shrinkage <-
+        DT::renderDT({
+
+          x <- stage05_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          tab <- x$shrinkage
+
+
+          numeric_columns <-
+            intersect(
+              c(
+                "omega_variance",
+                "omega_sd",
+                "ebe_variance",
+                "ebe_sd",
+                "shrink_sd_percent",
+                "shrink_variance_percent"
+              ),
+              names(tab)
+            )
+
+
+          for (nm in numeric_columns) {
+            tab[[nm]] <-
+              round(
+                tab[[nm]],
+                2
+              )
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage05_eta_correlation <-
+        DT::renderDT({
+
+          x <- stage05_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          tab <- x$eta_correlation
+
+
+          numeric_columns <-
+            names(tab)[
+              vapply(
+                tab,
+                is.numeric,
+                logical(1)
+              )
+            ]
+
+
+          for (nm in numeric_columns) {
+            tab[[nm]] <-
+              round(
+                tab[[nm]],
+                3
+              )
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage05_covariate_consistency <-
+        DT::renderDT({
+
+          x <- stage05_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          DT::datatable(
+            x$covariate_consistency,
+            rownames = FALSE,
+            options = list(
+              pageLength = 20,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage05_readiness <-
+        DT::renderDT({
+
+          x <- stage05_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          tab <-
+            x$readiness
+
+
+          if (
+            "check" %in%
+            names(tab)
+          ) {
+
+            tab$check[
+              grepl(
+                "Overall AI handoff",
+                tab$check,
+                ignore.case = TRUE
+              )
+            ] <-
+              "Overall ML readiness"
+          }
+
+
+          if (
+            "value" %in%
+            names(tab)
+          ) {
+
+            tab$value[
+              tab$value ==
+                "READY FOR AI"
+            ] <-
+              "DATA READY FOR ML ASSESSMENT"
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage05_ai_dataset_summary <-
+        shiny::renderUI({
+
+          x <- stage05_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          dat <- x$ai_dataset
+
+
+          eta_targets <-
+            grep(
+              "^ETA_",
+              names(dat),
+              value = TRUE
+            )
+
+
+          covariates <-
+            setdiff(
+              names(dat),
+              c(
+                "ID",
+                eta_targets
+              )
+            )
+
+
+          shiny::tagList(
+
+            shiny::p(
+              shiny::tags$b("Subjects: "),
+              nrow(dat)
+            ),
+
+            shiny::p(
+              shiny::tags$b("ETA targets: "),
+              length(eta_targets)
+            ),
+
+            shiny::p(
+              shiny::tags$b("Candidate covariates: "),
+              length(covariates)
+            ),
+
+            shiny::p(
+              shiny::tags$b("Total columns: "),
+              ncol(dat)
+            ),
+
+            shiny::p(
+              shiny::tags$b("Export file: "),
+              basename(
+                x$ai_dataset_path
+              )
+            )
+          )
+        })
+
+
+      output$stage05_continue_ml <-
+        shiny::renderUI({
+
+          x <- stage05_result()
+
+
+          if (
+            is.null(x)
+          ) {
+
+            return(
+              shiny::p(
+                class = "subtle",
+                "Complete Stage 05 before continuing."
+              )
+            )
+          }
+
+
+          if (
+            isTRUE(x$stale) ||
+            !isTRUE(x$ai_pass)
+          ) {
+
+            return(
+              shiny::p(
+                class = "status-review",
+                paste(
+                  "ML readiness review is required before",
+                  "continuing to AI Integration."
+                )
+              )
+            )
+          }
+
+
+          shiny::tagList(
+
+            shiny::p(
+              class = "subtle",
+              paste(
+                "The Stage 05 subject-level ML dataset is ready",
+                "for XGBoost, SHAP, and SGNN assessment."
+              )
+            ),
+
+            shiny::tags$button(
+              type = "button",
+              class = "btn btn-primary",
+              onclick = paste0(
+                "var el = document.querySelector(",
+                "'#workspace a[data-value=\"3 AI Integration\"]');",
+                "if (el) { el.click(); }"
+              ),
+              "Continue to AI Integration"
+            )
+          )
+        })
+
+
+      .cp_stage05_saved_image <- function(
+          filename) {
+
+        shiny::renderImage({
+
+          x <- stage05_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          path <- file.path(
+            x$output_dir,
+            "Figures",
+            filename
+          )
+
+
+          shiny::req(
+            file.exists(path)
+          )
+
+
+          list(
+            src =
+              normalizePath(
+                path,
+                winslash = "/",
+                mustWork = TRUE
+              ),
+
+            contentType =
+              "image/png",
+
+            width =
+              400,
+
+            alt =
+              filename
+          )
+
+        }, deleteFile = FALSE)
+      }
+
+
+      output$stage05_eta_cl_plot <-
+        .cp_stage05_saved_image(
+          "stage05_eta_cl_distribution.png"
+        )
+
+
+      output$stage05_eta_vc_plot <-
+        .cp_stage05_saved_image(
+          "stage05_eta_vc_distribution.png"
+        )
+
+
+      output$stage05_eta_pair_plot <-
+        .cp_stage05_saved_image(
+          "stage05_eta_pair_plot.png"
+        )
+
+
+      output$stage05_output_path <-
+        shiny::renderText({
+
+          x <- stage05_result()
+
+
+          if (is.null(x)) {
+
+            return(
+              "No saved Stage 05 run found for this project."
+            )
+          }
+
+
+          worker_log <-
+            if (
+              !is.null(x$worker_log) &&
+              length(x$worker_log) &&
+              !is.na(x$worker_log)
+            ) {
+              x$worker_log
+            } else {
+              "No worker log recorded."
+            }
+
+
+          paste(
+
+            paste0(
+              "Status: ",
+              x$overall_status
+            ),
+
+            paste0(
+              "AI dataset: ",
+              x$ai_dataset_path
+            ),
+
+            paste0(
+              "Run directory: ",
+              x$output_dir
+            ),
+
+            paste0(
+              "Worker log: ",
+              worker_log
+            ),
+
+            sep = "\n"
+          )
+        })
+
+
+      shiny::observeEvent(
+        input$stage05_run,
+        {
+
+          project_name <-
+            project_name_reactive()
+
+
+          dataset_name <-
+            dataset_name_reactive()
+
+
+          selected <-
+            .cp_stage03_latest_selected_model(
+              app_root,
+              project_name
+            )
+
+
+          shiny::validate(
+
+            shiny::need(
+              !is.null(project_name) &&
+              length(project_name) &&
+              nzchar(
+                as.character(
+                  project_name
+                )
+              ),
+              "Enter or open a working project first."
+            ),
+
+            shiny::need(
+              !is.null(selected) &&
+              nrow(selected) > 0,
+              "Complete Stage 02 before running Stage 05."
+            ),
+
+            shiny::need(
+              !is.null(stage04_result()),
+              "Complete or restore Stage 04 before running Stage 05."
+            )
+          )
+
+
+          stage05_result(
+            NULL
+          )
+
+
+          stage05_status(
+            paste(
+              "RUNNING — extracting subject-level ETAs,",
+              "assessing shrinkage, and preparing the AI dataset",
+              "in an isolated R worker."
+            )
+          )
+
+
+          tryCatch(
+            {
+
+              result <-
+                shiny::withProgress(
+
+                  message =
+                    "Running Stage 05 ETA / Shrinkage",
+
+                  detail =
+                    "Preparing AI handoff dataset",
+
+                  value = 0,
+                  {
+
+                    shiny::incProgress(
+                      0.2,
+                      detail =
+                        "Loading selected Stage 02 fit"
+                    )
+
+
+                    result <-
+                      .cp_run_stage05_isolated(
+
+                        app_root =
+                          app_root,
+
+                        project_name =
+                          project_name,
+
+                        dataset_name =
+                          if (
+                            is.null(dataset_name) ||
+                            !length(dataset_name)
+                          ) {
+                            "Unknown dataset"
+                          } else {
+                            as.character(
+                              dataset_name
+                            )
+                          },
+
+                        shrinkage_caution =
+                          20,
+
+                        shrinkage_review =
+                          30
+                      )
+
+
+                    shiny::incProgress(
+                      0.8,
+                      detail =
+                        "Stage 05 artifacts saved"
+                    )
+
+
+                    result
+                  }
+                )
+
+
+              stage05_result(
+                result
+              )
+
+
+              stage05_status(
+                paste0(
+                  "COMPLETE — ",
+                  .cp_stage05_display_status(
+                    result
+                  ),
+                  "\n",
+                  basename(
+                    result$output_dir
+                  )
+                )
+              )
+
+
+              shiny::showNotification(
+                paste0(
+                  "Stage 05 complete: ",
+                  .cp_stage05_display_status(
+                    result
+                  )
+                ),
+                type =
+                  if (
+                    isTRUE(
+                      result$ai_pass
+                    )
+                  ) {
+                    "message"
+                  } else {
+                    "warning"
+                  },
+                duration = 7
+              )
+
+            },
+            error = function(e) {
+
+              stage05_status(
+                paste0(
+                  "ERROR\n",
+                  conditionMessage(e)
+                )
+              )
+
+
+              shiny::showNotification(
+                conditionMessage(e),
+                type = "error",
+                duration = NULL
+              )
+            }
+          )
+        }
+      )
+
+
+      output$stage04_selected_input <-
+        shiny::renderUI({
+
+          project_name <-
+            project_name_reactive()
+
+
+          selected <-
+            .cp_stage03_latest_selected_model(
+              app_root,
+              project_name
+            )
+
+
+          if (
+            is.null(selected) ||
+            !nrow(selected)
+          ) {
+
+            return(
+              shiny::p(
+                class = "status-review",
+                paste(
+                  "No completed Stage 02 selected model found.",
+                  "Complete Stage 02 first."
+                )
+              )
+            )
+          }
+
+
+          shiny::tagList(
+
+            shiny::h4(
+              selected$candidate_id[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("IIV: "),
+              selected$iiv_structure[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("RUV: "),
+              selected$residual_error[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("BIC: "),
+              round(
+                selected$BIC[1],
+                3
+              )
+            ),
+
+            shiny::p(
+              class = "subtle",
+              paste0(
+                "Source: ",
+                selected$stage02_run_dir[1]
+              )
+            )
+          )
+        })
+
+
+      output$stage04_status <-
+        shiny::renderText(
+          stage04_status()
+        )
+
+
+      output$stage04_assessment <-
+        shiny::renderUI({
+
+          x <- stage04_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          overall <-
+            if (
+              isTRUE(
+                x$overall_pass
+              )
+            ) {
+              "PASS"
+            } else {
+              "REVIEW"
+            }
+
+
+          gof_status <-
+            if (
+              isTRUE(
+                x$gof$pass
+              )
+            ) {
+              "PASS"
+            } else {
+              "REVIEW"
+            }
+
+
+          vpc_status <-
+            if (
+              isTRUE(
+                x$vpc$pass
+              )
+            ) {
+              "PASS"
+            } else {
+              "REVIEW"
+            }
+
+
+          shiny::fluidRow(
+
+            shiny::column(
+              4,
+
+              shiny::div(
+                class = "section-card",
+
+                shiny::div(
+                  class = "metric-title",
+                  "Overall Model Diagnostics"
+                ),
+
+                shiny::div(
+                  class = paste(
+                    "metric-value",
+                    if (
+                      isTRUE(
+                        x$overall_pass
+                      )
+                    ) {
+                      "status-ok"
+                    } else {
+                      "status-review"
+                    }
+                  ),
+                  overall
+                )
+              )
+            ),
+
+
+            shiny::column(
+              4,
+
+              shiny::div(
+                class = "section-card",
+
+                shiny::div(
+                  class = "metric-title",
+                  "Goodness-of-Fit"
+                ),
+
+                shiny::div(
+                  class = paste(
+                    "metric-value",
+                    if (
+                      isTRUE(
+                        x$gof$pass
+                      )
+                    ) {
+                      "status-ok"
+                    } else {
+                      "status-review"
+                    }
+                  ),
+                  gof_status
+                )
+              )
+            ),
+
+
+            shiny::column(
+              4,
+
+              shiny::div(
+                class = "section-card",
+
+                shiny::div(
+                  class = "metric-title",
+                  "Visual Predictive Check"
+                ),
+
+                shiny::div(
+                  class = paste(
+                    "metric-value",
+                    if (
+                      isTRUE(
+                        x$vpc$pass
+                      )
+                    ) {
+                      "status-ok"
+                    } else {
+                      "status-review"
+                    }
+                  ),
+                  vpc_status
+                )
+              )
+            )
+          )
+        })
+
+
+      output$stage04_gof_table <-
+        DT::renderDT({
+
+          x <- stage04_result()
+
+          if (is.null(x)) {
+
+            return(
+              DT::datatable(
+                data.frame(
+                  Status =
+                    "Run Stage 04 to generate GOF diagnostics."
+                ),
+                rownames = FALSE,
+                options = list(
+                  dom = "t"
+                )
+              )
+            )
+          }
+
+
+          tab <-
+            x$gof$interpretation
+
+
+          display <-
+            data.frame(
+
+              Diagnostic =
+                tab$diagnostic_item,
+
+              Value =
+                ifelse(
+                  is.finite(
+                    suppressWarnings(
+                      as.numeric(
+                        tab$value
+                      )
+                    )
+                  ),
+                  round(
+                    suppressWarnings(
+                      as.numeric(
+                        tab$value
+                      )
+                    ),
+                    4
+                  ),
+                  tab$value
+                ),
+
+              Status =
+                tab$status,
+
+              stringsAsFactors = FALSE
+            )
+
+
+          DT::datatable(
+            display,
+            rownames = FALSE,
+            options = list(
+              dom = "t",
+              scrollX = TRUE
+            )
+          )
+        })
+
+
+      output$stage04_vpc_table <-
+        DT::renderDT({
+
+          x <- stage04_result()
+
+          if (is.null(x)) {
+
+            return(
+              DT::datatable(
+                data.frame(
+                  Status =
+                    "Run Stage 04 to generate VPC diagnostics."
+                ),
+                rownames = FALSE,
+                options = list(
+                  dom = "t"
+                )
+              )
+            )
+          }
+
+
+          tab <-
+            x$vpc$interpretation
+
+
+          display <-
+            data.frame(
+
+              Diagnostic =
+                tab$diagnostic_item,
+
+              Value =
+                round(
+                  suppressWarnings(
+                    as.numeric(
+                      tab$value
+                    )
+                  ),
+                  3
+                ),
+
+              Status =
+                tab$status,
+
+              stringsAsFactors = FALSE
+            )
+
+
+          DT::datatable(
+            display,
+            rownames = FALSE,
+            options = list(
+              dom = "t",
+              scrollX = TRUE
+            )
+          )
+        })
+
+
+      .cp_stage04_render_image <- function(
+          path_reactive,
+          filename) {
+
+        shiny::renderImage({
+
+          x <- path_reactive()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          path <-
+            file.path(
+              x$output_dir,
+              "Figures",
+              filename
+            )
+
+
+          shiny::req(
+            file.exists(path)
+          )
+
+
+          list(
+            src =
+              path,
+
+            contentType =
+              "image/png",
+
+            width =
+              "100%",
+
+            height =
+              "100%",
+
+            alt =
+              filename
+          )
+        },
+        deleteFile = FALSE
+        )
+      }
+
+
+      output$stage04_dv_pred <-
+        .cp_stage04_render_image(
+          stage04_result,
+          "stage04_gof_dv_vs_pred.png"
+        )
+
+
+      output$stage04_dv_ipred <-
+        .cp_stage04_render_image(
+          stage04_result,
+          "stage04_gof_dv_vs_ipred.png"
+        )
+
+
+      output$stage04_cwres_time <-
+        .cp_stage04_render_image(
+          stage04_result,
+          "stage04_gof_cwres_vs_time.png"
+        )
+
+
+      output$stage04_cwres_pred <-
+        .cp_stage04_render_image(
+          stage04_result,
+          "stage04_gof_cwres_vs_pred.png"
+        )
+
+
+      output$stage04_vpc_plot <-
+        .cp_stage04_render_image(
+          stage04_result,
+          "stage04_vpc_percentile_plot.png"
+        )
+
+
+      output$stage04_coverage_plot <-
+        .cp_stage04_render_image(
+          stage04_result,
+          "stage04_vpc_coverage_by_time.png"
+        )
+
+
+      output$stage04_output_path <-
+        shiny::renderText({
+
+          x <- stage04_result()
+
+          if (is.null(x)) {
+            return("")
+          }
+
+
+          paste(
+
+            "COMPLETE",
+
+            "",
+
+            paste0(
+              "Selected Stage 02 fit: ",
+              x$selected_fit_path
+            ),
+
+            paste0(
+              "Output: ",
+              x$output_dir
+            ),
+
+            paste0(
+              "Worker log: ",
+              x$worker_log
+            ),
+
+            sep = "\n"
+          )
+        })
+
+
+      shiny::observeEvent(
+        input$stage04_run,
+        {
+
+          project_name <-
+            project_name_reactive()
+
+
+          dataset_name <-
+            dataset_name_reactive()
+
+
+          selected <-
+            .cp_stage03_latest_selected_model(
+              app_root,
+              project_name
+            )
+
+
+          shiny::validate(
+
+            shiny::need(
+              nzchar(
+                project_name
+              ),
+              "Enter or open a working project first."
+            ),
+
+            shiny::need(
+              !is.null(selected) &&
+              nrow(selected) > 0,
+              "Complete Stage 02 before running Stage 04."
+            ),
+
+            shiny::need(
+              as.integer(
+                input$stage04_n_vpc
+              ) >= 1,
+              "VPC replicate count must be positive."
+            ),
+
+            shiny::need(
+              is.finite(
+                input$stage04_seed
+              ),
+              "Enter a valid random seed."
+            )
+          )
+
+
+          stage04_result(
+            NULL
+          )
+
+
+          n_vpc <-
+            as.integer(
+              input$stage04_n_vpc
+            )
+
+
+          stage04_status(
+            paste0(
+              "RUNNING — GOF diagnostics and ",
+              n_vpc,
+              " VPC simulations in an isolated R worker."
+            )
+          )
+
+
+          tryCatch(
+            {
+
+              result <-
+                shiny::withProgress(
+
+                  message =
+                    "Running Stage 04 Model Diagnostics",
+
+                  detail =
+                    paste(
+                      "GOF plus",
+                      n_vpc,
+                      "VPC simulations"
+                    ),
+
+                  value =
+                    0.5,
+
+                  {
+
+                    .cp_run_stage04_isolated(
+
+                      app_root =
+                        app_root,
+
+                      project_name =
+                        project_name,
+
+                      dataset_name =
+                        dataset_name,
+
+                      n_vpc =
+                        n_vpc,
+
+                      seed =
+                        as.integer(
+                          input$stage04_seed
+                        )
+                    )
+                  }
+                )
+
+
+              stage04_result(
+                result
+              )
+
+
+              assessment <-
+                if (
+                  isTRUE(
+                    result$overall_pass
+                  )
+                ) {
+                  "PASS"
+                } else {
+                  "REVIEW"
+                }
+
+
+              stage04_status(
+                paste0(
+                  "COMPLETE — GOF: ",
+                  if (
+                    result$gof$pass
+                  ) {
+                    "PASS"
+                  } else {
+                    "REVIEW"
+                  },
+                  "; VPC: ",
+                  if (
+                    result$vpc$pass
+                  ) {
+                    "PASS"
+                  } else {
+                    "REVIEW"
+                  },
+                  "; Overall: ",
+                  assessment,
+                  "."
+                )
+              )
+
+
+              shiny::showNotification(
+                paste(
+                  "Stage 04 complete.",
+                  "Overall assessment:",
+                  assessment
+                ),
+                type =
+                  if (
+                    isTRUE(
+                      result$overall_pass
+                    )
+                  ) {
+                    "message"
+                  } else {
+                    "warning"
+                  },
+                duration = 8
+              )
+            },
+
+            error = function(e) {
+
+              stage04_status(
+                paste0(
+                  "ERROR — ",
+                  conditionMessage(e)
+                )
+              )
+
+
+              shiny::showNotification(
+                conditionMessage(e),
+                type = "error",
+                duration = NULL
+              )
+            }
+          )
+        },
+        ignoreInit = TRUE
+      )
+
+
+      output$stage03_selected_input <-
+        shiny::renderUI({
+
+          project_name <-
+            project_name_reactive()
+
+          selected <-
+            .cp_stage03_latest_selected_model(
+              app_root,
+              project_name
+            )
+
+
+          if (
+            is.null(selected) ||
+            !nrow(selected)
+          ) {
+
+            return(
+              shiny::p(
+                class = "status-review",
+                paste(
+                  "No completed Stage 02 selected model found.",
+                  "Complete Stage 02 first."
+                )
+              )
+            )
+          }
+
+
+          shiny::tagList(
+
+            shiny::h4(
+              selected$candidate_id[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "IIV: "
+              ),
+              selected$iiv_structure[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "RUV: "
+              ),
+              selected$residual_error[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "BIC: "
+              ),
+              round(
+                selected$BIC[1],
+                3
+              )
+            ),
+
+            shiny::p(
+              class = "subtle",
+              paste0(
+                "Source: ",
+                selected$stage02_run_dir[1]
+              )
+            )
+          )
+        })
+
+
+      output$stage03_status <-
+        shiny::renderText(
+          stage03_status()
+        )
+
+
+      output$stage03_assessment <-
+        shiny::renderUI({
+
+          x <- stage03_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          success <-
+            x$success_summary$percent_successful[1]
+
+
+          n_review <-
+            if (
+              nrow(
+                x$stability
+              )
+            ) {
+              sum(
+                x$stability$stability_flag !=
+                  "Stable"
+              )
+            } else {
+              0
+            }
+
+
+          assessment <-
+            if (
+              isTRUE(
+                x$overall_pass
+              )
+            ) {
+              "PASS"
+            } else {
+              "REVIEW"
+            }
+
+
+          assessment_class <-
+            if (
+              isTRUE(
+                x$overall_pass
+              )
+            ) {
+              "status-ok"
+            } else {
+              "status-review"
+            }
+
+
+          shiny::fluidRow(
+
+            shiny::column(
+              4,
+
+              shiny::div(
+                class = "section-card",
+
+                shiny::div(
+                  class = "metric-title",
+                  "Overall assessment"
+                ),
+
+                shiny::div(
+                  class = paste(
+                    "metric-value",
+                    assessment_class
+                  ),
+                  assessment
+                )
+              )
+            ),
+
+
+            shiny::column(
+              4,
+
+              shiny::div(
+                class = "section-card",
+
+                shiny::div(
+                  class = "metric-title",
+                  "Bootstrap success"
+                ),
+
+                shiny::div(
+                  class = "metric-value",
+                  paste0(
+                    x$success_summary$n_successful[1],
+                    " / ",
+                    x$success_summary$n_attempted[1]
+                  )
+                ),
+
+                shiny::div(
+                  class = "subtle",
+                  paste0(
+                    round(
+                      success,
+                      1
+                    ),
+                    "%"
+                  )
+                )
+              )
+            ),
+
+
+            shiny::column(
+              4,
+
+              shiny::div(
+                class = "section-card",
+
+                shiny::div(
+                  class = "metric-title",
+                  "Parameters requiring review"
+                ),
+
+                shiny::div(
+                  class = "metric-value",
+                  n_review
+                )
+              )
+            )
+          )
+        })
+
+
+      output$stage03_precision <-
+        DT::renderDT({
+
+          x <- stage03_result()
+
+          if (is.null(x)) {
+
+            return(
+              DT::datatable(
+                data.frame(
+                  Status =
+                    "Run Stage 03 to generate precision results."
+                ),
+                rownames = FALSE,
+                options = list(
+                  dom = "t"
+                )
+              )
+            )
+          }
+
+
+          p <- x$precision
+
+
+          get_col <- function(
+              name,
+              default = NA_real_) {
+
+            if (name %in% names(p)) {
+              return(
+                p[[name]]
+              )
+            }
+
+            rep(
+              default,
+              nrow(p)
+            )
+          }
+
+
+          typical <-
+            get_col(
+              "Back-transformed"
+            )
+
+
+          raw_est <-
+            get_col(
+              "Estimate"
+            )
+
+
+          typical[
+            !is.finite(
+              suppressWarnings(
+                as.numeric(
+                  typical
+                )
+              )
+            )
+          ] <-
+            raw_est[
+              !is.finite(
+                suppressWarnings(
+                  as.numeric(
+                    typical
+                  )
+                )
+              )
+            ]
+
+
+          display <- data.frame(
+
+            Parameter =
+              get_col(
+                "Parameter",
+                ""
+              ),
+
+            Typical_Estimate =
+              round(
+                as.numeric(
+                  typical
+                ),
+                5
+              ),
+
+            SE =
+              round(
+                as.numeric(
+                  get_col(
+                    "SE"
+                  )
+                ),
+                5
+              ),
+
+            Percent_RSE =
+              round(
+                as.numeric(
+                  get_col(
+                    "%RSE"
+                  )
+                ),
+                2
+              ),
+
+            CI_Lower =
+              round(
+                as.numeric(
+                  get_col(
+                    "CI Lower"
+                  )
+                ),
+                5
+              ),
+
+            CI_Upper =
+              round(
+                as.numeric(
+                  get_col(
+                    "CI Upper"
+                  )
+                ),
+                5
+              ),
+
+            BSV_CV_percent =
+              round(
+                as.numeric(
+                  get_col(
+                    "BSV(CV%)"
+                  )
+                ),
+                2
+              ),
+
+            Shrink_SD_percent =
+              round(
+                as.numeric(
+                  get_col(
+                    "Shrink(SD)%"
+                  )
+                ),
+                2
+              ),
+
+            stringsAsFactors = FALSE
+          )
+
+
+          DT::datatable(
+            display,
+            rownames = FALSE,
+            options = list(
+              dom = "t",
+              scrollX = TRUE
+            )
+          )
+        })
+
+
+      output$stage03_covariance <-
+        DT::renderDT({
+
+          x <- stage03_result()
+
+          if (is.null(x)) {
+
+            return(
+              DT::datatable(
+                data.frame(
+                  Status =
+                    "Run Stage 03 to generate covariance diagnostics."
+                ),
+                rownames = FALSE,
+                options = list(
+                  dom = "t"
+                )
+              )
+            )
+          }
+
+
+          d <-
+            x$covariance_diagnostics
+
+
+          names(d) <- c(
+            "Covariance Available",
+            "Covariance Method",
+            "Condition Number — Covariance",
+            "Condition Number — Correlation"
+          )
+
+
+          DT::datatable(
+            d,
+            rownames = FALSE,
+            options = list(
+              dom = "t",
+              scrollX = TRUE
+            )
+          )
+        })
+
+
+      output$stage03_stability <-
+        DT::renderDT({
+
+          x <- stage03_result()
+
+          if (is.null(x)) {
+
+            return(
+              DT::datatable(
+                data.frame(
+                  Status =
+                    "Run Stage 03 to generate bootstrap stability results."
+                ),
+                rownames = FALSE,
+                options = list(
+                  dom = "t"
+                )
+              )
+            )
+          }
+
+
+          tab <- x$stability
+
+
+          display <- data.frame(
+
+            Parameter =
+              tab$parameter,
+
+            Type =
+              tab$parameter_type,
+
+            Successful =
+              tab$n_successful,
+
+            Final =
+              round(
+                tab$final_estimate,
+                5
+              ),
+
+            Bootstrap_Median =
+              round(
+                tab$bootstrap_median,
+                5
+              ),
+
+            CI_2.5 =
+              round(
+                tab$bootstrap_q025,
+                5
+              ),
+
+            CI_97.5 =
+              round(
+                tab$bootstrap_q975,
+                5
+              ),
+
+            Bias_Percent =
+              round(
+                tab$percent_bias_from_final,
+                2
+              ),
+
+            Bootstrap_CV =
+              round(
+                tab$bootstrap_cv,
+                3
+              ),
+
+            Relative_CI_Width =
+              round(
+                tab$ci_width_relative_to_final,
+                3
+              ),
+
+            Status =
+              tab$stability_flag,
+
+            stringsAsFactors = FALSE
+          )
+
+
+          DT::datatable(
+            display,
+            rownames = FALSE,
+            options = list(
+              pageLength = 10,
+              scrollX = TRUE,
+              dom = "tip"
+            )
+          )
+        })
+
+
+      output$stage03_output_path <-
+        shiny::renderText({
+
+          x <- stage03_result()
+
+          if (is.null(x)) {
+            return("")
+          }
+
+
+          paste(
+
+            "COMPLETE",
+
+            "",
+
+            paste0(
+              "Selected Stage 02 fit: ",
+              x$selected_fit_path
+            ),
+
+            paste0(
+              "Output: ",
+              x$output_dir
+            ),
+
+            paste0(
+              "Worker log: ",
+              x$worker_log
+            ),
+
+            sep = "\n"
+          )
+        })
+
+
+      shiny::observeEvent(
+        input$stage03_run,
+        {
+
+          dat <-
+            data_reactive()
+
+
+          shiny::req(
+            !is.null(dat)
+          )
+
+
+          project_name <-
+            project_name_reactive()
+
+
+          dataset_name <-
+            dataset_name_reactive()
+
+
+          selected <-
+            .cp_stage03_latest_selected_model(
+              app_root,
+              project_name
+            )
+
+
+          shiny::validate(
+
+            shiny::need(
+              nzchar(
+                project_name
+              ),
+              "Enter or open a working project first."
+            ),
+
+            shiny::need(
+              !is.null(selected) &&
+              nrow(selected) > 0,
+              "Complete Stage 02 before running Stage 03."
+            ),
+
+            shiny::need(
+              as.integer(
+                input$stage03_n_bootstrap
+              ) >= 1,
+              "Bootstrap replicate count must be positive."
+            ),
+
+            shiny::need(
+              is.finite(
+                input$stage03_seed
+              ),
+              "Enter a valid random seed."
+            )
+          )
+
+
+          stage03_result(
+            NULL
+          )
+
+
+          n_boot <-
+            as.integer(
+              input$stage03_n_bootstrap
+            )
+
+
+          stage03_status(
+            paste0(
+              "RUNNING — ",
+              n_boot,
+              " subject-level bootstrap replicate",
+              ifelse(
+                n_boot == 1,
+                "",
+                "s"
+              ),
+              ". This can take several minutes."
+            )
+          )
+
+
+          tryCatch(
+            {
+
+              result <-
+                shiny::withProgress(
+
+                  message =
+                    "Running Stage 03 Parameter Uncertainty",
+
+                  detail =
+                    paste(
+                      n_boot,
+                      "bootstrap FOCEI refits in isolated R worker"
+                    ),
+
+                  value = 0.5,
+
+                  {
+
+                    .cp_run_stage03_isolated(
+
+                      data =
+                        dat,
+
+                      mapping =
+                        mapping_reactive(),
+
+                      app_root =
+                        app_root,
+
+                      project_name =
+                        project_name,
+
+                      dataset_name =
+                        dataset_name,
+
+                      n_bootstrap =
+                        n_boot,
+
+                      seed =
+                        as.integer(
+                          input$stage03_seed
+                        )
+                    )
+                  }
+                )
+
+
+              stage03_result(
+                result
+              )
+
+
+              assessment <-
+                if (
+                  isTRUE(
+                    result$overall_pass
+                  )
+                ) {
+                  "PASS"
+                } else {
+                  "REVIEW"
+                }
+
+
+              stage03_status(
+                paste0(
+                  "COMPLETE — ",
+                  result$success_summary$n_successful[1],
+                  "/",
+                  result$success_summary$n_attempted[1],
+                  " bootstrap fits successful. Assessment: ",
+                  assessment,
+                  "."
+                )
+              )
+
+
+              shiny::showNotification(
+                paste(
+                  "Stage 03 complete.",
+                  "Assessment:",
+                  assessment
+                ),
+                type =
+                  if (
+                    isTRUE(
+                      result$overall_pass
+                    )
+                  ) {
+                    "message"
+                  } else {
+                    "warning"
+                  },
+                duration = 8
+              )
+            },
+
+            error = function(e) {
+
+              stage03_status(
+                paste0(
+                  "ERROR — ",
+                  conditionMessage(e)
+                )
+              )
+
+
+              shiny::showNotification(
+                conditionMessage(e),
+                type = "error",
+                duration = NULL
+              )
+            }
+          )
+        },
+        ignoreInit = TRUE
+      )
 
 
       output$stage02_status <-
@@ -2786,7 +8004,7 @@ classical_poppk_server <- function(
 
           if (is.null(x)) {
             return(
-              "No Stage 01 run saved in this session."
+              "No saved Stage 01 run found for this project."
             )
           }
 
@@ -3443,6 +8661,1030 @@ classical_poppk_stage01_smoke <- function() {
       paste(
         c(
           "Isolated Stage 02 worker failed.",
+          paste0(
+            "Log: ",
+            log_path
+          ),
+          "",
+          log_text
+        ),
+        collapse = "\n"
+      )
+    )
+  }
+
+  result <- readRDS(
+    result_path
+  )
+
+  result$worker_log <- normalizePath(
+    log_path,
+    winslash = "/",
+    mustWork = TRUE
+  )
+
+  result
+}
+
+
+# ============================================================
+# ISOLATED STAGE 03 EXECUTION
+# ============================================================
+
+.cp_run_stage03_isolated <- function(
+    data,
+    mapping,
+    app_root,
+    project_name,
+    dataset_name,
+    n_bootstrap = 20,
+    seed = 20260706) {
+
+  worker_path <- file.path(
+    app_root,
+    "scripts",
+    "classical_stage03_worker.R"
+  )
+
+  stage02_backend_path <- file.path(
+    app_root,
+    "R",
+    "classical_stage02_backend.R"
+  )
+
+  stage03_backend_path <- file.path(
+    app_root,
+    "R",
+    "classical_stage03_backend.R"
+  )
+
+  module_path <- file.path(
+    app_root,
+    "R",
+    "classical_poppk.R"
+  )
+
+  required_files <- c(
+    worker_path,
+    stage02_backend_path,
+    stage03_backend_path,
+    module_path
+  )
+
+  missing <- required_files[
+    !file.exists(required_files)
+  ]
+
+  if (length(missing)) {
+    stop(
+      paste(
+        "Required Stage 03 file(s) missing:",
+        paste(missing, collapse = "; ")
+      )
+    )
+  }
+
+  project_slug <- .cp_slug(
+    project_name
+  )
+
+  log_dir <- file.path(
+    app_root,
+    "projects",
+    project_slug,
+    "classical_poppk",
+    "03_Parameter_Uncertainty",
+    "Logs"
+  )
+
+  dir.create(
+    log_dir,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+  stamp <- format(
+    Sys.time(),
+    "%Y%m%d_%H%M%S"
+  )
+
+  log_path <- file.path(
+    log_dir,
+    paste0(
+      "stage03_worker_",
+      stamp,
+      ".log"
+    )
+  )
+
+  request_path <- tempfile(
+    pattern = "stage03_request_",
+    fileext = ".rds"
+  )
+
+  result_path <- tempfile(
+    pattern = "stage03_result_",
+    fileext = ".rds"
+  )
+
+  on.exit(
+    unlink(
+      c(
+        request_path,
+        result_path
+      )
+    ),
+    add = TRUE
+  )
+
+  request <- list(
+
+    module_path =
+      normalizePath(
+        module_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    stage02_backend_path =
+      normalizePath(
+        stage02_backend_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    stage03_backend_path =
+      normalizePath(
+        stage03_backend_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    app_root =
+      normalizePath(
+        app_root,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    project_name =
+      project_name,
+
+    dataset_name =
+      dataset_name,
+
+    data =
+      data,
+
+    mapping =
+      mapping,
+
+    n_bootstrap =
+      as.integer(n_bootstrap),
+
+    seed =
+      as.integer(seed)
+  )
+
+  saveRDS(
+    request,
+    request_path
+  )
+
+  rscript <- Sys.which(
+    "Rscript"
+  )
+
+  if (!nzchar(rscript)) {
+    stop(
+      "Rscript executable could not be located."
+    )
+  }
+
+  status <- system2(
+    command = rscript,
+
+    args = c(
+      "--vanilla",
+      worker_path,
+      request_path,
+      result_path
+    ),
+
+    stdout = log_path,
+    stderr = log_path
+  )
+
+  if (
+    !identical(
+      as.integer(status),
+      0L
+    ) ||
+    !file.exists(result_path)
+  ) {
+
+    log_text <- character()
+
+    if (file.exists(log_path)) {
+
+      log_text <- readLines(
+        log_path,
+        warn = FALSE
+      )
+
+      log_text <- tail(
+        log_text,
+        80
+      )
+    }
+
+    stop(
+      paste(
+        c(
+          "Isolated Stage 03 worker failed.",
+          paste0(
+            "Log: ",
+            log_path
+          ),
+          "",
+          log_text
+        ),
+        collapse = "\n"
+      )
+    )
+  }
+
+  result <- readRDS(
+    result_path
+  )
+
+  result$worker_log <- normalizePath(
+    log_path,
+    winslash = "/",
+    mustWork = TRUE
+  )
+
+  result
+}
+
+
+# ============================================================
+# ISOLATED STAGE 03 EXECUTION
+# ============================================================
+
+.cp_run_stage03_isolated <- function(
+    data,
+    mapping,
+    app_root,
+    project_name,
+    dataset_name,
+    n_bootstrap = 20,
+    seed = 20260706) {
+
+  worker_path <- file.path(
+    app_root,
+    "scripts",
+    "classical_stage03_worker.R"
+  )
+
+  stage02_backend_path <- file.path(
+    app_root,
+    "R",
+    "classical_stage02_backend.R"
+  )
+
+  stage03_backend_path <- file.path(
+    app_root,
+    "R",
+    "classical_stage03_backend.R"
+  )
+
+  module_path <- file.path(
+    app_root,
+    "R",
+    "classical_poppk.R"
+  )
+
+  required_files <- c(
+    worker_path,
+    stage02_backend_path,
+    stage03_backend_path,
+    module_path
+  )
+
+  missing <- required_files[
+    !file.exists(required_files)
+  ]
+
+  if (length(missing)) {
+    stop(
+      paste(
+        "Required Stage 03 file(s) missing:",
+        paste(missing, collapse = "; ")
+      )
+    )
+  }
+
+  project_slug <- .cp_slug(
+    project_name
+  )
+
+  log_dir <- file.path(
+    app_root,
+    "projects",
+    project_slug,
+    "classical_poppk",
+    "03_Parameter_Uncertainty",
+    "Logs"
+  )
+
+  dir.create(
+    log_dir,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+  stamp <- format(
+    Sys.time(),
+    "%Y%m%d_%H%M%S"
+  )
+
+  log_path <- file.path(
+    log_dir,
+    paste0(
+      "stage03_worker_",
+      stamp,
+      ".log"
+    )
+  )
+
+  request_path <- tempfile(
+    pattern = "stage03_request_",
+    fileext = ".rds"
+  )
+
+  result_path <- tempfile(
+    pattern = "stage03_result_",
+    fileext = ".rds"
+  )
+
+  on.exit(
+    unlink(
+      c(
+        request_path,
+        result_path
+      )
+    ),
+    add = TRUE
+  )
+
+  request <- list(
+
+    module_path =
+      normalizePath(
+        module_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    stage02_backend_path =
+      normalizePath(
+        stage02_backend_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    stage03_backend_path =
+      normalizePath(
+        stage03_backend_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    app_root =
+      normalizePath(
+        app_root,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    project_name =
+      project_name,
+
+    dataset_name =
+      dataset_name,
+
+    data =
+      data,
+
+    mapping =
+      mapping,
+
+    n_bootstrap =
+      as.integer(n_bootstrap),
+
+    seed =
+      as.integer(seed)
+  )
+
+  saveRDS(
+    request,
+    request_path
+  )
+
+  rscript <- Sys.which(
+    "Rscript"
+  )
+
+  if (!nzchar(rscript)) {
+    stop(
+      "Rscript executable could not be located."
+    )
+  }
+
+  status <- system2(
+    command = rscript,
+
+    args = c(
+      "--vanilla",
+      worker_path,
+      request_path,
+      result_path
+    ),
+
+    stdout = log_path,
+    stderr = log_path
+  )
+
+  if (
+    !identical(
+      as.integer(status),
+      0L
+    ) ||
+    !file.exists(result_path)
+  ) {
+
+    log_text <- character()
+
+    if (file.exists(log_path)) {
+
+      log_text <- readLines(
+        log_path,
+        warn = FALSE
+      )
+
+      log_text <- tail(
+        log_text,
+        80
+      )
+    }
+
+    stop(
+      paste(
+        c(
+          "Isolated Stage 03 worker failed.",
+          paste0(
+            "Log: ",
+            log_path
+          ),
+          "",
+          log_text
+        ),
+        collapse = "\n"
+      )
+    )
+  }
+
+  result <- readRDS(
+    result_path
+  )
+
+  result$worker_log <- normalizePath(
+    log_path,
+    winslash = "/",
+    mustWork = TRUE
+  )
+
+  result
+}
+
+
+# ============================================================
+# STAGE 03 DISPLAY HELPERS
+# ============================================================
+
+.cp_stage03_latest_selected_model <- function(
+    app_root,
+    project_name) {
+
+  root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "02_IIV_RUV_FOCEI"
+  )
+
+  if (!dir.exists(root)) {
+    return(NULL)
+  }
+
+  runs <- list.dirs(
+    root,
+    recursive = FALSE,
+    full.names = TRUE
+  )
+
+  runs <- runs[
+    grepl(
+      "^run_",
+      basename(runs)
+    )
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+  info <- file.info(
+    runs
+  )
+
+  runs <- runs[
+    order(
+      info$mtime,
+      decreasing = TRUE
+    )
+  ]
+
+  for (run_dir in runs) {
+
+    path <- file.path(
+      run_dir,
+      "Tables",
+      "stage02_selected_model.csv"
+    )
+
+    if (file.exists(path)) {
+
+      out <- tryCatch(
+        utils::read.csv(
+          path,
+          stringsAsFactors = FALSE,
+          check.names = FALSE
+        ),
+        error = function(e) NULL
+      )
+
+      if (
+        !is.null(out) &&
+        nrow(out)
+      ) {
+
+        out$stage02_run_dir <-
+          run_dir
+
+        return(out)
+      }
+    }
+  }
+
+  NULL
+}
+
+
+
+# ============================================================
+# ISOLATED STAGE 04 EXECUTION
+# Model Diagnostics — GOF / VPC
+# ============================================================
+
+.cp_run_stage04_isolated <- function(
+    app_root,
+    project_name,
+    dataset_name,
+    n_vpc = 200,
+    seed = 20260706) {
+
+  worker_path <- file.path(
+    app_root,
+    "scripts",
+    "classical_stage04_worker.R"
+  )
+
+  backend_path <- file.path(
+    app_root,
+    "R",
+    "classical_stage04_backend.R"
+  )
+
+  module_path <- file.path(
+    app_root,
+    "R",
+    "classical_poppk.R"
+  )
+
+  required_files <- c(
+    worker_path,
+    backend_path,
+    module_path
+  )
+
+  missing <- required_files[
+    !file.exists(required_files)
+  ]
+
+  if (length(missing)) {
+    stop(
+      paste(
+        "Required Stage 04 file(s) missing:",
+        paste(missing, collapse = "; ")
+      )
+    )
+  }
+
+  project_slug <- .cp_slug(
+    project_name
+  )
+
+  log_dir <- file.path(
+    app_root,
+    "projects",
+    project_slug,
+    "classical_poppk",
+    "04_Model_Diagnostics",
+    "Logs"
+  )
+
+  dir.create(
+    log_dir,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+  stamp <- format(
+    Sys.time(),
+    "%Y%m%d_%H%M%S"
+  )
+
+  log_path <- file.path(
+    log_dir,
+    paste0(
+      "stage04_worker_",
+      stamp,
+      ".log"
+    )
+  )
+
+  request_path <- tempfile(
+    pattern = "stage04_request_",
+    fileext = ".rds"
+  )
+
+  result_path <- tempfile(
+    pattern = "stage04_result_",
+    fileext = ".rds"
+  )
+
+  on.exit(
+    unlink(
+      c(
+        request_path,
+        result_path
+      )
+    ),
+    add = TRUE
+  )
+
+  request <- list(
+
+    module_path =
+      normalizePath(
+        module_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    stage04_backend_path =
+      normalizePath(
+        backend_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    app_root =
+      normalizePath(
+        app_root,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    project_name =
+      project_name,
+
+    dataset_name =
+      dataset_name,
+
+    n_vpc =
+      as.integer(n_vpc),
+
+    seed =
+      as.integer(seed)
+  )
+
+  saveRDS(
+    request,
+    request_path
+  )
+
+  rscript <- Sys.which(
+    "Rscript"
+  )
+
+  if (!nzchar(rscript)) {
+    stop(
+      "Rscript executable could not be located."
+    )
+  }
+
+  status <- system2(
+
+    command =
+      rscript,
+
+    args = c(
+      "--vanilla",
+      worker_path,
+      request_path,
+      result_path
+    ),
+
+    stdout =
+      log_path,
+
+    stderr =
+      log_path
+  )
+
+  if (
+    !identical(
+      as.integer(status),
+      0L
+    ) ||
+    !file.exists(result_path)
+  ) {
+
+    log_text <- character()
+
+    if (file.exists(log_path)) {
+
+      log_text <- readLines(
+        log_path,
+        warn = FALSE
+      )
+
+      log_text <- tail(
+        log_text,
+        100
+      )
+    }
+
+    stop(
+      paste(
+        c(
+          "Isolated Stage 04 worker failed.",
+          paste0(
+            "Log: ",
+            log_path
+          ),
+          "",
+          log_text
+        ),
+        collapse = "\n"
+      )
+    )
+  }
+
+  result <- readRDS(
+    result_path
+  )
+
+  result$worker_log <- normalizePath(
+    log_path,
+    winslash = "/",
+    mustWork = TRUE
+  )
+
+  result
+}
+
+
+# ============================================================
+# ISOLATED STAGE 05 EXECUTION
+# ETA / SHRINKAGE / AI HANDOFF
+# ============================================================
+
+.cp_run_stage05_isolated <- function(
+    app_root,
+    project_name,
+    dataset_name,
+    shrinkage_caution = 20,
+    shrinkage_review = 30) {
+
+  worker_path <- file.path(
+    app_root,
+    "scripts",
+    "classical_stage05_worker.R"
+  )
+
+  backend_path <- file.path(
+    app_root,
+    "R",
+    "classical_stage05_backend.R"
+  )
+
+  module_path <- file.path(
+    app_root,
+    "R",
+    "classical_poppk.R"
+  )
+
+  required_files <- c(
+    worker_path,
+    backend_path,
+    module_path
+  )
+
+  missing <- required_files[
+    !file.exists(required_files)
+  ]
+
+  if (length(missing)) {
+    stop(
+      paste(
+        "Required Stage 05 file(s) missing:",
+        paste(
+          missing,
+          collapse = "; "
+        )
+      )
+    )
+  }
+
+  project_slug <- .cp_slug(
+    project_name
+  )
+
+  log_dir <- file.path(
+    app_root,
+    "projects",
+    project_slug,
+    "classical_poppk",
+    "05_ETA_Shrinkage",
+    "Logs"
+  )
+
+  dir.create(
+    log_dir,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+  stamp <- format(
+    Sys.time(),
+    "%Y%m%d_%H%M%S"
+  )
+
+  log_path <- file.path(
+    log_dir,
+    paste0(
+      "stage05_worker_",
+      stamp,
+      ".log"
+    )
+  )
+
+  request_path <- tempfile(
+    pattern = "stage05_request_",
+    fileext = ".rds"
+  )
+
+  result_path <- tempfile(
+    pattern = "stage05_result_",
+    fileext = ".rds"
+  )
+
+  on.exit(
+    unlink(
+      c(
+        request_path,
+        result_path
+      )
+    ),
+    add = TRUE
+  )
+
+  request <- list(
+
+    module_path =
+      normalizePath(
+        module_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    stage05_backend_path =
+      normalizePath(
+        backend_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    app_root =
+      normalizePath(
+        app_root,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    project_name =
+      project_name,
+
+    dataset_name =
+      dataset_name,
+
+    shrinkage_caution =
+      as.numeric(
+        shrinkage_caution
+      ),
+
+    shrinkage_review =
+      as.numeric(
+        shrinkage_review
+      )
+  )
+
+  saveRDS(
+    request,
+    request_path
+  )
+
+  rscript <- Sys.which(
+    "Rscript"
+  )
+
+  if (!nzchar(rscript)) {
+    stop(
+      "Rscript executable could not be located."
+    )
+  }
+
+  status <- system2(
+
+    command =
+      rscript,
+
+    args = c(
+      "--vanilla",
+      worker_path,
+      request_path,
+      result_path
+    ),
+
+    stdout =
+      log_path,
+
+    stderr =
+      log_path
+  )
+
+  if (
+    !identical(
+      as.integer(status),
+      0L
+    ) ||
+    !file.exists(result_path)
+  ) {
+
+    log_text <- character()
+
+    if (file.exists(log_path)) {
+
+      log_text <- readLines(
+        log_path,
+        warn = FALSE
+      )
+
+      log_text <- tail(
+        log_text,
+        100
+      )
+    }
+
+    stop(
+      paste(
+        c(
+          "Isolated Stage 05 worker failed.",
           paste0(
             "Log: ",
             log_path
