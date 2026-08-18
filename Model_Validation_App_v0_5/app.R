@@ -10,6 +10,7 @@ source(file.path(APP_ROOT, "R", "integration_results.R"))
 source(file.path(APP_ROOT, "R", "custom_cohort_builder.R"))
 source(file.path(APP_ROOT, "R", "data_checkout.R"))
 source(file.path(APP_ROOT, "R", "model_setup.R"))
+source(file.path(APP_ROOT, "R", "classical_poppk.R"))
 
 # v0.5 preserves the v0.4 cohort/data viewer and can reuse the frozen v0.2 library.
 local_library <- file.path(APP_ROOT, "examples")
@@ -315,82 +316,9 @@ ui <- fluidPage(
   )
     ),
 
-    tabPanel(
+    shiny::tabPanel(
       "2 Classical PopPK",
-
-      div(
-        class = "section-card",
-
-        h4("Classical model-validation path"),
-
-        div(
-          class = "stepbar",
-
-          span(class="step", "Base Model"),
-          span(class="step", "IIV / RUV / FOCEI"),
-          span(class="step", "Parameter Uncertainty"),
-          span(class="step", "GOF"),
-          span(class="step", "ETA / Shrinkage"),
-          span(class="step", "VPC"),
-          span(class="step", "Bootstrap"),
-          span(class="step", "NPDE"),
-          span(class="step", "SCM"),
-          span(class="step", "Qualification / ETA Export")
-        ),
-
-        p(
-          class="subtle",
-          "Classical PopPK owns model fitting, random-effects/error evaluation, diagnostics, simulation qualification, covariate testing, and the subject-level ETA handoff to AI."
-        )
-      ),
-
-      fluidRow(
-        column(
-          8,
-          div(class="section-card",
-            h4("Classical workflow status"),
-            p(class="subtle", "v0.5 reads the existing Model_Validation/Oral_2CMT result tree when it is available. It does not rewrite the classical algorithms."),
-            DTOutput("classical_status_table")
-          )
-        ),
-        column(
-          4,
-          div(class="section-card",
-            h4("Qualification settings"),
-            selectInput("classical_bootstrap_reps", "Planned bootstrap replicates", choices = c(100, 200, 500, 1000), selected = 100),
-            div(
-              class="clinical-note",
-              tags$b("Classical NPDE"),
-              tags$br(),
-              textOutput("classical_npde_summary")
-            ),
-            br(),
-            actionButton(
-              "save_integration_settings",
-              "Save v0.5 settings",
-              class="btn-primary"
-            ),
-            br(), br(),
-
-            actionButton(
-              "run_classical_smoke",
-              "Run classical integration smoke test"
-            ),
-            br(), br(),
-
-            verbatimTextOutput("classical_smoke_status"),
-            verbatimTextOutput("integration_settings_status")
-          )
-        )
-      ),
-      div(class="section-card",
-        h4("Classical result browser"),
-        fluidRow(
-          column(4, selectInput("classical_stage_select", "Stage", choices = classical_stage_definitions()$Stage)),
-          column(8, verbatimTextOutput("classical_stage_path"))
-        ),
-        DTOutput("classical_stage_files")
-      )
+      classical_poppk_ui("classical_poppk")
     ),
 
     tabPanel(
@@ -485,6 +413,17 @@ ui <- fluidPage(
 )
 
 server <- function(input, output, session) {
+
+  # ----------------------------------------------------------
+  # Classical PopPK
+  # Protected Stage 01 integration shell
+  # ----------------------------------------------------------
+
+  classical_poppk_server(
+    "classical_poppk"
+  )
+
+
 
   # ==========================================================
   # PROJECT / COHORT TOP NAVIGATION

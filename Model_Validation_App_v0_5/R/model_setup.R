@@ -600,6 +600,38 @@ model_setup_ui <- function(id) {
       shiny::h4("Save Model Setup"),
       shiny::p("Save the configuration, dataset summary, NONMEM-style summary, and interoperability files under the working project."),
       shiny::actionButton(ns("save_setup"), "Save Model Setup", class = "btn-primary"),
+
+      shiny::actionButton(
+        ns("continue_classical_poppk"),
+        "Continue to 2 Classical PopPK ↑",
+        class = "btn-success",
+        onclick = "
+          var links = Array.from(
+            document.querySelectorAll('a')
+          );
+
+          var target = links.find(
+            function(a) {
+              return a.textContent.trim() ===
+                '2 Classical PopPK';
+            }
+          );
+
+          if (target) {
+            target.click();
+          }
+
+          setTimeout(
+            function() {
+              window.scrollTo({
+                top: 0,
+                behavior: 'smooth'
+              });
+            },
+            150
+          );
+        "
+      ),
       shiny::br(), shiny::br(),
       shiny::verbatimTextOutput(ns("save_status"))
     )
