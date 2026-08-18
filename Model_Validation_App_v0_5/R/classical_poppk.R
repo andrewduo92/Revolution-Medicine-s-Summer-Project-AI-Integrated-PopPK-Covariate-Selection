@@ -2,11 +2,1059 @@
 # Model Validation App v0.5
 # Classical PopPK
 #
-# Protected integration shell.
+# Stage 01 live integration:
+# active cohort -> saved Model Setup -> nlmixr2 FOCEI base fit
 #
-# Stage 01 backend will be connected only after the UI shell
-# passes app navigation testing.
+# Downstream stages remain intentionally inactive.
 # ============================================================
+
+
+.cp_or <- function(x, y) {
+  if (
+    is.null(x) ||
+    !length(x) ||
+    all(is.na(x)) ||
+    !nzchar(as.character(x[[1]]))
+  ) {
+    y
+  } else {
+    x
+  }
+}
+
+
+.cp_slug <- function(x) {
+
+  x <- trimws(
+    as.character(
+      .cp_or(x, "project")
+    )
+  )
+
+  x <- gsub(
+    "[^A-Za-z0-9_-]+",
+    "_",
+    x
+  )
+
+  x <- gsub(
+    "_+",
+    "_",
+    x
+  )
+
+  x <- gsub(
+    "^_|_$",
+    "",
+    x
+  )
+
+  if (!nzchar(x)) {
+    x <- "project"
+  }
+
+  x
+}
+
+
+.cp_latest_model_setup <- function(
+    app_root,
+    project_name) {
+
+  project_slug <-
+    .cp_slug(
+      project_name
+    )
+
+  root <- file.path(
+    app_root,
+    "projects",
+    project_slug,
+    "model_setup"
+  )
+
+  if (!dir.exists(root)) {
+    return(NULL)
+  }
+
+  files <- list.files(
+    root,
+    pattern = "^model_setup\\.yml$",
+    recursive = TRUE,
+    full.names = TRUE
+  )
+
+  if (!length(files)) {
+    return(NULL)
+  }
+
+  info <- file.info(files)
+
+  files[
+    which.max(
+      info$mtime
+    )
+  ]
+}
+
+
+.cp_read_initial <- function(
+    setup_path) {
+
+  defaults <- list(
+    KA = 1,
+    CL = 5,
+    VC = 20,
+    Q = 3,
+    VP = 30
+  )
+
+  if (
+    is.null(setup_path) ||
+    !file.exists(setup_path)
+  ) {
+    return(defaults)
+  }
+
+  x <- yaml::read_yaml(
+    setup_path
+  )
+
+  z <- x$initial
+
+  if (is.null(z)) {
+    z <- x$typical
+  }
+
+  if (is.null(z)) {
+    return(defaults)
+  }
+
+  pick <- function(
+      keys,
+      default) {
+
+    for (key in keys) {
+
+      value <- z[[key]]
+
+      if (
+        !is.null(value) &&
+        length(value) &&
+        is.finite(
+          suppressWarnings(
+            as.numeric(value[[1]])
+          )
+        )
+      ) {
+        return(
+          as.numeric(
+            value[[1]]
+          )
+        )
+      }
+    }
+
+    default
+  }
+
+  list(
+    KA = pick(
+      c("KA", "ka"),
+      defaults$KA
+    ),
+
+    CL = pick(
+      c("CL", "cl"),
+      defaults$CL
+    ),
+
+    VC = pick(
+      c("VC", "Vc", "vc"),
+      defaults$VC
+    ),
+
+    Q = pick(
+      c("Q", "q"),
+      defaults$Q
+    ),
+
+    VP = pick(
+      c("VP", "Vp", "vp"),
+      defaults$VP
+    )
+  )
+}
+
+
+.cp_standardize_data <- function(
+    data,
+    mapping) {
+
+  if (
+    is.null(data) ||
+    !nrow(data)
+  ) {
+    stop(
+      "No active cohort is available."
+    )
+  }
+
+  required_roles <- c(
+    "id",
+    "time",
+    "dv",
+    "amt",
+    "evid"
+  )
+
+  for (role in required_roles) {
+
+    nm <- mapping[[role]]
+
+    if (
+      is.null(nm) ||
+      !nzchar(nm) ||
+      !nm %in% names(data)
+    ) {
+      stop(
+        "Required PopPK mapping is missing: ",
+        toupper(role)
+      )
+    }
+  }
+
+
+  out <- data
+
+
+  copy_role <- function(
+      role,
+      target) {
+
+    nm <- mapping[[role]]
+
+    if (
+      !is.null(nm) &&
+      nzchar(nm) &&
+      nm %in% names(out)
+    ) {
+      out[[target]] <<-
+        out[[nm]]
+    }
+  }
+
+
+  copy_role(
+    "id",
+    "ID"
+  )
+
+  copy_role(
+    "time",
+    "TIME"
+  )
+
+  copy_role(
+    "dv",
+    "DV"
+  )
+
+  copy_role(
+    "amt",
+    "AMT"
+  )
+
+  copy_role(
+    "evid",
+    "EVID"
+  )
+
+  copy_role(
+    "cmt",
+    "CMT"
+  )
+
+  copy_role(
+    "mdv",
+    "MDV"
+  )
+
+
+  original_id <-
+    as.character(
+      out$ID
+    )
+
+  numeric_id <-
+    suppressWarnings(
+      as.numeric(
+        original_id
+      )
+    )
+
+  if (
+    any(
+      !is.finite(
+        numeric_id
+      )
+    )
+  ) {
+
+    out$ORIGINAL_ID <-
+      original_id
+
+    out$ID <-
+      as.integer(
+        factor(
+          original_id,
+          levels = unique(
+            original_id
+          )
+        )
+      )
+
+  } else {
+
+    out$ID <-
+      numeric_id
+  }
+
+
+  for (
+    nm in c(
+      "TIME",
+      "DV",
+      "AMT",
+      "EVID"
+    )
+  ) {
+
+    out[[nm]] <-
+      suppressWarnings(
+        as.numeric(
+          out[[nm]]
+        )
+      )
+  }
+
+
+  if (
+    !"CMT" %in% names(out) ||
+    all(
+      is.na(
+        suppressWarnings(
+          as.numeric(
+            out$CMT
+          )
+        )
+      )
+    )
+  ) {
+
+    out$CMT <-
+      ifelse(
+        out$EVID == 1,
+        1,
+        2
+      )
+
+  } else {
+
+    out$CMT <-
+      suppressWarnings(
+        as.numeric(
+          out$CMT
+        )
+      )
+  }
+
+
+  if (
+    !"MDV" %in% names(out)
+  ) {
+
+    out$MDV <-
+      ifelse(
+        out$EVID == 1,
+        1,
+        0
+      )
+
+  } else {
+
+    out$MDV <-
+      suppressWarnings(
+        as.numeric(
+          out$MDV
+        )
+      )
+  }
+
+
+  out$AMT[
+    is.na(
+      out$AMT
+    ) &
+      out$EVID == 0
+  ] <- 0
+
+
+  dose_rows <-
+    out$EVID == 1
+
+  obs_rows <-
+    out$EVID == 0
+
+
+  if (!any(dose_rows, na.rm = TRUE)) {
+    stop(
+      "No dose records were detected."
+    )
+  }
+
+  if (!any(obs_rows, na.rm = TRUE)) {
+    stop(
+      "No observation records were detected."
+    )
+  }
+
+  if (
+    any(
+      !is.finite(
+        out$TIME
+      )
+    )
+  ) {
+    stop(
+      "TIME contains non-finite values."
+    )
+  }
+
+  if (
+    any(
+      !is.finite(
+        out$AMT[dose_rows]
+      )
+    )
+  ) {
+    stop(
+      "Dose records contain missing/non-numeric AMT."
+    )
+  }
+
+  if (
+    any(
+      !is.finite(
+        out$DV[
+          obs_rows &
+            out$MDV == 0
+        ]
+      )
+    )
+  ) {
+    stop(
+      "Observation records contain missing/non-numeric DV."
+    )
+  }
+
+
+  out <- out[
+    order(
+      out$ID,
+      out$TIME,
+      -out$EVID
+    ),
+    ,
+    drop = FALSE
+  ]
+
+  rownames(out) <- NULL
+
+  out
+}
+
+
+.cp_make_base_model <- function(
+    initial) {
+
+  if (
+    any(
+      !is.finite(
+        unlist(initial)
+      )
+    ) ||
+    any(
+      unlist(initial) <= 0
+    )
+  ) {
+    stop(
+      paste(
+        "KA, CL, Vc, Q, and Vp initial",
+        "estimates must all be positive."
+      )
+    )
+  }
+
+
+  eval(
+    bquote(
+      function() {
+
+        ini({
+
+          tka <-
+            .(log(initial$KA))
+
+          tcl <-
+            .(log(initial$CL))
+
+          tvc <-
+            .(log(initial$VC))
+
+          tq <-
+            .(log(initial$Q))
+
+          tvp <-
+            .(log(initial$VP))
+
+          eta.cl ~ 0.04
+
+          eta.vc ~ 0.04
+
+          prop.err <- 0.15
+        })
+
+
+        model({
+
+          ka <-
+            exp(tka)
+
+          cl <-
+            exp(
+              tcl +
+                eta.cl
+            )
+
+          vc <-
+            exp(
+              tvc +
+                eta.vc
+            )
+
+          q <-
+            exp(tq)
+
+          vp <-
+            exp(tvp)
+
+
+          d/dt(depot) <-
+            -ka * depot
+
+
+          d/dt(central) <-
+            ka * depot -
+            (cl / vc) *
+              central -
+            (q / vc) *
+              central +
+            (q / vp) *
+              peripheral
+
+
+          d/dt(peripheral) <-
+            (q / vc) *
+              central -
+            (q / vp) *
+              peripheral
+
+
+          cp <-
+            central /
+            vc
+
+
+          cp ~ prop(
+            prop.err
+          )
+        })
+      }
+    )
+  )
+}
+
+
+.cp_first_numeric <- function(
+    x) {
+
+  z <- suppressWarnings(
+    as.numeric(
+      x
+    )
+  )
+
+  z <- z[
+    is.finite(z)
+  ]
+
+  if (length(z)) {
+    z[[1]]
+  } else {
+    NA_real_
+  }
+}
+
+
+.cp_fit_metrics <- function(
+    fit) {
+
+  objf <- tryCatch(
+    .cp_first_numeric(
+      fit$objf
+    ),
+    error = function(e) {
+      NA_real_
+    }
+  )
+
+  aic <- tryCatch(
+    .cp_first_numeric(
+      stats::AIC(
+        fit
+      )
+    ),
+    error = function(e) {
+      NA_real_
+    }
+  )
+
+  bic <- tryCatch(
+    .cp_first_numeric(
+      stats::BIC(
+        fit
+      )
+    ),
+    error = function(e) {
+      NA_real_
+    }
+  )
+
+
+  data.frame(
+    Metric = c(
+      "OBJF",
+      "AIC",
+      "BIC"
+    ),
+
+    Value = c(
+      objf,
+      aic,
+      bic
+    ),
+
+    stringsAsFactors = FALSE
+  )
+}
+
+
+.cp_parameter_table <- function(
+    fit) {
+
+  fx <- tryCatch(
+    nlmixr2est::fixef(
+      fit
+    ),
+    error = function(e) {
+      NULL
+    }
+  )
+
+  if (is.null(fx)) {
+
+    return(
+      data.frame(
+        Parameter = character(),
+        Estimate = numeric(),
+        Typical_Value = numeric()
+      )
+    )
+  }
+
+
+  fx <-
+    as.numeric(
+      fx
+    )
+
+  names(fx) <-
+    names(
+      nlmixr2est::fixef(
+        fit
+      )
+    )
+
+
+  transform_names <- c(
+    tka = "KA",
+    tcl = "CL",
+    tvc = "Vc",
+    tq = "Q",
+    tvp = "Vp"
+  )
+
+
+  typical <- vapply(
+    names(fx),
+    function(nm) {
+
+      if (
+        nm %in%
+          names(
+            transform_names
+          )
+      ) {
+
+        exp(
+          fx[[nm]]
+        )
+
+      } else {
+
+        fx[[nm]]
+      }
+    },
+    numeric(1)
+  )
+
+
+  data.frame(
+    Parameter =
+      names(fx),
+
+    Estimate =
+      unname(fx),
+
+    Typical_Value =
+      unname(typical),
+
+    stringsAsFactors = FALSE
+  )
+}
+
+
+.cp_run_stage01 <- function(
+    data,
+    mapping,
+    app_root,
+    project_name,
+    dataset_name) {
+
+  if (
+    !requireNamespace(
+      "nlmixr2",
+      quietly = TRUE
+    )
+  ) {
+    stop(
+      "Package nlmixr2 is not installed."
+    )
+  }
+
+  if (
+    !requireNamespace(
+      "nlmixr2est",
+      quietly = TRUE
+    )
+  ) {
+    stop(
+      "Package nlmixr2est is not installed."
+    )
+  }
+
+  if (
+    !requireNamespace(
+      "rxode2",
+      quietly = TRUE
+    )
+  ) {
+    stop(
+      "Package rxode2 is not installed."
+    )
+  }
+
+
+  setup_path <-
+    .cp_latest_model_setup(
+      app_root,
+      project_name
+    )
+
+
+  if (is.null(setup_path)) {
+
+    stop(
+      paste(
+        "No saved Model Setup was found.",
+        "Return to 03 Model Setup and click",
+        "Save Model Setup first."
+      )
+    )
+  }
+
+
+  initial <-
+    .cp_read_initial(
+      setup_path
+    )
+
+
+  model_data <-
+    .cp_standardize_data(
+      data,
+      mapping
+    )
+
+
+  model <-
+    .cp_make_base_model(
+      initial
+    )
+
+
+  fit <-
+    nlmixr2est::nlmixr2(
+      model,
+      model_data,
+      est = "focei",
+      control =
+        nlmixr2est::foceiControl()
+    )
+
+
+  metrics <-
+    .cp_fit_metrics(
+      fit
+    )
+
+
+  parameters <-
+    .cp_parameter_table(
+      fit
+    )
+
+
+  run_id <- paste0(
+    "run_",
+    format(
+      Sys.time(),
+      "%Y%m%d_%H%M%S"
+    )
+  )
+
+
+  project_slug <-
+    .cp_slug(
+      project_name
+    )
+
+
+  out_dir <- file.path(
+    app_root,
+    "projects",
+    project_slug,
+    "classical_poppk",
+    "01_Base_Model",
+    run_id
+  )
+
+
+  dir.create(
+    file.path(
+      out_dir,
+      "Fits"
+    ),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+  dir.create(
+    file.path(
+      out_dir,
+      "Tables"
+    ),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+  dir.create(
+    file.path(
+      out_dir,
+      "Models"
+    ),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+
+  fit_path <- file.path(
+    out_dir,
+    "Fits",
+    "stage01_base_model_fit.rds"
+  )
+
+
+  saveRDS(
+    fit,
+    fit_path
+  )
+
+
+  utils::write.csv(
+    model_data,
+    file.path(
+      out_dir,
+      "Tables",
+      "stage01_model_input.csv"
+    ),
+    row.names = FALSE,
+    na = ""
+  )
+
+
+  utils::write.csv(
+    metrics,
+    file.path(
+      out_dir,
+      "Tables",
+      "stage01_fit_metrics.csv"
+    ),
+    row.names = FALSE
+  )
+
+
+  utils::write.csv(
+    parameters,
+    file.path(
+      out_dir,
+      "Tables",
+      "stage01_parameter_estimates.csv"
+    ),
+    row.names = FALSE
+  )
+
+
+  model_spec <- list(
+
+    stage =
+      "01_Base_Model",
+
+    generated_at =
+      format(
+        Sys.time(),
+        "%Y-%m-%d %H:%M:%S %Z"
+      ),
+
+    project_name =
+      project_name,
+
+    dataset_name =
+      dataset_name,
+
+    source_model_setup =
+      normalizePath(
+        setup_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    structural_model =
+      "oral_2cmt_first_order",
+
+    estimation =
+      "FOCEI",
+
+    provisional_iiv =
+      c(
+        "CL",
+        "Vc"
+      ),
+
+    provisional_ruv =
+      "proportional",
+
+    initial =
+      initial,
+
+    note =
+      paste(
+        "Stage 01 is a provisional base fit.",
+        "Formal IIV/RUV candidate comparison belongs",
+        "to Classical PopPK Stage 02."
+      )
+  )
+
+
+  yaml::write_yaml(
+    model_spec,
+    file.path(
+      out_dir,
+      "Models",
+      "stage01_model_spec.yml"
+    )
+  )
+
+
+  manifest <- data.frame(
+
+    artifact = c(
+      "Fits/stage01_base_model_fit.rds",
+      "Tables/stage01_model_input.csv",
+      "Tables/stage01_fit_metrics.csv",
+      "Tables/stage01_parameter_estimates.csv",
+      "Models/stage01_model_spec.yml"
+    ),
+
+    role = c(
+      "nlmixr2 FOCEI fit object",
+      "standardized model input",
+      "fit criteria",
+      "fixed-effect estimates",
+      "reproducible Stage 01 specification"
+    ),
+
+    stringsAsFactors = FALSE
+  )
+
+
+  utils::write.csv(
+    manifest,
+    file.path(
+      out_dir,
+      "output_manifest.csv"
+    ),
+    row.names = FALSE
+  )
+
+
+  list(
+    fit = fit,
+    metrics = metrics,
+    parameters = parameters,
+    initial = initial,
+    model_data = model_data,
+    setup_path = setup_path,
+    fit_path = fit_path,
+    output_dir =
+      normalizePath(
+        out_dir,
+        winslash = "/",
+        mustWork = TRUE
+      )
+  )
+}
 
 
 classical_poppk_ui <- function(id) {
@@ -24,71 +1072,20 @@ classical_poppk_ui <- function(id) {
 
       shiny::p(
         paste(
-          "Classical population PK modeling using the",
-          "validated oral two-compartment nlmixr2 workflow."
-        )
-      ),
-
-      shiny::div(
-        class = "workflow-steps",
-
-        shiny::span(
-          class = "step active",
-          "01 Base Model"
-        ),
-
-        shiny::span(
-          class = "step",
-          "02 IIV / RUV / FOCEI"
-        ),
-
-        shiny::span(
-          class = "step",
-          "03 Parameter Uncertainty"
-        ),
-
-        shiny::span(
-          class = "step",
-          "04 GOF"
-        ),
-
-        shiny::span(
-          class = "step",
-          "05 ETA / Shrinkage"
-        ),
-
-        shiny::span(
-          class = "step",
-          "06 VPC"
-        ),
-
-        shiny::span(
-          class = "step",
-          "07 Bootstrap"
-        ),
-
-        shiny::span(
-          class = "step",
-          "08 NPDE"
-        ),
-
-        shiny::span(
-          class = "step",
-          "09 SCM"
-        ),
-
-        shiny::span(
-          class = "step",
-          "10 Qualification / ETA Export"
+          "Validated oral two-compartment",
+          "nlmixr2 workflow."
         )
       )
     ),
 
 
     shiny::tabsetPanel(
-      id = ns("classical_stage_tabs"),
+      id = ns(
+        "classical_stage_tabs"
+      ),
 
-      selected = "01 Base Model",
+      selected =
+        "01 Base Model",
 
 
       shiny::tabPanel(
@@ -100,33 +1097,111 @@ classical_poppk_ui <- function(id) {
           class = "section-card",
 
           shiny::h4(
-            "01 Base Model"
+            "Model input"
+          ),
+
+          shiny::uiOutput(
+            ns(
+              "stage01_input_status"
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Provisional Base Model"
           ),
 
           shiny::p(
             paste(
-              "This stage will connect the active cohort",
-              "and saved Model Setup to the validated",
-              "oral two-compartment nlmixr2 FOCEI backend."
+              "Oral 2CMT, first-order absorption,",
+              "FOCEI, provisional IIV on CL + Vc,",
+              "proportional residual error."
             )
-          ),
-
-          shiny::hr(),
-
-          shiny::h5(
-            "Protected integration status"
-          ),
-
-          shiny::p(
-            "UI shell installed."
           ),
 
           shiny::p(
             class = "subtle",
+
             paste(
-              "No model execution is enabled in this",
-              "checkpoint. The backend will be connected",
-              "after navigation is verified."
+              "Formal IIV/RUV candidate comparison",
+              "is intentionally deferred to Stage 02."
+            )
+          ),
+
+          shiny::actionButton(
+            ns(
+              "run_stage01"
+            ),
+            "Run Stage 01 Base Model",
+            class = "btn-primary"
+          ),
+
+          shiny::br(),
+          shiny::br(),
+
+          shiny::verbatimTextOutput(
+            ns(
+              "stage01_run_status"
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            5,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Fit Criteria"
+              ),
+
+              DT::DTOutput(
+                ns(
+                  "stage01_metrics"
+                )
+              )
+            )
+          ),
+
+
+          shiny::column(
+            7,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Fixed Effects"
+              ),
+
+              DT::DTOutput(
+                ns(
+                  "stage01_parameters"
+                )
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Saved Stage 01 Run"
+          ),
+
+          shiny::verbatimTextOutput(
+            ns(
+              "stage01_output_path"
             )
           )
         )
@@ -135,21 +1210,16 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "02 IIV / RUV / FOCEI",
-
         shiny::br(),
-
         shiny::div(
           class = "section-card",
-
           shiny::h4(
             "02 IIV / RUV / FOCEI"
           ),
-
           shiny::p(
             paste(
-              "Candidate variability and residual-error",
-              "model comparison will be integrated after",
-              "Stage 01 is validated."
+              "Stage 02 will be connected",
+              "after Stage 01 is checkpointed."
             )
           )
         )
@@ -158,18 +1228,14 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "03 Parameter Uncertainty",
-
         shiny::br(),
-
         shiny::div(
           class = "section-card",
-
           shiny::h4(
             "03 Parameter Uncertainty"
           ),
-
           shiny::p(
-            "Validated backend integration pending."
+            "Backend integration pending."
           )
         )
       ),
@@ -177,18 +1243,14 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "04 GOF",
-
         shiny::br(),
-
         shiny::div(
           class = "section-card",
-
           shiny::h4(
-            "04 Goodness of Fit"
+            "04 GOF"
           ),
-
           shiny::p(
-            "Validated backend integration pending."
+            "Backend integration pending."
           )
         )
       ),
@@ -196,18 +1258,14 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "05 ETA / Shrinkage",
-
         shiny::br(),
-
         shiny::div(
           class = "section-card",
-
           shiny::h4(
             "05 ETA / Shrinkage"
           ),
-
           shiny::p(
-            "Validated backend integration pending."
+            "Backend integration pending."
           )
         )
       ),
@@ -215,16 +1273,12 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "06 VPC",
-
         shiny::br(),
-
         shiny::div(
           class = "section-card",
-
           shiny::h4("06 VPC"),
-
           shiny::p(
-            "Validated backend integration pending."
+            "Backend integration pending."
           )
         )
       ),
@@ -232,18 +1286,14 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "07 Bootstrap",
-
         shiny::br(),
-
         shiny::div(
           class = "section-card",
-
           shiny::h4(
             "07 Bootstrap"
           ),
-
           shiny::p(
-            "Validated backend integration pending."
+            "Backend integration pending."
           )
         )
       ),
@@ -251,16 +1301,12 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "08 NPDE",
-
         shiny::br(),
-
         shiny::div(
           class = "section-card",
-
           shiny::h4("08 NPDE"),
-
           shiny::p(
-            "Validated backend integration pending."
+            "Backend integration pending."
           )
         )
       ),
@@ -268,16 +1314,12 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "09 SCM",
-
         shiny::br(),
-
         shiny::div(
           class = "section-card",
-
           shiny::h4("09 SCM"),
-
           shiny::p(
-            "Validated backend integration pending."
+            "Backend integration pending."
           )
         )
       ),
@@ -285,18 +1327,14 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "10 Qualification / ETA Export",
-
         shiny::br(),
-
         shiny::div(
           class = "section-card",
-
           shiny::h4(
             "10 Qualification / ETA Export"
           ),
-
           shiny::p(
-            "Validated backend integration pending."
+            "Backend integration pending."
           )
         )
       )
@@ -305,7 +1343,13 @@ classical_poppk_ui <- function(id) {
 }
 
 
-classical_poppk_server <- function(id) {
+classical_poppk_server <- function(
+    id,
+    app_root,
+    data_reactive,
+    dataset_name_reactive,
+    project_name_reactive,
+    mapping_reactive) {
 
   shiny::moduleServer(
     id,
@@ -315,8 +1359,696 @@ classical_poppk_server <- function(id) {
       session
     ) {
 
-      # Protected shell only.
-      # Stage-specific backend logic is added incrementally.
+      stage01 <-
+        shiny::reactiveVal(
+          NULL
+        )
+
+
+      stage01_status <-
+        shiny::reactiveVal(
+          "Not run in this session."
+        )
+
+
+      output$stage01_input_status <-
+        shiny::renderUI({
+
+          dat <-
+            data_reactive()
+
+          project_name <-
+            project_name_reactive()
+
+          dataset_name <-
+            dataset_name_reactive()
+
+          if (is.null(dat)) {
+
+            return(
+              shiny::p(
+                class = "status-review",
+                "No active cohort loaded."
+              )
+            )
+          }
+
+
+          setup_path <-
+            .cp_latest_model_setup(
+              app_root,
+              project_name
+            )
+
+
+          n_subjects <-
+            if (
+              "ID" %in%
+                names(dat)
+            ) {
+
+              length(
+                unique(
+                  dat$ID
+                )
+              )
+
+            } else {
+
+              NA_integer_
+            }
+
+
+          shiny::tagList(
+
+            shiny::p(
+              shiny::tags$b(
+                "Project: "
+              ),
+              .cp_or(
+                project_name,
+                "-"
+              )
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Active dataset: "
+              ),
+              .cp_or(
+                dataset_name,
+                "-"
+              )
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Records: "
+              ),
+              nrow(dat)
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Subjects: "
+              ),
+              n_subjects
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Saved Model Setup: "
+              ),
+
+              if (
+                is.null(
+                  setup_path
+                )
+              ) {
+                "NOT FOUND"
+              } else {
+                setup_path
+              }
+            )
+          )
+        })
+
+
+      output$stage01_run_status <-
+        shiny::renderText(
+          stage01_status()
+        )
+
+
+      shiny::observeEvent(
+        input$run_stage01,
+        {
+
+          tryCatch(
+            {
+
+              dat <-
+                data_reactive()
+
+              shiny::req(
+                !is.null(dat)
+              )
+
+
+              stage01_status(
+                paste(
+                  "RUNNING",
+                  "FOCEI base model...",
+                  sep = "\n"
+                )
+              )
+
+
+              result <-
+                shiny::withProgress(
+                  message =
+                    "Running Stage 01 Base Model",
+
+                  value = 0,
+
+                  {
+
+                    shiny::incProgress(
+                      0.15,
+                      detail =
+                        "Checking cohort and Model Setup"
+                    )
+
+
+                    shiny::incProgress(
+                      0.15,
+                      detail =
+                        "Preparing oral 2CMT model"
+                    )
+
+
+                    result <-
+                      .cp_run_stage01_isolated(
+                        data = dat,
+                        mapping =
+                          mapping_reactive(),
+                        app_root =
+                          app_root,
+                        project_name =
+                          project_name_reactive(),
+                        dataset_name =
+                          dataset_name_reactive()
+                      )
+
+
+                    shiny::incProgress(
+                      0.70,
+                      detail =
+                        "Saving Stage 01 artifacts"
+                    )
+
+
+                    result
+                  }
+                )
+
+
+              stage01(
+                result
+              )
+
+
+              stage01_status(
+                paste(
+                  "COMPLETE",
+                  "",
+                  paste0(
+                    "Fit: ",
+                    result$fit_path
+                  ),
+                  "",
+                  paste0(
+                    "Output: ",
+                    result$output_dir
+                  ),
+                  sep = "\n"
+                )
+              )
+
+
+              shiny::showNotification(
+                "Stage 01 Base Model completed.",
+                type = "message"
+              )
+
+            },
+            error = function(e) {
+
+              stage01_status(
+                paste0(
+                  "ERROR\n",
+                  conditionMessage(
+                    e
+                  )
+                )
+              )
+
+
+              shiny::showNotification(
+                conditionMessage(e),
+                type = "error",
+                duration = NULL
+              )
+            }
+          )
+        }
+      )
+
+
+      output$stage01_metrics <-
+        DT::renderDT({
+
+          x <- stage01()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+          DT::datatable(
+            x$metrics,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              ordering = FALSE,
+              info = FALSE
+            ),
+            class =
+              "compact stripe hover"
+          )
+        })
+
+
+      output$stage01_parameters <-
+        DT::renderDT({
+
+          x <- stage01()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+          DT::datatable(
+            x$parameters,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class =
+              "compact stripe hover"
+          )
+        })
+
+
+      output$stage01_output_path <-
+        shiny::renderText({
+
+          x <- stage01()
+
+          if (is.null(x)) {
+            return(
+              "No Stage 01 run saved in this session."
+            )
+          }
+
+          paste(
+            paste0(
+              "Model Setup: ",
+              x$setup_path
+            ),
+
+            paste0(
+              "Fit artifact: ",
+              x$fit_path
+            ),
+
+            paste0(
+              "Run directory: ",
+              x$output_dir
+            ),
+
+            paste0(
+              "Worker log: ",
+              .cp_or(
+                x$worker_log,
+                "-"
+              )
+            ),
+
+            sep = "\n"
+          )
+        })
     }
   )
+}
+
+
+classical_poppk_stage01_smoke <- function() {
+
+  dat <- data.frame(
+    ID = rep(
+      1:2,
+      each = 3
+    ),
+
+    TIME = rep(
+      c(
+        0,
+        1,
+        2
+      ),
+      2
+    ),
+
+    DV = c(
+      NA,
+      1,
+      0.5,
+      NA,
+      1.2,
+      0.6
+    ),
+
+    AMT = c(
+      100,
+      0,
+      0,
+      100,
+      0,
+      0
+    ),
+
+    EVID = c(
+      1,
+      0,
+      0,
+      1,
+      0,
+      0
+    ),
+
+    CMT = c(
+      1,
+      2,
+      2,
+      1,
+      2,
+      2
+    ),
+
+    MDV = c(
+      1,
+      0,
+      0,
+      1,
+      0,
+      0
+    )
+  )
+
+
+  out <-
+    .cp_standardize_data(
+      dat,
+      list(
+        id = "ID",
+        time = "TIME",
+        dv = "DV",
+        amt = "AMT",
+        evid = "EVID",
+        cmt = "CMT",
+        mdv = "MDV"
+      )
+    )
+
+
+  initial <- list(
+    KA = 1,
+    CL = 5,
+    VC = 20,
+    Q = 3,
+    VP = 30
+  )
+
+
+  model <-
+    .cp_make_base_model(
+      initial
+    )
+
+
+  result <- data.frame(
+
+    records =
+      nrow(out),
+
+    subjects =
+      length(
+        unique(
+          out$ID
+        )
+      ),
+
+    doses =
+      sum(
+        out$EVID == 1
+      ),
+
+    observations =
+      sum(
+        out$EVID == 0
+      ),
+
+    model_created =
+      is.function(
+        model
+      ),
+
+    stringsAsFactors = FALSE
+  )
+
+
+  result$PASS <-
+    result$records == 6 &&
+    result$subjects == 2 &&
+    result$doses == 2 &&
+    result$observations == 4 &&
+    result$model_created
+
+
+  result
+}
+
+
+# ============================================================
+# ISOLATED STAGE 01 EXECUTION
+#
+# nlmixr2/lotri model estimation is run in a fresh
+# Rscript --vanilla process rather than inside the Shiny
+# process.  This keeps the validated scientific model unchanged
+# while isolating estimation from Shiny session state.
+# ============================================================
+
+
+.cp_run_stage01_isolated <- function(
+    data,
+    mapping,
+    app_root,
+    project_name,
+    dataset_name) {
+
+  worker_path <- file.path(
+    app_root,
+    "scripts",
+    "classical_stage01_worker.R"
+  )
+
+  if (!file.exists(worker_path)) {
+    stop(
+      paste(
+        "Stage 01 worker script was not found:",
+        worker_path
+      )
+    )
+  }
+
+
+  project_slug <-
+    .cp_slug(
+      project_name
+    )
+
+
+  log_dir <- file.path(
+    app_root,
+    "projects",
+    project_slug,
+    "classical_poppk",
+    "Logs"
+  )
+
+  dir.create(
+    log_dir,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+
+  stamp <- format(
+    Sys.time(),
+    "%Y%m%d_%H%M%S"
+  )
+
+
+  log_path <- file.path(
+    log_dir,
+    paste0(
+      "stage01_worker_",
+      stamp,
+      ".log"
+    )
+  )
+
+
+  request_path <- tempfile(
+    pattern =
+      "classical_stage01_request_",
+    fileext = ".rds"
+  )
+
+
+  result_path <- tempfile(
+    pattern =
+      "classical_stage01_result_",
+    fileext = ".rds"
+  )
+
+
+  on.exit(
+    {
+      unlink(
+        c(
+          request_path,
+          result_path
+        )
+      )
+    },
+    add = TRUE
+  )
+
+
+  request <- list(
+
+    module_path =
+      normalizePath(
+        file.path(
+          app_root,
+          "R",
+          "classical_poppk.R"
+        ),
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    app_root =
+      normalizePath(
+        app_root,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    project_name =
+      project_name,
+
+    dataset_name =
+      dataset_name,
+
+    mapping =
+      mapping,
+
+    data =
+      data
+  )
+
+
+  saveRDS(
+    request,
+    request_path
+  )
+
+
+  rscript <- Sys.which(
+    "Rscript"
+  )
+
+  if (!nzchar(rscript)) {
+    stop(
+      "Rscript executable could not be located."
+    )
+  }
+
+
+  status <- system2(
+    command = rscript,
+
+    args = c(
+      "--vanilla",
+      worker_path,
+      request_path,
+      result_path
+    ),
+
+    stdout = log_path,
+    stderr = log_path
+  )
+
+
+  if (
+    !identical(
+      as.integer(status),
+      0L
+    ) ||
+    !file.exists(result_path)
+  ) {
+
+    log_text <- character()
+
+    if (file.exists(log_path)) {
+
+      log_text <- readLines(
+        log_path,
+        warn = FALSE
+      )
+
+      log_text <- tail(
+        log_text,
+        40
+      )
+    }
+
+
+    stop(
+      paste(
+        c(
+          "Isolated Stage 01 worker failed.",
+          paste0(
+            "Log: ",
+            log_path
+          ),
+          "",
+          log_text
+        ),
+        collapse = "\n"
+      )
+    )
+  }
+
+
+  result <- readRDS(
+    result_path
+  )
+
+
+  result$worker_log <-
+    normalizePath(
+      log_path,
+      winslash = "/",
+      mustWork = TRUE
+    )
+
+
+  result
 }

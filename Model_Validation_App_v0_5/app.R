@@ -420,7 +420,47 @@ server <- function(input, output, session) {
   # ----------------------------------------------------------
 
   classical_poppk_server(
-    "classical_poppk"
+    "classical_poppk",
+
+    app_root = APP_ROOT,
+
+    data_reactive = reactive({
+      state$data
+    }),
+
+    dataset_name_reactive = reactive({
+      state$dataset_name
+    }),
+
+    project_name_reactive = reactive({
+      input$project_name
+    }),
+
+    mapping_reactive = reactive({
+
+      list(
+        id =
+          input$id_column %||% "ID",
+
+        time =
+          input$time_column %||% "TIME",
+
+        dv =
+          input$dv_column %||% "DV",
+
+        amt =
+          input$amt_column %||% "AMT",
+
+        evid =
+          input$evid_column %||% "EVID",
+
+        cmt =
+          input$cmt_column %||% "CMT",
+
+        mdv =
+          input$mdv_column %||% "MDV"
+      )
+    })
   )
 
 
