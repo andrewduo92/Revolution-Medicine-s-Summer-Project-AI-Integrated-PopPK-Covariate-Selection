@@ -347,7 +347,13 @@
     project_root,
     model_setup_dir,
     stage01_dir,
-    stage02_dir) {
+    stage02_dir,
+    stage03_dir,
+    stage04_dir,
+    stage05_dir,
+    stage06_dir,
+    stage07_dir,
+    stage08_dir) {
 
   stage01_metrics <-
     .prb_read_stage01_metrics(
@@ -542,6 +548,48 @@
       )
     ),
 
+    paste0(
+      "- Classical Stage 03 — Parameter Uncertainty / Bootstrap: ",
+      .prb_stage_status(
+        stage03_dir
+      )
+    ),
+
+    paste0(
+      "- Classical Stage 04 — Model Diagnostics / GOF / VPC: ",
+      .prb_stage_status(
+        stage04_dir
+      )
+    ),
+
+    paste0(
+      "- Classical Stage 05 — ETA / Shrinkage: ",
+      .prb_stage_status(
+        stage05_dir
+      )
+    ),
+
+    paste0(
+      "- Classical Stage 06 — NPDE: ",
+      .prb_stage_status(
+        stage06_dir
+      )
+    ),
+
+    paste0(
+      "- Classical Stage 07 — SCM: ",
+      .prb_stage_status(
+        stage07_dir
+      )
+    ),
+
+    paste0(
+      "- Classical Stage 08 — Qualification / ETA Export: ",
+      .prb_stage_status(
+        stage08_dir
+      )
+    ),
+
     "",
 
     "## Classical Stage 01 Summary",
@@ -701,6 +749,84 @@
     )
 
 
+  stage03_root <- file.path(
+    project_root,
+    "classical_poppk",
+    "03_Parameter_Uncertainty"
+  )
+
+
+  stage03_dir <-
+    .prb_latest_matching_dir(
+      stage03_root
+    )
+
+
+  stage04_root <- file.path(
+    project_root,
+    "classical_poppk",
+    "04_Model_Diagnostics"
+  )
+
+
+  stage04_dir <-
+    .prb_latest_matching_dir(
+      stage04_root
+    )
+
+
+  stage05_root <- file.path(
+    project_root,
+    "classical_poppk",
+    "05_ETA_Shrinkage"
+  )
+
+
+  stage05_dir <-
+    .prb_latest_matching_dir(
+      stage05_root
+    )
+
+
+  stage06_root <- file.path(
+    project_root,
+    "classical_poppk",
+    "06_NPDE"
+  )
+
+
+  stage06_dir <-
+    .prb_latest_matching_dir(
+      stage06_root
+    )
+
+
+  stage07_root <- file.path(
+    project_root,
+    "classical_poppk",
+    "07_SCM"
+  )
+
+
+  stage07_dir <-
+    .prb_latest_matching_dir(
+      stage07_root
+    )
+
+
+  stage08_root <- file.path(
+    project_root,
+    "classical_poppk",
+    "08_Qualification_ETA_Export"
+  )
+
+
+  stage08_dir <-
+    .prb_latest_matching_dir(
+      stage08_root
+    )
+
+
   # ----------------------------------------------------------
   # Project / Cohort
   # ----------------------------------------------------------
@@ -801,6 +927,78 @@
   }
 
 
+  if (!is.null(stage03_dir)) {
+
+    .prb_copy_tree(
+      stage03_dir,
+      file.path(
+        classical_destination,
+        "03_Parameter_Uncertainty"
+      )
+    )
+  }
+
+
+  if (!is.null(stage04_dir)) {
+
+    .prb_copy_tree(
+      stage04_dir,
+      file.path(
+        classical_destination,
+        "04_Model_Diagnostics_GOF_VPC"
+      )
+    )
+  }
+
+
+  if (!is.null(stage05_dir)) {
+
+    .prb_copy_tree(
+      stage05_dir,
+      file.path(
+        classical_destination,
+        "05_ETA_Shrinkage"
+      )
+    )
+  }
+
+
+  if (!is.null(stage06_dir)) {
+
+    .prb_copy_tree(
+      stage06_dir,
+      file.path(
+        classical_destination,
+        "06_NPDE"
+      )
+    )
+  }
+
+
+  if (!is.null(stage07_dir)) {
+
+    .prb_copy_tree(
+      stage07_dir,
+      file.path(
+        classical_destination,
+        "07_SCM"
+      )
+    )
+  }
+
+
+  if (!is.null(stage08_dir)) {
+
+    .prb_copy_tree(
+      stage08_dir,
+      file.path(
+        classical_destination,
+        "08_Qualification_ETA_Export"
+      )
+    )
+  }
+
+
   # Reserve future report sections.
 
   dir.create(
@@ -836,7 +1034,13 @@
     project_root = project_root,
     model_setup_dir = model_setup_dir,
     stage01_dir = stage01_dir,
-    stage02_dir = stage02_dir
+    stage02_dir = stage02_dir,
+    stage03_dir = stage03_dir,
+    stage04_dir = stage04_dir,
+    stage05_dir = stage05_dir,
+    stage06_dir = stage06_dir,
+    stage07_dir = stage07_dir,
+    stage08_dir = stage08_dir
   )
 
 
@@ -982,7 +1186,13 @@
       zip = destination_zip,
       manifest = manifest,
       stage01 = stage01_dir,
-      stage02 = stage02_dir
+      stage02 = stage02_dir,
+      stage03 = stage03_dir,
+      stage04 = stage04_dir,
+      stage05 = stage05_dir,
+      stage06 = stage06_dir,
+      stage07 = stage07_dir,
+      stage08 = stage08_dir
     )
   )
 }
