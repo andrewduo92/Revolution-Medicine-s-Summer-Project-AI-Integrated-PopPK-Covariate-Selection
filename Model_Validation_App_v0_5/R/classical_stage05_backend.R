@@ -985,6 +985,124 @@
 }
 
 
+
+# ------------------------------------------------------------
+# Stage 02 modeling dataset for subject-level covariates
+# ------------------------------------------------------------
+
+.cp5_stage02_model_input <- function(
+    app_root,
+    project_name) {
+
+  root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "02_IIV_RUV_FOCEI"
+  )
+
+  if (!dir.exists(root)) {
+    return(NULL)
+  }
+
+
+  runs <- list.dirs(
+    root,
+    recursive = FALSE,
+    full.names = TRUE
+  )
+
+  runs <- runs[
+    grepl(
+      "^run_",
+      basename(runs)
+    )
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+
+  complete <- vapply(
+    runs,
+    function(run_dir) {
+
+      all(
+        file.exists(
+          c(
+            file.path(
+              run_dir,
+              "Fits",
+              "stage02_selected_fit.rds"
+            ),
+            file.path(
+              run_dir,
+              "Tables",
+              "stage02_model_input.csv"
+            ),
+            file.path(
+              run_dir,
+              "Tables",
+              "stage02_selected_model.csv"
+            )
+          )
+        )
+      )
+    },
+    logical(1)
+  )
+
+  runs <- runs[
+    complete
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+
+  info <- file.info(
+    runs
+  )
+
+  run_dir <- runs[
+    order(
+      info$mtime,
+      decreasing = TRUE
+    )
+  ][1]
+
+
+  list(
+    dir =
+      run_dir,
+
+    path =
+      file.path(
+        run_dir,
+        "Tables",
+        "stage02_model_input.csv"
+      ),
+
+    fit_path =
+      file.path(
+        run_dir,
+        "Fits",
+        "stage02_selected_fit.rds"
+      ),
+
+    selected_model_path =
+      file.path(
+        run_dir,
+        "Tables",
+        "stage02_selected_model.csv"
+      )
+  )
+}
+
+
 .cp5_candidate_covariates <- function(config) {
 
   cov_cfg <-
@@ -1091,7 +1209,7 @@
 
   if (!length(found)) {
     stop(
-      "Could not identify subject ID in the checked-out dataset."
+      "Could not identify subject ID in the Stage 02 modeling dataset."
     )
   }
 
@@ -1562,27 +1680,27 @@
     )
 
 
-  checkout <-
-    .cp5_latest_checkout(
+  model_source <-
+    .cp5_stage02_model_input(
       app_root,
       project_name
     )
 
 
-  if (is.null(checkout)) {
+  if (is.null(model_source)) {
 
     stop(
       paste(
-        "No checked-out dataset was found.",
-        "Complete Project / Cohort Data Checkout first."
+        "No complete Stage 02 modeling dataset was found.",
+        "Complete Stage 02 before running ETA / Shrinkage."
       )
     )
   }
 
 
-  checkout_data <-
+  covariate_data <-
     .cp5_read_csv(
-      checkout$path
+      model_source$path
     )
 
 
@@ -1603,14 +1721,14 @@
     .cp5_find_id_column(
       project_cfg$config,
       names(
-        checkout_data
+        covariate_data
       )
     )
 
 
   subject_covariates <-
     .cp5_subject_covariates(
-      checkout_data,
+      covariate_data,
       id_column,
       covariate_spec$candidates
     )
@@ -2083,8 +2201,14 @@
           )
       ),
 
-    checkout_file =
-      checkout$path,
+    stage02_model_input_file =
+      model_source$path,
+
+    stage02_model_input_run =
+      model_source$dir,
+
+    subject_covariate_source =
+      "Stage 02 standardized modeling dataset",
 
     project_config =
       project_cfg$path,
