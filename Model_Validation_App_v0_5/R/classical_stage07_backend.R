@@ -2343,7 +2343,17 @@
     isTRUE(
       prepared$full_validated_panel
     ) &&
-    nrow(candidates) == 14L
+    nrow(candidates) == 14L &&
+    isTRUE(
+      abs(
+        as.numeric(forward_p) - 0.05
+      ) < 1e-12
+    ) &&
+    isTRUE(
+      abs(
+        as.numeric(theta_limit) - 3
+      ) < 1e-12
+    )
 
 
   cat(

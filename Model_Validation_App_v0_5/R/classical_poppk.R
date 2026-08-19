@@ -2864,6 +2864,509 @@
 }
 
 
+
+.cp_restore_stage07 <- function(
+    app_root,
+    project_name,
+    stage02_state = NULL) {
+
+  stage_root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "07_SCM"
+  )
+
+  if (!dir.exists(stage_root)) {
+    return(NULL)
+  }
+
+
+  runs <- list.dirs(
+    stage_root,
+    recursive = FALSE,
+    full.names = TRUE
+  )
+
+  runs <- runs[
+    grepl(
+      "^run_",
+      basename(runs)
+    )
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+
+  required <- c(
+    "Tables/stage07_all_results.csv",
+    "Tables/stage07_forward_candidates.csv",
+    "Tables/stage07_summary.csv",
+    "Tables/stage07_base_stability.csv",
+    "Tables/stage07_candidate_plan.csv",
+    "Models/stage07_scm_spec.yml",
+    "output_manifest.csv"
+  )
+
+
+  complete <- vapply(
+    runs,
+    function(run_dir) {
+
+      all(
+        file.exists(
+          file.path(
+            run_dir,
+            required
+          )
+        )
+      )
+    },
+    logical(1)
+  )
+
+  runs <- runs[
+    complete
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+
+  get_summary_value <- function(
+      summary_table,
+      key) {
+
+    idx <- which(
+      summary_table$item ==
+        key
+    )
+
+    if (!length(idx)) {
+      return(NA_character_)
+    }
+
+    as.character(
+      summary_table$value[
+        idx[1]
+      ]
+    )
+  }
+
+
+  run_info <- lapply(
+    runs,
+    function(run_dir) {
+
+      path <- file.path(
+        run_dir,
+        "Tables",
+        "stage07_summary.csv"
+      )
+
+      tab <- tryCatch(
+        utils::read.csv(
+          path,
+          stringsAsFactors = FALSE,
+          check.names = FALSE
+        ),
+        error = function(e) NULL
+      )
+
+
+      if (
+        is.null(tab) ||
+        !nrow(tab) ||
+        !all(
+          c(
+            "item",
+            "value"
+          ) %in%
+            names(tab)
+        )
+      ) {
+
+        return(
+          data.frame(
+            run_dir = run_dir,
+            n_candidates = NA_integer_,
+            formal_full_screen = FALSE,
+            status = NA_character_,
+            eligible = FALSE,
+            stringsAsFactors = FALSE
+          )
+        )
+      }
+
+
+      n_candidates <- suppressWarnings(
+        as.integer(
+          get_summary_value(
+            tab,
+            "Candidate terms tested"
+          )
+        )
+      )
+
+
+      formal_text <- toupper(
+        get_summary_value(
+          tab,
+          "Formal full screen"
+        )
+      )
+
+
+      formal <- formal_text %in%
+        c(
+          "TRUE",
+          "T",
+          "1"
+        )
+
+
+      status <- get_summary_value(
+        tab,
+        "Overall status"
+      )
+
+
+      data.frame(
+        run_dir =
+          run_dir,
+
+        n_candidates =
+          n_candidates,
+
+        formal_full_screen =
+          formal,
+
+        status =
+          status,
+
+        eligible =
+          isTRUE(formal) &&
+          is.finite(n_candidates) &&
+          n_candidates == 14L,
+
+        stringsAsFactors = FALSE
+      )
+    }
+  )
+
+
+  run_info <- do.call(
+    rbind,
+    run_info
+  )
+
+
+  eligible <- run_info[
+    run_info$eligible,
+    ,
+    drop = FALSE
+  ]
+
+
+  if (!nrow(eligible)) {
+
+    # Development/subset runs are retained on disk but are
+    # intentionally not restored as formal Stage 07 results.
+    return(NULL)
+  }
+
+
+  mtimes <- file.info(
+    eligible$run_dir
+  )$mtime
+
+
+  selected_idx <- order(
+    mtimes,
+    decreasing = TRUE
+  )[1]
+
+
+  run_dir <- eligible$run_dir[
+    selected_idx
+  ]
+
+
+  read_table <- function(name) {
+
+    utils::read.csv(
+      file.path(
+        run_dir,
+        "Tables",
+        name
+      ),
+      stringsAsFactors = FALSE,
+      check.names = FALSE
+    )
+  }
+
+
+  all_results <-
+    read_table(
+      "stage07_all_results.csv"
+    )
+
+  forward_candidates <-
+    read_table(
+      "stage07_forward_candidates.csv"
+    )
+
+  summary_table <-
+    read_table(
+      "stage07_summary.csv"
+    )
+
+  base_stability <-
+    read_table(
+      "stage07_base_stability.csv"
+    )
+
+  candidate_plan <-
+    read_table(
+      "stage07_candidate_plan.csv"
+    )
+
+
+  reference_path <- file.path(
+    run_dir,
+    "Tables",
+    "stage07_covariate_reference_values.csv"
+  )
+
+  reference_values <-
+    if (file.exists(reference_path)) {
+
+      utils::read.csv(
+        reference_path,
+        stringsAsFactors = FALSE,
+        check.names = FALSE
+      )
+
+    } else {
+
+      data.frame()
+    }
+
+
+  spec <- yaml::read_yaml(
+    file.path(
+      run_dir,
+      "Models",
+      "stage07_scm_spec.yml"
+    )
+  )
+
+
+  overall_status <-
+    get_summary_value(
+      summary_table,
+      "Overall status"
+    )
+
+
+  n_candidates <- suppressWarnings(
+    as.integer(
+      get_summary_value(
+        summary_table,
+        "Candidate terms tested"
+      )
+    )
+  )
+
+
+  n_success <- suppressWarnings(
+    as.integer(
+      get_summary_value(
+        summary_table,
+        "Successful fits"
+      )
+    )
+  )
+
+
+  n_valid <- suppressWarnings(
+    as.integer(
+      get_summary_value(
+        summary_table,
+        "Valid fits"
+      )
+    )
+  )
+
+
+  n_valid_aic <- suppressWarnings(
+    as.integer(
+      get_summary_value(
+        summary_table,
+        "Valid and AIC-sane fits"
+      )
+    )
+  )
+
+
+  n_forward <- suppressWarnings(
+    as.integer(
+      get_summary_value(
+        summary_table,
+        "Forward inclusion candidates"
+      )
+    )
+  )
+
+
+  decision <-
+    get_summary_value(
+      summary_table,
+      "Final decision"
+    )
+
+
+  source_stage02_run <-
+    tryCatch(
+      as.character(
+        spec$source$stage02_run
+      ),
+      error = function(e) NA_character_
+    )
+
+
+  selected_candidate <- NA_character_
+
+  selected_model_path <- file.path(
+    source_stage02_run,
+    "Tables",
+    "stage02_selected_model.csv"
+  )
+
+  if (
+    length(source_stage02_run) &&
+    !is.na(source_stage02_run) &&
+    file.exists(selected_model_path)
+  ) {
+
+    selected_tab <- tryCatch(
+      utils::read.csv(
+        selected_model_path,
+        stringsAsFactors = FALSE,
+        check.names = FALSE
+      ),
+      error = function(e) NULL
+    )
+
+    if (
+      !is.null(selected_tab) &&
+      nrow(selected_tab) &&
+      "candidate_id" %in%
+        names(selected_tab)
+    ) {
+
+      selected_candidate <-
+        as.character(
+          selected_tab$candidate_id[1]
+        )
+    }
+  }
+
+
+  stale <- FALSE
+
+  if (!is.null(stage02_state)) {
+
+    stale <-
+      isTRUE(
+        stage02_state$stale
+      ) ||
+      !.cp_restore_run_after(
+        run_dir,
+        stage02_state$output_dir
+      )
+  }
+
+
+  list(
+
+    selected_candidate =
+      selected_candidate,
+
+    stage02_run =
+      source_stage02_run,
+
+    n_candidates =
+      n_candidates,
+
+    n_success =
+      n_success,
+
+    n_valid =
+      n_valid,
+
+    n_valid_aic =
+      n_valid_aic,
+
+    n_forward =
+      n_forward,
+
+    formal_full_screen =
+      TRUE,
+
+    overall_status =
+      overall_status,
+
+    overall_pass =
+      identical(
+        toupper(
+          as.character(
+            overall_status
+          )
+        ),
+        "PASS"
+      ),
+
+    decision =
+      decision,
+
+    all_results =
+      all_results,
+
+    forward_candidates =
+      forward_candidates,
+
+    summary =
+      summary_table,
+
+    base_stability =
+      base_stability,
+
+    candidate_plan =
+      candidate_plan,
+
+    reference_values =
+      reference_values,
+
+    output_dir =
+      run_dir,
+
+    worker_log =
+      NA_character_,
+
+    restored =
+      TRUE,
+
+    stale =
+      stale
+  )
+}
+
+
 .cp_restore_classical_project_state <- function(
     app_root,
     project_name) {
@@ -2888,7 +3391,9 @@
         stage03 = NULL,
         stage04 = NULL,
         stage05 = NULL,
-        stage06 = NULL
+        stage06 = NULL,
+        stage07 = NULL,
+        stage07 = NULL
       )
     )
   }
@@ -2960,13 +3465,22 @@
         200L
     )
 
+  stage07 <-
+    .cp_restore_stage07(
+      app_root,
+      project_name,
+      stage02_state =
+        stage02
+    )
+
   list(
     stage01 = stage01,
     stage02 = stage02,
     stage03 = stage03,
     stage04 = stage04,
     stage05 = stage05,
-    stage06 = stage06
+    stage06 = stage06,
+    stage07 = stage07
   )
 }
 
@@ -4703,12 +5217,197 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "07 SCM",
+
         shiny::br(),
+
         shiny::div(
           class = "section-card",
-          shiny::h4("07 SCM"),
+
+          shiny::h4(
+            "07 SCM — Controlled Covariate Screen"
+          ),
+
           shiny::p(
-            "Backend integration pending."
+            paste(
+              "Perform the validated first-pass controlled",
+              "covariate screen on CL and Vc."
+            )
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "A formal run evaluates 14 predefined relationships.",
+              "Covariates are not automatically retained when",
+              "forward candidates are identified."
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Selected Stage 02 Model"
+              ),
+
+              shiny::uiOutput(
+                ns("stage07_selected_model")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "SCM Execution"
+              ),
+
+              shiny::radioButtons(
+                ns("stage07_mode"),
+                "SCM mode",
+                choices = c(
+                  "Validated Formal Screen" = "formal",
+                  "Exploratory / Development" = "exploratory"
+                ),
+                selected = "formal"
+              ),
+
+              shiny::uiOutput(
+                ns("stage07_mode_controls")
+              ),
+
+              shiny::actionButton(
+                ns("stage07_run"),
+                "Run Stage 07 SCM",
+                class = "btn-primary"
+              ),
+
+              shiny::br(),
+              shiny::br(),
+
+              shiny::verbatimTextOutput(
+                ns("stage07_status")
+              )
+            )
+          )
+        ),
+
+
+        shiny::uiOutput(
+          ns("stage07_assessment")
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            5,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "A. Base-Model Stability"
+              ),
+
+              DT::DTOutput(
+                ns("stage07_base_stability")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            7,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "B. SCM Summary"
+              ),
+
+              DT::DTOutput(
+                ns("stage07_summary")
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "C. Ranked Controlled Screen"
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Positive delta OBJF indicates improvement.",
+              "Forward inclusion additionally requires fit validity,",
+              "the configured p-value threshold, and AIC sanity."
+            )
+          ),
+
+          DT::DTOutput(
+            ns("stage07_all_results")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "D. Forward Inclusion Candidates"
+          ),
+
+          shiny::uiOutput(
+            ns("stage07_forward_message")
+          ),
+
+          DT::DTOutput(
+            ns("stage07_forward_candidates")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "E. SCM Decision / Provenance"
+          ),
+
+          shiny::uiOutput(
+            ns("stage07_provenance")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Saved Stage 07 Run"
+          ),
+
+          shiny::verbatimTextOutput(
+            ns("stage07_output_path")
           )
         )
       ),
@@ -5201,6 +5900,25 @@ classical_poppk_server <- function(
 
 
       # ======================================================
+      # Stage 07 — Controlled SCM
+      # ======================================================
+
+      stage07_result <-
+        shiny::reactiveVal(
+          NULL
+        )
+
+
+      stage07_status <-
+        shiny::reactiveVal(
+          paste(
+            "READY — Stage 07 will perform the validated",
+            "14-term controlled CL/Vc covariate screen."
+          )
+        )
+
+
+      # ======================================================
       # Persistent Classical project state
       # ======================================================
 
@@ -5292,6 +6010,10 @@ classical_poppk_server <- function(
 
         stage06_result(
           restored$stage06
+        )
+
+        stage07_result(
+          restored$stage07
         )
 
 
@@ -5528,6 +6250,47 @@ classical_poppk_server <- function(
         }
 
 
+        if (!is.null(restored$stage07)) {
+
+          if (isTRUE(restored$stage07$stale)) {
+
+            stage07_status(
+              paste(
+                "RESTORED — saved Stage 07 SCM",
+                "predates the latest Stage 02 model and is marked STALE."
+              )
+            )
+
+          } else {
+
+            stage07_status(
+              paste0(
+                "RESTORED — ",
+                basename(
+                  restored$stage07$output_dir
+                ),
+                " — ",
+                restored$stage07$n_candidates,
+                " candidates — ",
+                restored$stage07$n_forward,
+                " forward candidate(s) — ",
+                restored$stage07$overall_status,
+                "."
+              )
+            )
+          }
+
+        } else {
+
+          stage07_status(
+            paste(
+              "READY — no complete formal 14-candidate",
+              "Stage 07 SCM run found."
+            )
+          )
+        }
+
+
         if (isTRUE(show_notification)) {
 
           n_restored <-
@@ -5729,7 +6492,41 @@ classical_poppk_server <- function(
                 "REVIEW"
               },
 
-              "NOT RUN",
+              if (
+                is.null(
+                  stage07_result()
+                )
+              ) {
+                "NOT RUN"
+
+              } else if (
+                isTRUE(
+                  stage07_result()$stale
+                )
+              ) {
+                "REVIEW"
+
+              } else if (
+                !isTRUE(
+                  stage07_result()$formal_full_screen
+                )
+              ) {
+                "DEVELOPMENT"
+
+              } else if (
+                identical(
+                  toupper(
+                    stage07_result()$overall_status
+                  ),
+                  "PASS"
+                )
+              ) {
+                "PASS"
+
+              } else {
+                "REVIEW"
+              },
+
               "NOT RUN"
             ),
 
@@ -6729,6 +7526,935 @@ classical_poppk_server <- function(
       # ======================================================
       # Stage 06 — NPDE Qualification
       # ======================================================
+
+      # ======================================================
+      # Stage 07 — Controlled SCM
+      # ======================================================
+
+      output$stage07_selected_model <-
+        shiny::renderUI({
+
+          project_name <-
+            project_name_reactive()
+
+
+          selected <-
+            .cp_stage03_latest_selected_model(
+              app_root,
+              project_name
+            )
+
+
+          if (
+            is.null(selected) ||
+            !nrow(selected)
+          ) {
+
+            return(
+              shiny::p(
+                class = "status-review",
+                "Complete Stage 02 before running SCM."
+              )
+            )
+          }
+
+
+          shiny::tagList(
+
+            shiny::h4(
+              selected$candidate_id[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("IIV: "),
+              selected$iiv_structure[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("Residual error: "),
+              selected$residual_error[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("SCM parameters: "),
+              "CL and Vc"
+            ),
+
+            shiny::p(
+              shiny::tags$b("Formal candidate panel: "),
+              "14 relationships"
+            )
+          )
+        })
+
+
+      output$stage07_mode_controls <-
+        shiny::renderUI({
+
+          mode <-
+            input$stage07_mode
+
+
+          if (
+            is.null(mode) ||
+            identical(
+              mode,
+              "formal"
+            )
+          ) {
+
+            return(
+              shiny::div(
+
+                class = "section-card",
+
+                shiny::h5(
+                  "Validated Formal SCM Settings"
+                ),
+
+                shiny::p(
+                  shiny::tags$b(
+                    "Forward inclusion p-value: "
+                  ),
+                  "0.05"
+                ),
+
+                shiny::p(
+                  shiny::tags$b(
+                    "Delta OBJF cutoff: "
+                  ),
+                  "3.841"
+                ),
+
+                shiny::p(
+                  shiny::tags$b(
+                    "Absolute theta limit: "
+                  ),
+                  "3"
+                ),
+
+                shiny::p(
+                  shiny::tags$b(
+                    "Parameters tested: "
+                  ),
+                  "CL and Vc"
+                ),
+
+                shiny::p(
+                  shiny::tags$b(
+                    "Candidate relationships: "
+                  ),
+                  "14"
+                ),
+
+                shiny::p(
+                  class = "subtle",
+                  paste(
+                    "Formal settings are locked to the",
+                    "validated Stage 07 controlled-screen procedure."
+                  )
+                )
+              )
+            )
+          }
+
+
+          candidate_choices <- c(
+            "AGE → CL" = "AGE_on_cl",
+            "SEX_MALE → CL" = "SEX_MALE_on_cl",
+            "WT → CL" = "WT_on_cl",
+            "CRCL → CL" = "CRCL_on_cl",
+            "ECOG1 → CL" = "ECOG1_on_cl",
+            "ALB → CL" = "ALB_on_cl",
+            "HGB → CL" = "HGB_on_cl",
+
+            "AGE → Vc" = "AGE_on_vc",
+            "SEX_MALE → Vc" = "SEX_MALE_on_vc",
+            "WT → Vc" = "WT_on_vc",
+            "CRCL → Vc" = "CRCL_on_vc",
+            "ECOG1 → Vc" = "ECOG1_on_vc",
+            "ALB → Vc" = "ALB_on_vc",
+            "HGB → Vc" = "HGB_on_vc"
+          )
+
+
+          shiny::div(
+
+            shiny::p(
+              class = "status-review",
+              paste(
+                "Exploratory runs do not receive a formal",
+                "Stage 07 PASS or REVIEW qualification."
+              )
+            ),
+
+            shiny::numericInput(
+              session$ns(
+                "stage07_forward_p"
+              ),
+              "Forward inclusion p-value",
+              value = 0.05,
+              min = 0.001,
+              max = 0.20,
+              step = 0.001
+            ),
+
+            shiny::numericInput(
+              session$ns(
+                "stage07_theta_limit"
+              ),
+              "Absolute covariate theta limit",
+              value = 3,
+              min = 0.5,
+              max = 10,
+              step = 0.5
+            ),
+
+            shiny::checkboxGroupInput(
+              session$ns(
+                "stage07_candidate_ids"
+              ),
+              "Candidate relationships",
+              choices =
+                candidate_choices,
+              selected =
+                unname(
+                  candidate_choices
+                )
+            )
+          )
+        })
+
+
+      output$stage07_status <-
+        shiny::renderText(
+          stage07_status()
+        )
+
+
+      output$stage07_assessment <-
+        shiny::renderUI({
+
+          x <- stage07_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          if (isTRUE(x$stale)) {
+
+            title <-
+              "SCM RESULT — STALE"
+
+            css_class <-
+              "status-review"
+
+            detail <-
+              paste(
+                "This SCM run predates the current",
+                "selected Stage 02 model."
+              )
+
+          } else if (!isTRUE(x$formal_full_screen)) {
+
+            title <-
+              "SCM DEVELOPMENT RUN"
+
+            css_class <-
+              "status-review"
+
+            detail <-
+              paste(
+                "This was not the complete validated",
+                "14-candidate controlled screen."
+              )
+
+          } else if (
+            identical(
+              toupper(
+                x$overall_status
+              ),
+              "PASS"
+            )
+          ) {
+
+            title <-
+              "SCM — PASS"
+
+            css_class <-
+              "status-pass"
+
+            detail <-
+              paste(
+                "No candidate met the complete controlled",
+                "forward-inclusion rule.",
+                "The selected Stage 02 model is retained."
+              )
+
+          } else {
+
+            title <-
+              "SCM — REVIEW"
+
+            css_class <-
+              "status-review"
+
+            detail <-
+              paste0(
+                x$n_forward,
+                " forward candidate(s) met the controlled ",
+                "screening rule. No covariate has been ",
+                "automatically retained."
+              )
+          }
+
+
+          shiny::div(
+            class = "section-card",
+
+            shiny::h4(
+              "SCM Assessment"
+            ),
+
+            shiny::h3(
+              class = css_class,
+              title
+            ),
+
+            shiny::p(
+              detail
+            ),
+
+            shiny::p(
+              class = "subtle",
+              paste(
+                "A REVIEW result indicates scientific",
+                "follow-up is required; it does not indicate",
+                "a software or estimation failure."
+              )
+            )
+          )
+        })
+
+
+      output$stage07_base_stability <-
+        DT::renderDT({
+
+          x <- stage07_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          tab <- x$base_stability
+
+          if (
+            "value" %in%
+            names(tab)
+          ) {
+
+            tab$value <-
+              round(
+                as.numeric(
+                  tab$value
+                ),
+                4
+              )
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage07_summary <-
+        DT::renderDT({
+
+          x <- stage07_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          DT::datatable(
+            x$summary,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage07_all_results <-
+        DT::renderDT({
+
+          x <- stage07_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          keep <- intersect(
+            c(
+              "candidate_id",
+              "fit_success",
+              "fit_valid",
+              "delta_objf",
+              "p_value",
+              "theta_cov",
+              "candidate_AIC",
+              "aic_sanity_pass",
+              "passes_forward_rule"
+            ),
+            names(
+              x$all_results
+            )
+          )
+
+
+          tab <- x$all_results[
+            ,
+            keep,
+            drop = FALSE
+          ]
+
+
+          numeric_cols <- intersect(
+            c(
+              "delta_objf",
+              "p_value",
+              "theta_cov",
+              "candidate_AIC"
+            ),
+            names(tab)
+          )
+
+
+          for (nm in numeric_cols) {
+
+            tab[[nm]] <-
+              round(
+                as.numeric(
+                  tab[[nm]]
+                ),
+                4
+              )
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              pageLength = 14,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage07_forward_message <-
+        shiny::renderUI({
+
+          x <- stage07_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          if (x$n_forward == 0L) {
+
+            shiny::p(
+              class = "status-pass",
+              paste(
+                "No forward candidate passed all",
+                "controlled inclusion criteria."
+              )
+            )
+
+          } else {
+
+            shiny::p(
+              class = "status-review",
+              paste0(
+                x$n_forward,
+                " forward candidate(s) require scientist review."
+              )
+            )
+          }
+        })
+
+
+      output$stage07_forward_candidates <-
+        DT::renderDT({
+
+          x <- stage07_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          tab <- x$forward_candidates
+
+
+          keep <- intersect(
+            c(
+              "candidate_id",
+              "parameter",
+              "covariate",
+              "delta_objf",
+              "p_value",
+              "theta_cov",
+              "candidate_AIC",
+              "aic_sanity_pass"
+            ),
+            names(tab)
+          )
+
+
+          tab <- tab[
+            ,
+            keep,
+            drop = FALSE
+          ]
+
+
+          numeric_cols <- intersect(
+            c(
+              "delta_objf",
+              "p_value",
+              "theta_cov",
+              "candidate_AIC"
+            ),
+            names(tab)
+          )
+
+
+          for (nm in numeric_cols) {
+
+            tab[[nm]] <-
+              round(
+                as.numeric(
+                  tab[[nm]]
+                ),
+                4
+              )
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage07_provenance <-
+        shiny::renderUI({
+
+          x <- stage07_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          shiny::tagList(
+
+            shiny::p(
+              shiny::tags$b(
+                "Selected Stage 02 model: "
+              ),
+              x$selected_candidate
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Stage 02 source run: "
+              ),
+              basename(
+                x$stage02_run
+              )
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Candidates tested: "
+              ),
+              x$n_candidates
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Successful fits: "
+              ),
+              x$n_success
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Valid fits: "
+              ),
+              x$n_valid
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Forward candidates: "
+              ),
+              x$n_forward
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Decision: "
+              ),
+              x$decision
+            ),
+
+            shiny::p(
+              class = "subtle",
+              paste(
+                "Forward candidates are screening findings.",
+                "They are not automatically incorporated into",
+                "the final Classical model."
+              )
+            )
+          )
+        })
+
+
+      output$stage07_output_path <-
+        shiny::renderText({
+
+          x <- stage07_result()
+
+          if (is.null(x)) {
+
+            return(
+              paste(
+                "No complete formal Stage 07",
+                "SCM run found for this project."
+              )
+            )
+          }
+
+
+          worker_log <-
+            if (
+              !is.null(x$worker_log) &&
+              length(x$worker_log) &&
+              !is.na(x$worker_log)
+            ) {
+              x$worker_log
+            } else {
+              "No worker log recorded for this restored run."
+            }
+
+
+          paste(
+            paste0(
+              "SCM status: ",
+              x$overall_status
+            ),
+            paste0(
+              "Forward candidates: ",
+              x$n_forward
+            ),
+            paste0(
+              "Run directory: ",
+              x$output_dir
+            ),
+            paste0(
+              "Worker log: ",
+              worker_log
+            ),
+            sep = "\n"
+          )
+        })
+
+
+      shiny::observeEvent(
+        input$stage07_run,
+        {
+
+          project_name <-
+            project_name_reactive()
+
+
+          dataset_name <-
+            dataset_name_reactive()
+
+
+          mode <-
+            if (
+              is.null(
+                input$stage07_mode
+              )
+            ) {
+              "formal"
+            } else {
+              as.character(
+                input$stage07_mode
+              )
+            }
+
+
+          if (
+            identical(
+              mode,
+              "formal"
+            )
+          ) {
+
+            forward_p <- 0.05
+            theta_limit <- 3
+            candidate_ids <- NULL
+
+          } else {
+
+            forward_p <-
+              as.numeric(
+                input$stage07_forward_p
+              )
+
+            theta_limit <-
+              as.numeric(
+                input$stage07_theta_limit
+              )
+
+            candidate_ids <-
+              as.character(
+                input$stage07_candidate_ids
+              )
+          }
+
+
+          shiny::validate(
+
+            shiny::need(
+              !is.null(project_name) &&
+              length(project_name) &&
+              nzchar(
+                as.character(
+                  project_name
+                )
+              ),
+              "Enter or open a working project first."
+            ),
+
+            shiny::need(
+              is.finite(forward_p) &&
+              forward_p > 0 &&
+              forward_p < 1,
+              "Enter a valid forward p-value."
+            ),
+
+            shiny::need(
+              is.finite(theta_limit) &&
+              theta_limit > 0,
+              "Enter a valid theta limit."
+            ),
+
+            shiny::need(
+              identical(
+                mode,
+                "formal"
+              ) ||
+              length(
+                candidate_ids
+              ) > 0,
+              paste(
+                "Select at least one candidate relationship",
+                "for an exploratory SCM run."
+              )
+            )
+          )
+
+
+          stage07_result(
+            NULL
+          )
+
+
+          stage07_status(
+            if (
+              identical(
+                mode,
+                "formal"
+              )
+            ) {
+              paste(
+                "RUNNING — validated formal 14-candidate SCM.",
+                "This may take several minutes."
+              )
+            } else {
+              paste0(
+                "RUNNING — exploratory SCM — ",
+                length(candidate_ids),
+                " candidate(s)."
+              )
+            }
+          )
+
+
+          tryCatch(
+            {
+
+              result <-
+                shiny::withProgress(
+
+                  message =
+                    "Running Stage 07 SCM",
+
+                  detail =
+                    "Launching isolated FOCEI worker",
+
+                  value = 0.1,
+                  {
+
+                    result <-
+                      .cp_run_stage07_isolated(
+
+                        app_root =
+                          app_root,
+
+                        project_name =
+                          project_name,
+
+                        dataset_name =
+                          if (
+                            is.null(dataset_name) ||
+                            !length(dataset_name)
+                          ) {
+                            "Unknown dataset"
+                          } else {
+                            as.character(
+                              dataset_name
+                            )
+                          },
+
+                        forward_p =
+                          forward_p,
+
+                        theta_limit =
+                          theta_limit,
+
+                        candidate_ids =
+                          candidate_ids
+                      )
+
+
+                    shiny::incProgress(
+                      0.9,
+                      detail =
+                        "SCM artifacts saved"
+                    )
+
+
+                    result
+                  }
+                )
+
+
+              result$stale <- FALSE
+              result$restored <- FALSE
+
+
+              stage07_result(
+                result
+              )
+
+
+              stage07_status(
+                paste0(
+                  "COMPLETE — ",
+                  result$n_candidates,
+                  " candidates — ",
+                  result$n_forward,
+                  " forward candidate(s) — ",
+                  result$overall_status,
+                  "\n",
+                  basename(
+                    result$output_dir
+                  )
+                )
+              )
+
+
+              shiny::showNotification(
+                paste0(
+                  "Stage 07 SCM complete: ",
+                  result$overall_status,
+                  ". Forward candidates: ",
+                  result$n_forward,
+                  "."
+                ),
+                type =
+                  if (
+                    identical(
+                      result$overall_status,
+                      "REVIEW"
+                    )
+                  ) {
+                    "warning"
+                  } else {
+                    "message"
+                  },
+                duration = 8
+              )
+
+            },
+            error = function(e) {
+
+              stage07_status(
+                paste0(
+                  "ERROR\n",
+                  conditionMessage(e)
+                )
+              )
+
+
+              shiny::showNotification(
+                conditionMessage(e),
+                type = "error",
+                duration = NULL
+              )
+            }
+          )
+        }
+      )
+
 
       output$stage06_selected_input <-
         shiny::renderUI({
