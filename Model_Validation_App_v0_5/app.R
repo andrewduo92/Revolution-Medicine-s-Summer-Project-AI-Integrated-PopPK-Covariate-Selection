@@ -12,6 +12,9 @@ source(file.path(APP_ROOT, "R", "custom_cohort_builder.R"))
 source(file.path(APP_ROOT, "R", "data_checkout.R"))
 source(file.path(APP_ROOT, "R", "model_setup.R"))
 source(file.path(APP_ROOT, "R", "classical_poppk.R"))
+source(file.path(APP_ROOT, "R", "comparison_scm_backend.R"))
+source(file.path(APP_ROOT, "R", "comparison_scm_npde.R"))
+source(file.path(APP_ROOT, "R", "comparison_reporting.R"))
 
 # v0.5 preserves the v0.4 cohort/data viewer and can reuse the frozen v0.2 library.
 local_library <- file.path(APP_ROOT, "examples")
@@ -423,54 +426,8 @@ ui <- fluidPage(
         )
       ),
 
-      fluidRow(
-        column(4, div(class="section-card", div(class="metric-title", "Current AI09 decision"), div(class="metric-value", textOutput("ai09_decision")))),
-        column(
-          4,
-          div(
-            class="section-card",
-            div(class="metric-title", "Classical NPDE"),
-            div(
-              class="metric-value",
-              textOutput("classical_npde_status")
-            ),
-            p(
-              class="subtle",
-              "Current classical qualification status read from the validated NPDE backend."
-            )
-          )
-        ),
-        column(4, div(class="section-card", div(class="metric-title", "Classical bootstrap target"), div(class="metric-value", textOutput("classical_bootstrap_target"))))
-      ),
-      div(class="section-card",
-        h4("Qualification parity"),
-        tags$ul(
-          tags$li(
-            "Classical NPDE is now validated and can be surfaced alongside AI NPDE."
-          ),
-          tags$li(
-            "Use a project-level bootstrap setting (100 / 200 / 500 / 1000) for future runs while preserving the actual replicate count used by completed runs."
-          ),
-          tags$li(
-            "Preserve historical AI09 provenance rather than silently rewriting the original comparison checkpoint."
-          ),
-          tags$li(
-            "Compare only independently qualified models; AI preference must not imply the classical model failed."
-          ),
-          tags$li(
-            "Keep scientist review explicit before final model acceptance."
-          )
-        )
-      ),
-      div(class="section-card",
-        h4("Integrated project paths"),
-        verbatimTextOutput("integration_paths"),
-        p(class="subtle", "The v0.5 shell reads sibling validated result directories in place. Large bootstrap/VPC artifacts are not duplicated into this app folder.")
-      ),
-      div(class="section-card",
-        h4("Reporting / export direction"),
-        p("Deterministic result tables, figures, settings, stage status, and provenance should be exported first. A future reporting assistant can summarize those structured outputs but should not change model code or final covariate decisions."),
-        status_badge("Deterministic workflow first", "status-pass")
+      comparison_reporting_ui(
+        "comparison_reporting"
       )
     )
     )
@@ -513,6 +470,17 @@ server <- function(input, output, session) {
   project_report_download_server(
     "report_comparison",
     app_root = APP_ROOT,
+    project_name_reactive = shiny::reactive({
+      input$project_name
+    })
+  )
+
+
+  comparison_reporting_server(
+    "comparison_reporting",
+
+    app_root = APP_ROOT,
+
     project_name_reactive = shiny::reactive({
       input$project_name
     })

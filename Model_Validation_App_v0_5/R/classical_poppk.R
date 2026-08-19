@@ -5933,6 +5933,16 @@ classical_poppk_ui <- function(id) {
 
           shiny::uiOutput(
             ns("stage08_decision")
+          ),
+
+          shiny::br(),
+
+          shiny::actionButton(
+            ns("stage08_continue_comparison"),
+            "Continue to Comparison / Reporting",
+            icon = shiny::icon("arrow-right"),
+            class = "btn-primary",
+            onclick = "$('#workspace a[data-value=\\\"4 Comparison / Reporting\\\"]').tab('show');"
           )
         ),
 
