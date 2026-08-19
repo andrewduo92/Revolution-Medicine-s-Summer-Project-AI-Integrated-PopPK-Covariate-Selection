@@ -3367,6 +3367,347 @@
 }
 
 
+
+.cp_restore_stage08 <- function(
+    app_root,
+    project_name,
+    stage02_state = NULL,
+    stage03_state = NULL,
+    stage04_state = NULL,
+    stage05_state = NULL,
+    stage06_state = NULL,
+    stage07_state = NULL) {
+
+  root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "08_Qualification_ETA_Export"
+  )
+
+  if (!dir.exists(root)) {
+    return(NULL)
+  }
+
+
+  runs <- list.dirs(
+    root,
+    recursive = FALSE,
+    full.names = TRUE
+  )
+
+  runs <- runs[
+    grepl(
+      "^run_",
+      basename(runs)
+    )
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+
+  required <- c(
+    "Tables/stage08_qualification_stage_summary.csv",
+    "Tables/stage08_final_model_overview.csv",
+    "Tables/stage08_parameter_estimates.csv",
+    "Tables/stage08_fit_statistics.csv",
+    "Tables/stage08_eta_export_qc.csv",
+    "Tables/stage08_qualification_decision.csv",
+    "Exports/stage08_subject_eta_export.csv",
+    "Fits/stage08_selected_classical_fit.rds",
+    "Data/stage08_selected_model_input.csv",
+    "Models/stage08_qualification_spec.yml",
+    "output_manifest.csv"
+  )
+
+
+  complete <- vapply(
+    runs,
+    function(run_dir) {
+
+      all(
+        file.exists(
+          file.path(
+            run_dir,
+            required
+          )
+        )
+      )
+    },
+    logical(1)
+  )
+
+
+  runs <- runs[
+    complete
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+
+  runs <- runs[
+    order(
+      file.info(runs)$mtime,
+      decreasing = TRUE
+    )
+  ]
+
+
+  run_dir <- runs[1]
+
+
+  read_table <- function(name) {
+
+    utils::read.csv(
+      file.path(
+        run_dir,
+        "Tables",
+        name
+      ),
+      stringsAsFactors = FALSE,
+      check.names = FALSE
+    )
+  }
+
+
+  stage_summary <-
+    read_table(
+      "stage08_qualification_stage_summary.csv"
+    )
+
+  final_model_overview <-
+    read_table(
+      "stage08_final_model_overview.csv"
+    )
+
+  parameters <-
+    read_table(
+      "stage08_parameter_estimates.csv"
+    )
+
+  fit_statistics <-
+    read_table(
+      "stage08_fit_statistics.csv"
+    )
+
+  eta_qc <-
+    read_table(
+      "stage08_eta_export_qc.csv"
+    )
+
+  qualification_decision <-
+    read_table(
+      "stage08_qualification_decision.csv"
+    )
+
+
+  eta_export <- utils::read.csv(
+    file.path(
+      run_dir,
+      "Exports",
+      "stage08_subject_eta_export.csv"
+    ),
+    stringsAsFactors = FALSE,
+    check.names = FALSE
+  )
+
+
+  get_decision <- function(key) {
+
+    idx <- which(
+      qualification_decision$item ==
+        key
+    )
+
+    if (!length(idx)) {
+      return(NA_character_)
+    }
+
+    as.character(
+      qualification_decision$value[
+        idx[1]
+      ]
+    )
+  }
+
+
+  qualification_status <-
+    get_decision(
+      "Integrated qualification status"
+    )
+
+
+  decision <-
+    get_decision(
+      "Scientific decision"
+    )
+
+
+  n_forward <- suppressWarnings(
+    as.integer(
+      get_decision(
+        "SCM forward candidates"
+      )
+    )
+  )
+
+
+  overview_value <- function(key) {
+
+    idx <- which(
+      final_model_overview$item ==
+        key
+    )
+
+    if (!length(idx)) {
+      return(NA_character_)
+    }
+
+    as.character(
+      final_model_overview$value[
+        idx[1]
+      ]
+    )
+  }
+
+
+  selected_candidate <-
+    overview_value(
+      "Selected Stage 02 candidate"
+    )
+
+
+  dependencies <- list(
+    stage02_state,
+    stage03_state,
+    stage04_state,
+    stage05_state,
+    stage06_state,
+    stage07_state
+  )
+
+
+  stale <- FALSE
+
+
+  for (dependency in dependencies) {
+
+    if (is.null(dependency)) {
+      next
+    }
+
+
+    if (isTRUE(dependency$stale)) {
+
+      stale <- TRUE
+      break
+    }
+
+
+    dependency_dir <-
+      dependency$output_dir
+
+
+    if (
+      !is.null(dependency_dir) &&
+      length(dependency_dir) &&
+      !is.na(dependency_dir[1]) &&
+      nzchar(
+        as.character(
+          dependency_dir[1]
+        )
+      )
+    ) {
+
+      if (
+        !.cp_restore_run_after(
+          run_dir,
+          dependency_dir[1]
+        )
+      ) {
+
+        stale <- TRUE
+        break
+      }
+    }
+  }
+
+
+  list(
+
+    selected_candidate =
+      selected_candidate,
+
+    qualification_status =
+      qualification_status,
+
+    overall_status =
+      qualification_status,
+
+    overall_pass =
+      identical(
+        toupper(
+          qualification_status
+        ),
+        "QUALIFIED"
+      ),
+
+    review_required =
+      identical(
+        toupper(
+          qualification_status
+        ),
+        "REVIEW REQUIRED"
+      ),
+
+    decision =
+      decision,
+
+    n_forward =
+      n_forward,
+
+    stage_summary =
+      stage_summary,
+
+    final_model_overview =
+      final_model_overview,
+
+    parameters =
+      parameters,
+
+    fit_statistics =
+      fit_statistics,
+
+    eta_qc =
+      eta_qc,
+
+    eta_export =
+      eta_export,
+
+    output_dir =
+      run_dir,
+
+    eta_export_path =
+      file.path(
+        run_dir,
+        "Exports",
+        "stage08_subject_eta_export.csv"
+      ),
+
+    restored =
+      TRUE,
+
+    stale =
+      stale
+  )
+}
+
+
 .cp_restore_classical_project_state <- function(
     app_root,
     project_name) {
@@ -3393,6 +3734,7 @@
         stage05 = NULL,
         stage06 = NULL,
         stage07 = NULL,
+        stage08 = NULL,
         stage07 = NULL
       )
     )
@@ -3473,6 +3815,18 @@
         stage02
     )
 
+  stage08 <-
+    .cp_restore_stage08(
+      app_root,
+      project_name,
+      stage02_state = stage02,
+      stage03_state = stage03,
+      stage04_state = stage04,
+      stage05_state = stage05,
+      stage06_state = stage06,
+      stage07_state = stage07
+    )
+
   list(
     stage01 = stage01,
     stage02 = stage02,
@@ -3480,7 +3834,8 @@
     stage04 = stage04,
     stage05 = stage05,
     stage06 = stage06,
-    stage07 = stage07
+    stage07 = stage07,
+    stage08 = stage08
   )
 }
 
@@ -5415,14 +5770,182 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "08 Qualification / ETA Export",
+
         shiny::br(),
+
         shiny::div(
           class = "section-card",
+
           shiny::h4(
             "08 Qualification / ETA Export"
           ),
+
           shiny::p(
-            "Backend integration pending."
+            paste(
+              "Integrate the completed Classical PopPK",
+              "qualification evidence and create the",
+              "verified subject-level ETA export."
+            )
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Stage 08 does not refit the model or rerun",
+              "bootstrap, GOF, VPC, shrinkage, NPDE, or SCM."
+            )
+          ),
+
+          shiny::actionButton(
+            ns("stage08_run"),
+            "Assemble Qualification Package",
+            class = "btn-primary"
+          ),
+
+          shiny::br(),
+          shiny::br(),
+
+          shiny::verbatimTextOutput(
+            ns("stage08_status")
+          )
+        ),
+
+
+        shiny::uiOutput(
+          ns("stage08_assessment")
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "A. Qualification Evidence"
+              ),
+
+              DT::DTOutput(
+                ns("stage08_stage_summary")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "B. Final Model Overview"
+              ),
+
+              DT::DTOutput(
+                ns("stage08_model_overview")
+              )
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "C. Parameter Estimates"
+              ),
+
+              DT::DTOutput(
+                ns("stage08_parameters")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "D. Fit Statistics"
+              ),
+
+              DT::DTOutput(
+                ns("stage08_fit_statistics")
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "E. Subject-Level ETA Export"
+          ),
+
+          shiny::p(
+            paste(
+              "Verified one-row-per-subject export containing",
+              "ID, ETA_CL, and ETA_VC."
+            )
+          ),
+
+          shiny::downloadButton(
+            ns("stage08_download_eta"),
+            "Download ETA CSV"
+          ),
+
+          shiny::br(),
+          shiny::br(),
+
+          DT::DTOutput(
+            ns("stage08_eta_qc")
+          ),
+
+          shiny::br(),
+
+          DT::DTOutput(
+            ns("stage08_eta_preview")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "F. Qualification Decision"
+          ),
+
+          shiny::uiOutput(
+            ns("stage08_decision")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Saved Stage 08 Package"
+          ),
+
+          shiny::verbatimTextOutput(
+            ns("stage08_output_path")
           )
         )
       )
@@ -5900,6 +6423,489 @@ classical_poppk_server <- function(
 
 
       # ======================================================
+      # Stage 08 — Qualification / ETA Export
+      # ======================================================
+
+      output$stage08_status <-
+        shiny::renderText(
+          stage08_status()
+        )
+
+
+      output$stage08_assessment <-
+        shiny::renderUI({
+
+          x <- stage08_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          status <-
+            toupper(
+              x$qualification_status
+            )
+
+
+          if (isTRUE(x$stale)) {
+
+            title <- "FINAL QUALIFICATION — STALE"
+            css <- "status-review"
+
+          } else if (
+            identical(
+              status,
+              "QUALIFIED"
+            )
+          ) {
+
+            title <- "FINAL CLASSICAL MODEL — QUALIFIED"
+            css <- "status-pass"
+
+          } else if (
+            identical(
+              status,
+              "REVIEW REQUIRED"
+            )
+          ) {
+
+            title <- "FINAL QUALIFICATION — REVIEW REQUIRED"
+            css <- "status-review"
+
+          } else if (
+            identical(
+              status,
+              "INCOMPLETE"
+            )
+          ) {
+
+            title <- "FINAL QUALIFICATION — INCOMPLETE"
+            css <- "status-review"
+
+          } else {
+
+            title <- paste(
+              "FINAL QUALIFICATION —",
+              status
+            )
+
+            css <- "status-review"
+          }
+
+
+          shiny::div(
+            class = "section-card",
+
+            shiny::h3(
+              class = css,
+              title
+            ),
+
+            shiny::p(
+              x$decision
+            )
+          )
+        })
+
+
+      .cp8_dt <- function(tab) {
+
+        DT::datatable(
+          tab,
+          rownames = FALSE,
+          options = list(
+            paging = FALSE,
+            searching = FALSE,
+            info = FALSE,
+            scrollX = TRUE
+          ),
+          class = "compact stripe hover"
+        )
+      }
+
+
+      output$stage08_stage_summary <-
+        DT::renderDT({
+
+          x <- stage08_result()
+          shiny::req(!is.null(x))
+
+          .cp8_dt(
+            x$stage_summary
+          )
+        })
+
+
+      output$stage08_model_overview <-
+        DT::renderDT({
+
+          x <- stage08_result()
+          shiny::req(!is.null(x))
+
+          .cp8_dt(
+            x$final_model_overview
+          )
+        })
+
+
+      output$stage08_parameters <-
+        DT::renderDT({
+
+          x <- stage08_result()
+          shiny::req(!is.null(x))
+
+          tab <- x$parameters
+
+          numeric_cols <- names(tab)[
+            vapply(
+              tab,
+              is.numeric,
+              logical(1)
+            )
+          ]
+
+          for (nm in numeric_cols) {
+            tab[[nm]] <- round(
+              tab[[nm]],
+              5
+            )
+          }
+
+          .cp8_dt(tab)
+        })
+
+
+      output$stage08_fit_statistics <-
+        DT::renderDT({
+
+          x <- stage08_result()
+          shiny::req(!is.null(x))
+
+          tab <- x$fit_statistics
+
+          if ("value" %in% names(tab)) {
+            tab$value <- round(
+              as.numeric(
+                tab$value
+              ),
+              5
+            )
+          }
+
+          .cp8_dt(tab)
+        })
+
+
+      output$stage08_eta_qc <-
+        DT::renderDT({
+
+          x <- stage08_result()
+          shiny::req(!is.null(x))
+
+          tab <- x$eta_qc
+
+          if ("value" %in% names(tab)) {
+            tab$value <- round(
+              as.numeric(
+                tab$value
+              ),
+              5
+            )
+          }
+
+          .cp8_dt(tab)
+        })
+
+
+      output$stage08_eta_preview <-
+        DT::renderDT({
+
+          x <- stage08_result()
+          shiny::req(!is.null(x))
+
+          tab <- head(
+            x$eta_export,
+            10
+          )
+
+          tab$ETA_CL <- round(
+            tab$ETA_CL,
+            5
+          )
+
+          tab$ETA_VC <- round(
+            tab$ETA_VC,
+            5
+          )
+
+          .cp8_dt(tab)
+        })
+
+
+      output$stage08_decision <-
+        shiny::renderUI({
+
+          x <- stage08_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          shiny::tagList(
+
+            shiny::p(
+              shiny::tags$b(
+                "Qualification status: "
+              ),
+              x$qualification_status
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "SCM forward candidates: "
+              ),
+              x$n_forward
+            ),
+
+            shiny::p(
+              shiny::tags$b(
+                "Scientific decision: "
+              ),
+              x$decision
+            ),
+
+            shiny::p(
+              class = "subtle",
+              paste(
+                "The ETA export may be used for downstream",
+                "analysis while retaining the qualification",
+                "status and SCM provenance shown above."
+              )
+            )
+          )
+        })
+
+
+      output$stage08_download_eta <-
+        shiny::downloadHandler(
+
+          filename = function() {
+
+            paste0(
+              .cp_slug(
+                project_name_reactive()
+              ),
+              "_classical_subject_etas.csv"
+            )
+          },
+
+          content = function(file) {
+
+            x <- stage08_result()
+
+            shiny::req(
+              !is.null(x)
+            )
+
+
+            utils::write.csv(
+              x$eta_export,
+              file,
+              row.names = FALSE
+            )
+          }
+        )
+
+
+      output$stage08_output_path <-
+        shiny::renderText({
+
+          x <- stage08_result()
+
+          if (is.null(x)) {
+
+            return(
+              "No complete Stage 08 qualification package found."
+            )
+          }
+
+
+          paste(
+            paste0(
+              "Qualification: ",
+              x$qualification_status
+            ),
+
+            paste0(
+              "Run directory: ",
+              x$output_dir
+            ),
+
+            paste0(
+              "ETA export: ",
+              file.path(
+                x$output_dir,
+                "Exports",
+                "stage08_subject_eta_export.csv"
+              )
+            ),
+
+            sep = "\n"
+          )
+        })
+
+
+      shiny::observeEvent(
+        input$stage08_run,
+        {
+
+          project_name <-
+            project_name_reactive()
+
+
+          dataset_name <-
+            dataset_name_reactive()
+
+
+          shiny::validate(
+
+            shiny::need(
+              !is.null(project_name) &&
+              length(project_name) &&
+              nzchar(
+                as.character(
+                  project_name
+                )
+              ),
+              "Open a working project first."
+            )
+          )
+
+
+          stage08_status(
+            "RUNNING — assembling qualification package."
+          )
+
+
+          tryCatch(
+            {
+
+              backend_path <- file.path(
+                app_root,
+                "R",
+                "classical_stage08_backend.R"
+              )
+
+
+              shiny::validate(
+                shiny::need(
+                  file.exists(
+                    backend_path
+                  ),
+                  "Stage 08 backend was not found."
+                )
+              )
+
+
+              env <- new.env(
+                parent = environment()
+              )
+
+
+              sys.source(
+                backend_path,
+                envir = env
+              )
+
+
+              result <-
+                env$.cp_run_stage08(
+
+                  app_root =
+                    app_root,
+
+                  project_name =
+                    project_name,
+
+                  dataset_name =
+                    if (
+                      is.null(dataset_name) ||
+                      !length(dataset_name)
+                    ) {
+                      "Unknown dataset"
+                    } else {
+                      as.character(
+                        dataset_name
+                      )
+                    }
+                )
+
+
+              result$stale <- FALSE
+              result$restored <- FALSE
+
+
+              stage08_result(
+                result
+              )
+
+
+              stage08_status(
+                paste0(
+                  "COMPLETE — ",
+                  result$qualification_status,
+                  "\n",
+                  basename(
+                    result$output_dir
+                  )
+                )
+              )
+
+
+              shiny::showNotification(
+                paste0(
+                  "Stage 08 qualification package: ",
+                  result$qualification_status
+                ),
+                type =
+                  if (
+                    identical(
+                      result$qualification_status,
+                      "QUALIFIED"
+                    )
+                  ) {
+                    "message"
+                  } else {
+                    "warning"
+                  },
+                duration = 8
+              )
+
+            },
+            error = function(e) {
+
+              stage08_status(
+                paste0(
+                  "ERROR\n",
+                  conditionMessage(e)
+                )
+              )
+
+
+              shiny::showNotification(
+                conditionMessage(e),
+                type = "error",
+                duration = NULL
+              )
+            }
+          )
+        }
+      )
+
+
+      # ======================================================
       # Stage 07 — Controlled SCM
       # ======================================================
 
@@ -5914,6 +6920,25 @@ classical_poppk_server <- function(
           paste(
             "READY — Stage 07 will perform the validated",
             "14-term controlled CL/Vc covariate screen."
+          )
+        )
+
+
+      # ======================================================
+      # Stage 08 — Qualification / ETA Export
+      # ======================================================
+
+      stage08_result <-
+        shiny::reactiveVal(
+          NULL
+        )
+
+
+      stage08_status <-
+        shiny::reactiveVal(
+          paste(
+            "READY — assemble the final Classical",
+            "qualification and ETA export package."
           )
         )
 
@@ -6014,6 +7039,10 @@ classical_poppk_server <- function(
 
         stage07_result(
           restored$stage07
+        )
+
+        stage08_result(
+          restored$stage08
         )
 
 
@@ -6291,6 +7320,44 @@ classical_poppk_server <- function(
         }
 
 
+        if (!is.null(restored$stage08)) {
+
+          if (isTRUE(restored$stage08$stale)) {
+
+            stage08_status(
+              paste(
+                "RESTORED — saved Stage 08 qualification",
+                "is STALE because an upstream Classical stage",
+                "has been updated."
+              )
+            )
+
+          } else {
+
+            stage08_status(
+              paste0(
+                "RESTORED — ",
+                basename(
+                  restored$stage08$output_dir
+                ),
+                " — ",
+                restored$stage08$qualification_status,
+                "."
+              )
+            )
+          }
+
+        } else {
+
+          stage08_status(
+            paste(
+              "READY — no complete current Stage 08",
+              "qualification package found."
+            )
+          )
+        }
+
+
         if (isTRUE(show_notification)) {
 
           n_restored <-
@@ -6527,7 +7594,33 @@ classical_poppk_server <- function(
                 "REVIEW"
               },
 
-              "NOT RUN"
+              if (
+                is.null(
+                  stage08_result()
+                )
+              ) {
+                "NOT RUN"
+
+              } else if (
+                isTRUE(
+                  stage08_result()$stale
+                )
+              ) {
+                "REVIEW"
+
+              } else if (
+                identical(
+                  toupper(
+                    stage08_result()$qualification_status
+                  ),
+                  "QUALIFIED"
+                )
+              ) {
+                "PASS"
+
+              } else {
+                "REVIEW"
+              }
             ),
 
             stringsAsFactors = FALSE
