@@ -11617,3 +11617,250 @@ classical_poppk_stage01_smoke <- function() {
 
   result
 }
+
+
+# ============================================================
+# ISOLATED STAGE 07 EXECUTION
+# Controlled SCM
+# ============================================================
+
+.cp_run_stage07_isolated <- function(
+    app_root,
+    project_name,
+    dataset_name,
+    forward_p = 0.05,
+    theta_limit = 3,
+    candidate_ids = NULL) {
+
+  worker_path <- file.path(
+    app_root,
+    "scripts",
+    "classical_stage07_worker.R"
+  )
+
+  backend_path <- file.path(
+    app_root,
+    "R",
+    "classical_stage07_backend.R"
+  )
+
+  module_path <- file.path(
+    app_root,
+    "R",
+    "classical_poppk.R"
+  )
+
+
+  required <- c(
+    worker_path,
+    backend_path,
+    module_path
+  )
+
+  missing <- required[
+    !file.exists(required)
+  ]
+
+  if (length(missing)) {
+
+    stop(
+      paste(
+        "Required Stage 07 file(s) missing:",
+        paste(
+          missing,
+          collapse = "; "
+        )
+      )
+    )
+  }
+
+
+  log_dir <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "07_SCM",
+    "Logs"
+  )
+
+  dir.create(
+    log_dir,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+
+  stamp <- format(
+    Sys.time(),
+    "%Y%m%d_%H%M%S"
+  )
+
+
+  log_path <- file.path(
+    log_dir,
+    paste0(
+      "stage07_worker_",
+      stamp,
+      ".log"
+    )
+  )
+
+
+  request_path <- tempfile(
+    pattern = "stage07_request_",
+    fileext = ".rds"
+  )
+
+  result_path <- tempfile(
+    pattern = "stage07_result_",
+    fileext = ".rds"
+  )
+
+
+  on.exit(
+    unlink(
+      c(
+        request_path,
+        result_path
+      )
+    ),
+    add = TRUE
+  )
+
+
+  request <- list(
+
+    module_path =
+      normalizePath(
+        module_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    stage07_backend_path =
+      normalizePath(
+        backend_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    app_root =
+      normalizePath(
+        app_root,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    project_name =
+      project_name,
+
+    dataset_name =
+      dataset_name,
+
+    forward_p =
+      as.numeric(
+        forward_p
+      ),
+
+    theta_limit =
+      as.numeric(
+        theta_limit
+      ),
+
+    candidate_ids =
+      candidate_ids
+  )
+
+
+  saveRDS(
+    request,
+    request_path
+  )
+
+
+  rscript <- Sys.which(
+    "Rscript"
+  )
+
+  if (!nzchar(rscript)) {
+    stop(
+      "Rscript executable could not be located."
+    )
+  }
+
+
+  status <- system2(
+
+    command =
+      rscript,
+
+    args = c(
+      "--vanilla",
+      worker_path,
+      request_path,
+      result_path
+    ),
+
+    stdout =
+      log_path,
+
+    stderr =
+      log_path
+  )
+
+
+  if (
+    !identical(
+      as.integer(status),
+      0L
+    ) ||
+    !file.exists(result_path)
+  ) {
+
+    log_text <- character()
+
+    if (file.exists(log_path)) {
+
+      log_text <- tail(
+        readLines(
+          log_path,
+          warn = FALSE
+        ),
+        120
+      )
+    }
+
+
+    stop(
+      paste(
+        c(
+          "Isolated Stage 07 worker failed.",
+          paste0(
+            "Log: ",
+            log_path
+          ),
+          "",
+          log_text
+        ),
+        collapse = "\n"
+      )
+    )
+  }
+
+
+  result <- readRDS(
+    result_path
+  )
+
+
+  result$worker_log <-
+    normalizePath(
+      log_path,
+      winslash = "/",
+      mustWork = TRUE
+    )
+
+
+  result
+}
