@@ -35,12 +35,61 @@ save_uploaded_dataset <- function(upload, project_root) {
 }
 
 copy_dataset_file <- function(src, project_root) {
-  if (!file.exists(src)) stop("Dataset file does not exist: ", src)
-  dest <- file.path(project_root, "input", "original_dataset.csv")
-  if (!file.copy(src, dest, overwrite = TRUE)) {
-    stop("Could not copy dataset into the project directory.")
+
+  if (!file.exists(src)) {
+    stop(
+      "Dataset file does not exist: ",
+      src
+    )
   }
-  normalizePath(dest, winslash = "/", mustWork = TRUE)
+
+  dest <- file.path(
+    project_root,
+    "input",
+    "original_dataset.csv"
+  )
+
+  src_norm <- normalizePath(
+    src,
+    winslash = "/",
+    mustWork = TRUE
+  )
+
+  dest_dir_norm <- normalizePath(
+    dirname(dest),
+    winslash = "/",
+    mustWork = TRUE
+  )
+
+  dest_norm <- file.path(
+    dest_dir_norm,
+    basename(dest)
+  )
+
+  # When an existing project is reopened, the active source
+  # may already be the project's own original_dataset.csv.
+  # In that case there is nothing to copy.
+  if (identical(src_norm, dest_norm)) {
+    return(src_norm)
+  }
+
+  ok <- file.copy(
+    src_norm,
+    dest_norm,
+    overwrite = TRUE
+  )
+
+  if (!isTRUE(ok)) {
+    stop(
+      "Could not copy dataset into the project directory."
+    )
+  }
+
+  normalizePath(
+    dest_norm,
+    winslash = "/",
+    mustWork = TRUE
+  )
 }
 
 build_project_config <- function(project_root, dataset_file, scenario,

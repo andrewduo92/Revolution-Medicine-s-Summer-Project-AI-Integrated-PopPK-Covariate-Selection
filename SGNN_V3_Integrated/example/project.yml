@@ -1,0 +1,32 @@
+project:
+  name: sgnn_v3_demo
+
+input:
+  subject_level_file: subject_level_demo.csv
+  id_column: ID
+
+ai:
+  targets:
+    - ETA_CL
+    - ETA_VC
+  continuous_covariates:
+    - AGE
+    - WT
+    - CRCL
+    - ALB
+  categorical_covariates:
+    - SMOKING
+    - LIVER_METS
+    - SEX
+  excluded_columns: []
+
+sgnn:
+  base_seed: 20260704
+  device: auto
+  null_seed: 20260704
+  min_interaction_cell_count: 2
+  # Optional. Leave [] for unstratified subject-composition resampling.
+  # If supplied, these are SOURCE columns used only to preserve broad population cells.
+  population_stratify_by:
+    - SMOKING
+    - LIVER_METS

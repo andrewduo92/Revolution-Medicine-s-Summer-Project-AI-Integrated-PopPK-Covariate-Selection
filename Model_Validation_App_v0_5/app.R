@@ -8,6 +8,9 @@ source(file.path(APP_ROOT, "R", "stage_manager.R"))
 source(file.path(APP_ROOT, "R", "report_bundle.R"))
 source(file.path(APP_ROOT, "R", "project_report_bundle.R"))
 source(file.path(APP_ROOT, "R", "integration_results.R"))
+source(file.path(APP_ROOT, "R", "ai_integration_results_v05.R"))
+source(file.path(APP_ROOT, "R", "ai_integration_ui_v05.R"))
+source(file.path(APP_ROOT, "R", "ai_integration_workspace_v05.R"))
 source(file.path(APP_ROOT, "R", "custom_cohort_builder.R"))
 source(file.path(APP_ROOT, "R", "data_checkout.R"))
 source(file.path(APP_ROOT, "R", "model_setup.R"))
@@ -15,6 +18,8 @@ source(file.path(APP_ROOT, "R", "classical_poppk.R"))
 source(file.path(APP_ROOT, "R", "comparison_scm_backend.R"))
 source(file.path(APP_ROOT, "R", "comparison_scm_npde.R"))
 source(file.path(APP_ROOT, "R", "comparison_reporting.R"))
+source(file.path(APP_ROOT, "R", "comparison_reporting_v05.R"))
+source(file.path(APP_ROOT, "R", "model_export_v05.R"))
 
 # v0.5 preserves the v0.4 cohort/data viewer and can reuse the frozen v0.2 library.
 local_library <- file.path(APP_ROOT, "examples")
@@ -375,36 +380,8 @@ ui <- fluidPage(
         )
       ),
 
-      div(class="section-card",
-        fluidRow(
-          column(5, h4("AI project"), selectInput("ai_project", "Existing validated/project result set", choices = character(0))),
-          column(7, h4("Data boundary"), div(class="clinical-note", tags$b("Required separation"), tags$br(), "The AI stages consume one-row-per-subject ETA + covariate data. They do not consume longitudinal PopPK event rows directly."))
-        ),
-        div(
-          class="stepbar",
-          span(class="step ai", "AI01 Dataset"), span(class="step ai", "AI02 XGBoost"), span(class="step ai", "AI03 SHAP"),
-          span(class="step ai", "AI04 SGNN V3.0.1"), span(class="step ai", "AI05 Consensus"), span(class="step ai", "AI06 Specification"),
-          span(class="step ai", "AI07 NLME Refit"), span(class="step ai", "AI08 Qualification"), span(class="step ai", "AI09 Comparison")
-        )
-      ),
-      div(class="section-card", h4("AI workflow status"), DTOutput("ai_status_table")),
-      div(class="section-card",
-        tabsetPanel(
-          tabPanel("Consensus", br(), uiOutput("consensus_table_selector"), DTOutput("consensus_preview")),
-          tabPanel("AI07 NLME Refit", br(), uiOutput("ai07_table_selector"), DTOutput("ai07_table_preview"), br(), DTOutput("ai07_manifest")),
-          tabPanel(
-            "AI08 Qualification", br(),
-            fluidRow(column(6, uiOutput("ai08_table_selector")), column(6, uiOutput("ai08_figure_selector"))),
-            DTOutput("ai08_table_preview"),
-            br(), imageOutput("ai08_figure", height="520px")
-          ),
-          tabPanel(
-            "AI09 Final Comparison", br(),
-            fluidRow(column(6, uiOutput("ai09_table_selector")), column(6, uiOutput("ai09_figure_selector"))),
-            DTOutput("ai09_table_preview"),
-            br(), imageOutput("ai09_figure", height="520px")
-          )
-        )
+      ai_integration_workspace_ui(
+        "ai_integration"
       )
     ),
 
@@ -426,8 +403,8 @@ ui <- fluidPage(
         )
       ),
 
-      comparison_reporting_ui(
-        "comparison_reporting"
+      comparison_reporting_v05_ui(
+        "comparison_reporting_v05"
       )
     )
     )
@@ -476,8 +453,24 @@ server <- function(input, output, session) {
   )
 
 
-  comparison_reporting_server(
-    "comparison_reporting",
+  comparison_reporting_v05_server(
+    "comparison_reporting_v05",
+
+    app_root = APP_ROOT,
+
+    project_name_reactive = shiny::reactive({
+      input$project_name
+    })
+  )
+
+
+  # ----------------------------------------------------------
+  # AI Integration
+  # Project-scoped AI01-AI09 workflow
+  # ----------------------------------------------------------
+
+  ai_integration_workspace_server(
+    "ai_integration",
 
     app_root = APP_ROOT,
 

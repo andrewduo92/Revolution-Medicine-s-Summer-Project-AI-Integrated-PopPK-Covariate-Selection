@@ -1,0 +1,54 @@
+project:
+  name: linearly_dependent_v3_validation
+
+input:
+  subject_level_file: ../../Cohort_Covariate_Oral_SGNN_Validation/Linearly_Dependent/linearly_dependent_sgnn_input_oracle.csv
+  id_column: ID
+
+ai:
+  targets:
+    - ETA_CL
+    - ETA_VC
+
+  continuous_covariates:
+    - AGE
+    - WT
+    - CRCL
+    - ALB
+    - ALT
+    - AST
+    - HGB
+    - TARGET_LESION_SUM
+
+  categorical_covariates:
+    - SEX
+    - PRIOR_IO
+    - PRIOR_DOCETAXEL
+    - SMOKING_HISTORY
+    - LIVER_METS
+
+  unscaled_numeric_covariates:
+    - ECOG
+    - DEPENDENT_GROUP
+
+  excluded_columns: []
+
+sgnn:
+  base_seed: 20260704
+  null_seed: 20260704
+  device: cpu
+
+  min_interaction_cell_count: 2
+
+  interaction_covariates:
+    - SEX
+    - PRIOR_IO
+    - PRIOR_DOCETAXEL
+    - SMOKING_HISTORY
+    - LIVER_METS
+
+  permuted_null_source: WT
+
+  population_stratify_by:
+    - SMOKING_HISTORY
+    - LIVER_METS
