@@ -2325,6 +2325,545 @@
 }
 
 
+
+.cp_restore_stage06 <- function(
+    app_root,
+    project_name,
+    stage02_state = NULL,
+    minimum_qualification_simulations = 200L) {
+
+  stage_root <- file.path(
+    app_root,
+    "projects",
+    .cp_slug(project_name),
+    "classical_poppk",
+    "06_NPDE"
+  )
+
+  if (!dir.exists(stage_root)) {
+    return(NULL)
+  }
+
+
+  runs <- list.dirs(
+    stage_root,
+    recursive = FALSE,
+    full.names = TRUE
+  )
+
+  runs <- runs[
+    grepl(
+      "^run_",
+      basename(runs)
+    )
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+
+  required_relative <- c(
+    "Tables/stage06_npde_summary.csv",
+    "Tables/stage06_npde_gof_tests.csv",
+    "Tables/stage06_npde_trend_summary.csv",
+    "Tables/stage06_npde_diagnostic_flags.csv",
+    "Tables/stage06_npde_interpretation.csv",
+    "Tables/stage06_simulation_summary.csv",
+    "Models/stage06_npde_spec.yml",
+    "output_manifest.csv"
+  )
+
+
+  complete <- vapply(
+    runs,
+    function(run_dir) {
+
+      all(
+        file.exists(
+          file.path(
+            run_dir,
+            required_relative
+          )
+        )
+      )
+    },
+    logical(1)
+  )
+
+  runs <- runs[
+    complete
+  ]
+
+  if (!length(runs)) {
+    return(NULL)
+  }
+
+
+  run_info <- lapply(
+    runs,
+    function(run_dir) {
+
+      interpretation_path <- file.path(
+        run_dir,
+        "Tables",
+        "stage06_npde_interpretation.csv"
+      )
+
+      interpretation <- tryCatch(
+        utils::read.csv(
+          interpretation_path,
+          stringsAsFactors = FALSE,
+          check.names = FALSE
+        ),
+        error = function(e) NULL
+      )
+
+      if (
+        is.null(interpretation) ||
+        !nrow(interpretation) ||
+        !all(
+          c(
+            "item",
+            "result"
+          ) %in%
+          names(interpretation)
+        )
+      ) {
+
+        return(
+          data.frame(
+            run_dir = run_dir,
+            n_sim = NA_integer_,
+            status = NA_character_,
+            eligible = FALSE,
+            stringsAsFactors = FALSE
+          )
+        )
+      }
+
+
+      get_value <- function(key) {
+
+        idx <- which(
+          interpretation$item ==
+            key
+        )
+
+        if (!length(idx)) {
+          return(NA_character_)
+        }
+
+        as.character(
+          interpretation$result[
+            idx[1]
+          ]
+        )
+      }
+
+
+      n_sim <- suppressWarnings(
+        as.integer(
+          get_value(
+            "n_simulations"
+          )
+        )
+      )
+
+      status <- get_value(
+        "overall_npde_qualification"
+      )
+
+
+      data.frame(
+        run_dir = run_dir,
+        n_sim = n_sim,
+        status = status,
+        eligible =
+          is.finite(n_sim) &&
+          n_sim >=
+            as.integer(
+              minimum_qualification_simulations
+            ),
+        stringsAsFactors = FALSE
+      )
+    }
+  )
+
+
+  run_info <- do.call(
+    rbind,
+    run_info
+  )
+
+
+  eligible <- run_info[
+    run_info$eligible,
+    ,
+    drop = FALSE
+  ]
+
+  if (!nrow(eligible)) {
+
+    # Development runs may exist, but they are intentionally
+    # not restored as formal NPDE qualification results.
+    return(NULL)
+  }
+
+
+  mtimes <- file.info(
+    eligible$run_dir
+  )$mtime
+
+  selected_idx <- order(
+    mtimes,
+    decreasing = TRUE
+  )[1]
+
+  run_dir <- eligible$run_dir[
+    selected_idx
+  ]
+
+  n_sim <- eligible$n_sim[
+    selected_idx
+  ]
+
+  overall_status <- eligible$status[
+    selected_idx
+  ]
+
+
+  read_table <- function(name) {
+
+    utils::read.csv(
+      file.path(
+        run_dir,
+        "Tables",
+        name
+      ),
+      stringsAsFactors = FALSE,
+      check.names = FALSE
+    )
+  }
+
+
+  npde_summary <-
+    read_table(
+      "stage06_npde_summary.csv"
+    )
+
+  gof_tests <-
+    read_table(
+      "stage06_npde_gof_tests.csv"
+    )
+
+  trend_summary <-
+    read_table(
+      "stage06_npde_trend_summary.csv"
+    )
+
+  flags <-
+    read_table(
+      "stage06_npde_diagnostic_flags.csv"
+    )
+
+  interpretation <-
+    read_table(
+      "stage06_npde_interpretation.csv"
+    )
+
+  simulation_summary <-
+    read_table(
+      "stage06_simulation_summary.csv"
+    )
+
+
+  data_summary_path <- file.path(
+    run_dir,
+    "Tables",
+    "stage06_data_summary.csv"
+  )
+
+  data_summary <-
+    if (file.exists(data_summary_path)) {
+
+      utils::read.csv(
+        data_summary_path,
+        stringsAsFactors = FALSE,
+        check.names = FALSE
+      )
+
+    } else {
+
+      data.frame()
+    }
+
+
+  design_qc_path <- file.path(
+    run_dir,
+    "Tables",
+    "stage06_stage02_design_qc.csv"
+  )
+
+  design_qc <-
+    if (file.exists(design_qc_path)) {
+
+      utils::read.csv(
+        design_qc_path,
+        stringsAsFactors = FALSE,
+        check.names = FALSE
+      )
+
+    } else {
+
+      data.frame()
+    }
+
+
+  parameters_path <- file.path(
+    run_dir,
+    "Tables",
+    "stage06_parameters.csv"
+  )
+
+  parameters <-
+    if (file.exists(parameters_path)) {
+
+      utils::read.csv(
+        parameters_path,
+        stringsAsFactors = FALSE,
+        check.names = FALSE
+      )
+
+    } else {
+
+      data.frame()
+    }
+
+
+  spec <-
+    yaml::read_yaml(
+      file.path(
+        run_dir,
+        "Models",
+        "stage06_npde_spec.yml"
+      )
+    )
+
+
+  selected_candidate <-
+    if (
+      !is.null(
+        spec$selected_stage02_candidate
+      )
+    ) {
+
+      as.character(
+        spec$selected_stage02_candidate
+      )
+
+    } else {
+
+      NA_character_
+    }
+
+
+  seed <-
+    if (
+      !is.null(
+        spec$simulation$seed
+      )
+    ) {
+
+      as.integer(
+        spec$simulation$seed
+      )
+
+    } else {
+
+      NA_integer_
+    }
+
+
+  n_flags <-
+    if (
+      "flag_for_review" %in%
+      names(flags)
+    ) {
+
+      values <-
+        flags$flag_for_review
+
+      if (is.logical(values)) {
+
+        sum(
+          values,
+          na.rm = TRUE
+        )
+
+      } else {
+
+        sum(
+          toupper(
+            as.character(
+              values
+            )
+          ) %in%
+            c(
+              "TRUE",
+              "T",
+              "1"
+            ),
+          na.rm = TRUE
+        )
+      }
+
+    } else {
+
+      NA_integer_
+    }
+
+
+  overall_pass <-
+    identical(
+      toupper(
+        as.character(
+          overall_status
+        )
+      ),
+      "PASS"
+    )
+
+
+  stale <- FALSE
+
+  if (!is.null(stage02_state)) {
+
+    stale <-
+      isTRUE(
+        stage02_state$stale
+      ) ||
+      !.cp_restore_run_after(
+        run_dir,
+        stage02_state$output_dir
+      )
+  }
+
+
+  figure_candidates <- c(
+    distribution =
+      file.path(
+        run_dir,
+        "Figures",
+        "stage06_npde_distribution.png"
+      ),
+
+    qq =
+      file.path(
+        run_dir,
+        "Figures",
+        "stage06_npde_qq.png"
+      ),
+
+    time =
+      file.path(
+        run_dir,
+        "Figures",
+        "stage06_npde_vs_time.png"
+      ),
+
+    prediction =
+      file.path(
+        run_dir,
+        "Figures",
+        "stage06_npde_vs_prediction.png"
+      )
+  )
+
+
+  figure_paths <-
+    figure_candidates[
+      file.exists(
+        figure_candidates
+      )
+    ]
+
+
+  list(
+
+    selected_candidate =
+      selected_candidate,
+
+    n_sim =
+      as.integer(
+        n_sim
+      ),
+
+    seed =
+      seed,
+
+    qualification_minimum_simulations =
+      as.integer(
+        minimum_qualification_simulations
+      ),
+
+    qualification_eligible =
+      TRUE,
+
+    data_summary =
+      data_summary,
+
+    design_qc =
+      design_qc,
+
+    parameters =
+      parameters,
+
+    simulation_summary =
+      simulation_summary,
+
+    npde_summary =
+      npde_summary,
+
+    gof_tests =
+      gof_tests,
+
+    trend_summary =
+      trend_summary,
+
+    flags =
+      flags,
+
+    interpretation =
+      interpretation,
+
+    n_flags =
+      n_flags,
+
+    overall_pass =
+      overall_pass,
+
+    overall_status =
+      overall_status,
+
+    figure_paths =
+      figure_paths,
+
+    output_dir =
+      run_dir,
+
+    worker_log =
+      NA_character_,
+
+    restored =
+      TRUE,
+
+    stale =
+      stale
+  )
+}
+
+
 .cp_restore_classical_project_state <- function(
     app_root,
     project_name) {
@@ -2348,7 +2887,8 @@
         stage02 = NULL,
         stage03 = NULL,
         stage04 = NULL,
-        stage05 = NULL
+        stage05 = NULL,
+        stage06 = NULL
       )
     )
   }
@@ -2410,12 +2950,23 @@
         stage04
     )
 
+  stage06 <-
+    .cp_restore_stage06(
+      app_root,
+      project_name,
+      stage02_state =
+        stage02,
+      minimum_qualification_simulations =
+        200L
+    )
+
   list(
     stage01 = stage01,
     stage02 = stage02,
     stage03 = stage03,
     stage04 = stage04,
-    stage05 = stage05
+    stage05 = stage05,
+    stage06 = stage06
   )
 }
 
@@ -3885,12 +4436,266 @@ classical_poppk_ui <- function(id) {
 
       shiny::tabPanel(
         "06 NPDE",
+
         shiny::br(),
+
         shiny::div(
           class = "section-card",
-          shiny::h4("06 NPDE"),
+
+          shiny::h4(
+            "06 NPDE"
+          ),
+
           shiny::p(
-            "Backend integration pending."
+            paste(
+              "Evaluate the selected Classical PopPK model using",
+              "normalized prediction distribution errors (NPDE)."
+            )
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Primary analysis uses ties = FALSE with Cholesky",
+              "decorrelation. ties = TRUE is retained as a",
+              "sensitivity analysis. No model refitting is performed."
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Selected Model"
+              ),
+
+              shiny::uiOutput(
+                ns("stage06_selected_input")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "Stage 06 Execution"
+              ),
+
+              shiny::selectInput(
+                ns("stage06_n_sim"),
+                "Simulation replicates",
+                choices = c(
+                  "20 — Development" = "20",
+                  "100 — Intermediate" = "100",
+                  "200 — Qualification" = "200"
+                ),
+                selected = "200"
+              ),
+
+              shiny::numericInput(
+                ns("stage06_seed"),
+                "Random seed",
+                value = 20260816,
+                min = 1,
+                step = 1
+              ),
+
+              shiny::actionButton(
+                ns("stage06_run"),
+                "Run Stage 06 NPDE",
+                class = "btn-primary"
+              ),
+
+              shiny::br(),
+              shiny::br(),
+
+              shiny::verbatimTextOutput(
+                ns("stage06_status")
+              )
+            )
+          )
+        ),
+
+
+        shiny::uiOutput(
+          ns("stage06_assessment")
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "A. Primary and Sensitivity NPDE Summary"
+          ),
+
+          shiny::p(
+            class = "subtle",
+            paste(
+              "Primary ties = FALSE drives qualification.",
+              "ties = TRUE is shown as a sensitivity analysis."
+            )
+          ),
+
+          DT::DTOutput(
+            ns("stage06_npde_summary")
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "B. Diagnostic Review Checks"
+              ),
+
+              DT::DTOutput(
+                ns("stage06_flags")
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "C. NPDE Trend Assessment"
+              ),
+
+              DT::DTOutput(
+                ns("stage06_trends")
+              )
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "NPDE Distribution"
+              ),
+
+              shiny::imageOutput(
+                ns("stage06_distribution_plot"),
+                width = "100%",
+                height = "320px"
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "NPDE QQ Plot"
+              ),
+
+              shiny::imageOutput(
+                ns("stage06_qq_plot"),
+                width = "100%",
+                height = "320px"
+              )
+            )
+          )
+        ),
+
+
+        shiny::fluidRow(
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "NPDE vs Time"
+              ),
+
+              shiny::imageOutput(
+                ns("stage06_time_plot"),
+                width = "100%",
+                height = "320px"
+              )
+            )
+          ),
+
+
+          shiny::column(
+            6,
+
+            shiny::div(
+              class = "section-card",
+
+              shiny::h4(
+                "NPDE vs Prediction"
+              ),
+
+              shiny::imageOutput(
+                ns("stage06_prediction_plot"),
+                width = "100%",
+                height = "320px"
+              )
+            )
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "D. Simulation / Provenance"
+          ),
+
+          shiny::uiOutput(
+            ns("stage06_provenance")
+          )
+        ),
+
+
+        shiny::div(
+          class = "section-card",
+
+          shiny::h4(
+            "Saved Stage 06 Run"
+          ),
+
+          shiny::verbatimTextOutput(
+            ns("stage06_output_path")
           )
         )
       ),
@@ -4377,6 +5182,25 @@ classical_poppk_server <- function(
 
 
       # ======================================================
+      # Stage 06 — NPDE Qualification
+      # ======================================================
+
+      stage06_result <-
+        shiny::reactiveVal(
+          NULL
+        )
+
+
+      stage06_status <-
+        shiny::reactiveVal(
+          paste(
+            "READY — Stage 06 will evaluate the latest",
+            "selected Stage 02 model using NPDE."
+          )
+        )
+
+
+      # ======================================================
       # Persistent Classical project state
       # ======================================================
 
@@ -4464,6 +5288,10 @@ classical_poppk_server <- function(
 
         stage05_result(
           restored$stage05
+        )
+
+        stage06_result(
+          restored$stage06
         )
 
 
@@ -4661,6 +5489,45 @@ classical_poppk_server <- function(
         }
 
 
+        if (!is.null(restored$stage06)) {
+
+          if (isTRUE(restored$stage06$stale)) {
+
+            stage06_status(
+              paste(
+                "RESTORED — saved Stage 06 NPDE qualification",
+                "predates the latest Stage 02 model and is marked STALE."
+              )
+            )
+
+          } else {
+
+            stage06_status(
+              paste0(
+                "RESTORED — ",
+                basename(
+                  restored$stage06$output_dir
+                ),
+                " — ",
+                restored$stage06$n_sim,
+                " simulations — NPDE qualification ",
+                restored$stage06$overall_status,
+                ". No rerun required."
+              )
+            )
+          }
+
+        } else {
+
+          stage06_status(
+            paste(
+              "READY — no qualification-eligible Stage 06 run found.",
+              "A formal qualification run requires at least 200 simulations."
+            )
+          )
+        }
+
+
         if (isTRUE(show_notification)) {
 
           n_restored <-
@@ -4832,7 +5699,36 @@ classical_poppk_server <- function(
                 "REVIEW"
               },
 
-              "NOT RUN",
+              if (
+                is.null(
+                  stage06_result()
+                )
+              ) {
+                "NOT RUN"
+
+              } else if (
+                isTRUE(
+                  stage06_result()$stale
+                )
+              ) {
+                "REVIEW"
+
+              } else if (
+                stage06_result()$n_sim < 200
+              ) {
+                "DEVELOPMENT"
+
+              } else if (
+                isTRUE(
+                  stage06_result()$overall_pass
+                )
+              ) {
+                "PASS"
+
+              } else {
+                "REVIEW"
+              },
+
               "NOT RUN",
               "NOT RUN"
             ),
@@ -5812,6 +6708,774 @@ classical_poppk_server <- function(
             error = function(e) {
 
               stage05_status(
+                paste0(
+                  "ERROR\n",
+                  conditionMessage(e)
+                )
+              )
+
+
+              shiny::showNotification(
+                conditionMessage(e),
+                type = "error",
+                duration = NULL
+              )
+            }
+          )
+        }
+      )
+
+
+      # ======================================================
+      # Stage 06 — NPDE Qualification
+      # ======================================================
+
+      output$stage06_selected_input <-
+        shiny::renderUI({
+
+          project_name <-
+            project_name_reactive()
+
+
+          selected <-
+            .cp_stage03_latest_selected_model(
+              app_root,
+              project_name
+            )
+
+
+          if (
+            is.null(selected) ||
+            !nrow(selected)
+          ) {
+
+            return(
+              shiny::p(
+                class = "status-review",
+                "Complete Stage 02 before running NPDE."
+              )
+            )
+          }
+
+
+          shiny::tagList(
+
+            shiny::h4(
+              selected$candidate_id[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("IIV: "),
+              selected$iiv_structure[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("RUV: "),
+              selected$residual_error[1]
+            ),
+
+            shiny::p(
+              shiny::tags$b("BIC: "),
+              round(
+                selected$BIC[1],
+                3
+              )
+            ),
+
+            shiny::p(
+              class = "subtle",
+              paste0(
+                "Source: ",
+                selected$stage02_run_dir[1]
+              )
+            )
+          )
+        })
+
+
+      output$stage06_status <-
+        shiny::renderText(
+          stage06_status()
+        )
+
+
+      output$stage06_assessment <-
+        shiny::renderUI({
+
+          x <- stage06_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          qualification_run <-
+            isTRUE(
+              as.integer(
+                x$n_sim
+              ) >= 200L
+            )
+
+
+          if (isTRUE(x$stale)) {
+
+            title <-
+              "NPDE Qualification — STALE"
+
+            css_class <-
+              "status-review"
+
+            detail <-
+              paste(
+                "The saved NPDE result predates the latest",
+                "selected Stage 02 model."
+              )
+
+          } else if (!qualification_run) {
+
+            title <-
+              "DEVELOPMENT RUN — NOT FORMAL QUALIFICATION"
+
+            css_class <-
+              "status-review"
+
+            detail <-
+              paste0(
+                x$n_sim,
+                " simulations were used. Formal Stage 06 ",
+                "qualification requires at least 200 simulations."
+              )
+
+          } else if (isTRUE(x$overall_pass)) {
+
+            title <-
+              "NPDE QUALIFICATION — PASS"
+
+            css_class <-
+              "status-pass"
+
+            detail <-
+              paste(
+                "All project-specific primary NPDE review",
+                "criteria were satisfied."
+              )
+
+          } else {
+
+            title <-
+              "NPDE QUALIFICATION — REVIEW"
+
+            css_class <-
+              "status-review"
+
+            detail <-
+              paste(
+                "One or more project-specific primary NPDE",
+                "review criteria require scientist assessment."
+              )
+          }
+
+
+          shiny::div(
+            class = "section-card",
+
+            shiny::h4(
+              "NPDE Qualification Assessment"
+            ),
+
+            shiny::h3(
+              class = css_class,
+              title
+            ),
+
+            shiny::p(
+              detail
+            ),
+
+            shiny::p(
+              class = "subtle",
+              paste(
+                "Diagnostic thresholds shown here are",
+                "project-specific interpretation rules and",
+                "are not presented as universal regulatory criteria."
+              )
+            )
+          )
+        })
+
+
+      output$stage06_npde_summary <-
+        DT::renderDT({
+
+          x <- stage06_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          tab <- x$npde_summary
+
+
+          numeric_cols <-
+            names(tab)[
+              vapply(
+                tab,
+                is.numeric,
+                logical(1)
+              )
+            ]
+
+
+          for (nm in numeric_cols) {
+
+            tab[[nm]] <-
+              round(
+                tab[[nm]],
+                4
+              )
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage06_flags <-
+        DT::renderDT({
+
+          x <- stage06_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          tab <- x$flags
+
+
+          if (
+            "flag_for_review" %in%
+            names(tab)
+          ) {
+
+            values <-
+              tab$flag_for_review
+
+            if (!is.logical(values)) {
+
+              values <-
+                toupper(
+                  as.character(
+                    values
+                  )
+                ) %in%
+                c(
+                  "TRUE",
+                  "T",
+                  "1"
+                )
+            }
+
+            tab$status <-
+              ifelse(
+                values,
+                "REVIEW",
+                "PASS"
+              )
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE,
+              scrollX = TRUE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage06_trends <-
+        DT::renderDT({
+
+          x <- stage06_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          tab <- x$trend_summary
+
+
+          numeric_cols <-
+            names(tab)[
+              vapply(
+                tab,
+                is.numeric,
+                logical(1)
+              )
+            ]
+
+
+          for (nm in numeric_cols) {
+
+            tab[[nm]] <-
+              round(
+                tab[[nm]],
+                4
+              )
+          }
+
+
+          DT::datatable(
+            tab,
+            rownames = FALSE,
+            options = list(
+              paging = FALSE,
+              searching = FALSE,
+              info = FALSE
+            ),
+            class = "compact stripe hover"
+          )
+        })
+
+
+      output$stage06_provenance <-
+        shiny::renderUI({
+
+          x <- stage06_result()
+
+          if (is.null(x)) {
+            return(NULL)
+          }
+
+
+          sim <-
+            x$simulation_summary
+
+
+          n_rows <-
+            if (
+              nrow(sim) &&
+              "n_simulated_rows" %in%
+              names(sim)
+            ) {
+              sim$n_simulated_rows[1]
+            } else {
+              NA
+            }
+
+
+          finite_rows <-
+            if (
+              nrow(sim) &&
+              "finite_dv_simulated_rows" %in%
+              names(sim)
+            ) {
+              sim$finite_dv_simulated_rows[1]
+            } else {
+              NA
+            }
+
+
+          shiny::tagList(
+
+            shiny::p(
+              shiny::tags$b("Selected Stage 02 model: "),
+              x$selected_candidate
+            ),
+
+            shiny::p(
+              shiny::tags$b("Simulation replicates: "),
+              x$n_sim
+            ),
+
+            shiny::p(
+              shiny::tags$b("Random seed: "),
+              x$seed
+            ),
+
+            shiny::p(
+              shiny::tags$b("Simulated observation rows: "),
+              n_rows
+            ),
+
+            shiny::p(
+              shiny::tags$b("Finite simulated DV rows: "),
+              finite_rows
+            ),
+
+            shiny::p(
+              shiny::tags$b("Primary ties handling: "),
+              "FALSE"
+            ),
+
+            shiny::p(
+              shiny::tags$b("Sensitivity ties handling: "),
+              "TRUE"
+            ),
+
+            shiny::p(
+              shiny::tags$b("Decorrelation: "),
+              "Cholesky"
+            )
+          )
+        })
+
+
+      .cp_stage06_saved_image <- function(
+          filename) {
+
+        shiny::renderImage({
+
+          x <- stage06_result()
+
+          shiny::req(
+            !is.null(x)
+          )
+
+
+          path <- file.path(
+            x$output_dir,
+            "Figures",
+            filename
+          )
+
+
+          shiny::req(
+            file.exists(path)
+          )
+
+
+          list(
+            src =
+              normalizePath(
+                path,
+                winslash = "/",
+                mustWork = TRUE
+              ),
+
+            contentType =
+              "image/png",
+
+            width =
+              430,
+
+            alt =
+              filename
+          )
+
+        }, deleteFile = FALSE)
+      }
+
+
+      output$stage06_distribution_plot <-
+        .cp_stage06_saved_image(
+          "stage06_npde_distribution.png"
+        )
+
+
+      output$stage06_qq_plot <-
+        .cp_stage06_saved_image(
+          "stage06_npde_qq.png"
+        )
+
+
+      output$stage06_time_plot <-
+        .cp_stage06_saved_image(
+          "stage06_npde_vs_time.png"
+        )
+
+
+      output$stage06_prediction_plot <-
+        .cp_stage06_saved_image(
+          "stage06_npde_vs_prediction.png"
+        )
+
+
+      output$stage06_output_path <-
+        shiny::renderText({
+
+          x <- stage06_result()
+
+
+          if (is.null(x)) {
+
+            return(
+              paste(
+                "No qualification-eligible Stage 06",
+                "run found for this project."
+              )
+            )
+          }
+
+
+          worker_log <-
+            if (
+              !is.null(x$worker_log) &&
+              length(x$worker_log) &&
+              !is.na(x$worker_log)
+            ) {
+              x$worker_log
+            } else {
+              "No worker log recorded for this saved run."
+            }
+
+
+          paste(
+
+            paste0(
+              "NPDE qualification: ",
+              x$overall_status
+            ),
+
+            paste0(
+              "Simulation replicates: ",
+              x$n_sim
+            ),
+
+            paste0(
+              "Run directory: ",
+              x$output_dir
+            ),
+
+            paste0(
+              "Worker log: ",
+              worker_log
+            ),
+
+            sep = "\n"
+          )
+        })
+
+
+      shiny::observeEvent(
+        input$stage06_run,
+        {
+
+          project_name <-
+            project_name_reactive()
+
+
+          dataset_name <-
+            dataset_name_reactive()
+
+
+          selected <-
+            .cp_stage03_latest_selected_model(
+              app_root,
+              project_name
+            )
+
+
+          n_sim <-
+            as.integer(
+              input$stage06_n_sim
+            )
+
+
+          seed <-
+            as.integer(
+              input$stage06_seed
+            )
+
+
+          shiny::validate(
+
+            shiny::need(
+              !is.null(project_name) &&
+              length(project_name) &&
+              nzchar(
+                as.character(
+                  project_name
+                )
+              ),
+              "Enter or open a working project first."
+            ),
+
+            shiny::need(
+              !is.null(selected) &&
+              nrow(selected) > 0,
+              "Complete Stage 02 before running Stage 06."
+            ),
+
+            shiny::need(
+              is.finite(n_sim) &&
+              n_sim >= 2,
+              "Simulation replicate count must be at least 2."
+            ),
+
+            shiny::need(
+              is.finite(seed),
+              "Enter a valid random seed."
+            )
+          )
+
+
+          stage06_result(
+            NULL
+          )
+
+
+          stage06_status(
+            paste0(
+              "RUNNING — ",
+              n_sim,
+              " NPDE simulation replicates in an isolated R worker."
+            )
+          )
+
+
+          tryCatch(
+            {
+
+              result <-
+                shiny::withProgress(
+
+                  message =
+                    "Running Stage 06 NPDE",
+
+                  detail =
+                    paste0(
+                      n_sim,
+                      " simulation replicates"
+                    ),
+
+                  value = 0,
+                  {
+
+                    shiny::incProgress(
+                      0.1,
+                      detail =
+                        "Launching isolated NPDE worker"
+                    )
+
+
+                    result <-
+                      .cp_run_stage06_isolated(
+
+                        app_root =
+                          app_root,
+
+                        project_name =
+                          project_name,
+
+                        dataset_name =
+                          if (
+                            is.null(dataset_name) ||
+                            !length(dataset_name)
+                          ) {
+                            "Unknown dataset"
+                          } else {
+                            as.character(
+                              dataset_name
+                            )
+                          },
+
+                        n_sim =
+                          n_sim,
+
+                        seed =
+                          seed
+                      )
+
+
+                    shiny::incProgress(
+                      0.9,
+                      detail =
+                        "Stage 06 artifacts saved"
+                    )
+
+
+                    result
+                  }
+                )
+
+
+              stage06_result(
+                result
+              )
+
+
+              if (
+                result$n_sim >= 200
+              ) {
+
+                stage06_status(
+                  paste0(
+                    "COMPLETE — NPDE qualification ",
+                    result$overall_status,
+                    "\n",
+                    basename(
+                      result$output_dir
+                    )
+                  )
+                )
+
+              } else {
+
+                stage06_status(
+                  paste0(
+                    "COMPLETE — DEVELOPMENT RUN ONLY — ",
+                    result$n_sim,
+                    " simulations.\n",
+                    basename(
+                      result$output_dir
+                    )
+                  )
+                )
+              }
+
+
+              shiny::showNotification(
+                if (
+                  result$n_sim >= 200
+                ) {
+                  paste0(
+                    "Stage 06 NPDE qualification: ",
+                    result$overall_status
+                  )
+                } else {
+                  paste0(
+                    "Stage 06 development run complete: ",
+                    result$n_sim,
+                    " simulations."
+                  )
+                },
+                type =
+                  if (
+                    result$n_sim >= 200 &&
+                    !isTRUE(
+                      result$overall_pass
+                    )
+                  ) {
+                    "warning"
+                  } else {
+                    "message"
+                  },
+                duration = 7
+              )
+
+            },
+            error = function(e) {
+
+              stage06_status(
                 paste0(
                   "ERROR\n",
                   conditionMessage(e)
@@ -9706,6 +11370,250 @@ classical_poppk_stage01_smoke <- function() {
     winslash = "/",
     mustWork = TRUE
   )
+
+  result
+}
+
+
+# ============================================================
+# ISOLATED STAGE 06 EXECUTION
+# NPDE Qualification
+# ============================================================
+
+.cp_run_stage06_isolated <- function(
+    app_root,
+    project_name,
+    dataset_name,
+    n_sim = 200,
+    seed = 20260816) {
+
+  worker_path <- file.path(
+    app_root,
+    "scripts",
+    "classical_stage06_worker.R"
+  )
+
+  backend_path <- file.path(
+    app_root,
+    "R",
+    "classical_stage06_backend.R"
+  )
+
+  module_path <- file.path(
+    app_root,
+    "R",
+    "classical_poppk.R"
+  )
+
+  required_files <- c(
+    worker_path,
+    backend_path,
+    module_path
+  )
+
+  missing <- required_files[
+    !file.exists(required_files)
+  ]
+
+  if (length(missing)) {
+    stop(
+      paste(
+        "Required Stage 06 file(s) missing:",
+        paste(
+          missing,
+          collapse = "; "
+        )
+      )
+    )
+  }
+
+
+  project_slug <- .cp_slug(
+    project_name
+  )
+
+  log_dir <- file.path(
+    app_root,
+    "projects",
+    project_slug,
+    "classical_poppk",
+    "06_NPDE",
+    "Logs"
+  )
+
+  dir.create(
+    log_dir,
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
+
+
+  stamp <- format(
+    Sys.time(),
+    "%Y%m%d_%H%M%S"
+  )
+
+  log_path <- file.path(
+    log_dir,
+    paste0(
+      "stage06_worker_",
+      stamp,
+      ".log"
+    )
+  )
+
+
+  request_path <- tempfile(
+    pattern = "stage06_request_",
+    fileext = ".rds"
+  )
+
+  result_path <- tempfile(
+    pattern = "stage06_result_",
+    fileext = ".rds"
+  )
+
+
+  on.exit(
+    unlink(
+      c(
+        request_path,
+        result_path
+      )
+    ),
+    add = TRUE
+  )
+
+
+  request <- list(
+
+    module_path =
+      normalizePath(
+        module_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    stage06_backend_path =
+      normalizePath(
+        backend_path,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    app_root =
+      normalizePath(
+        app_root,
+        winslash = "/",
+        mustWork = TRUE
+      ),
+
+    project_name =
+      project_name,
+
+    dataset_name =
+      dataset_name,
+
+    n_sim =
+      as.integer(
+        n_sim
+      ),
+
+    seed =
+      as.integer(
+        seed
+      )
+  )
+
+
+  saveRDS(
+    request,
+    request_path
+  )
+
+
+  rscript <- Sys.which(
+    "Rscript"
+  )
+
+  if (!nzchar(rscript)) {
+    stop(
+      "Rscript executable could not be located."
+    )
+  }
+
+
+  status <- system2(
+
+    command =
+      rscript,
+
+    args = c(
+      "--vanilla",
+      worker_path,
+      request_path,
+      result_path
+    ),
+
+    stdout =
+      log_path,
+
+    stderr =
+      log_path
+  )
+
+
+  if (
+    !identical(
+      as.integer(status),
+      0L
+    ) ||
+    !file.exists(result_path)
+  ) {
+
+    log_text <- character()
+
+    if (file.exists(log_path)) {
+
+      log_text <- readLines(
+        log_path,
+        warn = FALSE
+      )
+
+      log_text <- tail(
+        log_text,
+        100
+      )
+    }
+
+    stop(
+      paste(
+        c(
+          "Isolated Stage 06 worker failed.",
+          paste0(
+            "Log: ",
+            log_path
+          ),
+          "",
+          log_text
+        ),
+        collapse = "\n"
+      )
+    )
+  }
+
+
+  result <- readRDS(
+    result_path
+  )
+
+
+  result$worker_log <- normalizePath(
+    log_path,
+    winslash = "/",
+    mustWork = TRUE
+  )
+
 
   result
 }
