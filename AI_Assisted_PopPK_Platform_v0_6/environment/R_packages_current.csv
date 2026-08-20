@@ -1,0 +1,10 @@
+"Package","Installed","Version"
+"shiny",TRUE,"1.14.0"
+"DT",TRUE,"0.34.0"
+"yaml",TRUE,"2.3.12"
+"ggplot2",TRUE,"4.0.3"
+"base64enc",TRUE,"0.1.6"
+"zip",FALSE,NA
+"rxode2",TRUE,"5.1.2"
+"nlmixr2est",TRUE,"6.0.1"
+"npde",TRUE,"3.5"

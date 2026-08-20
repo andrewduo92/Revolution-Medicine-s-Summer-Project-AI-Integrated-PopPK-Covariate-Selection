@@ -1,0 +1,23 @@
+LONGITUDINAL PopPK VALIDATION COHORT STATUS
+
+Status: PASS
+
+Scenarios:
+- Reference
+- High IIV
+- Linear Dependence
+- Low Frequency
+- Nonlinear XOR
+- Reduced N50
+
+QA:
+- Expected subject counts confirmed
+- Expected dose record counts confirmed
+- Expected observation counts confirmed
+- No missing observation DV values
+- ETA_CL excluded from fitting datasets
+- ETA_VC excluded from fitting datasets
+- ETA_SOURCE excluded from fitting datasets
+- Subject-level truth files complete
+
+Frozen: 2026-08-13

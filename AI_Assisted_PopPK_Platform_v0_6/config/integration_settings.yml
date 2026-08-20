@@ -1,0 +1,16 @@
+version: '0.5'
+classical:
+  bootstrap_replicates: 100
+  bootstrap_choices:
+  - 100
+  - 200
+  - 500
+  - 1000
+  npde:
+    status: PLANNED
+    note: Develop classical NPDE so final classical-vs-AI qualification can use symmetric NPDE evidence.
+ai:
+  sgnn_version: 3.0.1
+  validated_project: oral_ai_validation
+  bootstrap_replicates_reference: 500
+scientific_rule: ML finds patterns -> Consensus prioritizes -> nlmixr2 formally tests -> Scientist decides
