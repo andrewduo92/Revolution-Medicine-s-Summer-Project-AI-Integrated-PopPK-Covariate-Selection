@@ -1458,102 +1458,207 @@ comparison_reporting_v05_ui <- function(id) {
       # ======================================================
 
       shiny::tabPanel(
+
         "AI-Informed",
 
         shiny::br(),
 
-        shiny::div(
-          class = "section-card",
+        shiny::h3(
+          "AI-Informed Analysis"
+        ),
 
-          shiny::h4(
-            "AI-Informed Model"
+        shiny::p(
+          paste(
+            "Read-only presentation of the completed AI09",
+            "evidence synthesis, scientist-selected NLME outcome,",
+            "and AI08 qualification result.",
+            "No models are fitted from this reporting workspace."
+          )
+        ),
+
+        shiny::wellPanel(
+
+          shiny::tags$b(
+            "Final AI Method Comparison"
           ),
 
-          shiny::p(
-            class = "subtle",
+          shiny::tags$br(),
+
+          shiny::tags$span(
             paste(
-              "AI evidence prioritizes candidate relationships;",
-              "the scientist specifies the tested model;",
-              "nlmixr2 performs formal fitting;",
-              "and AI08 independently qualifies the result."
+              "The AI workflow compares XGBoost, XGBoost + SHAP,",
+              "and SGNN V3 evidence before scientist-directed",
+              "formal NLME testing and qualification."
             )
           ),
 
-          shiny::uiOutput(
-            ns("ai_source_status")
-          )
-        ),
+          shiny::tags$br(),
 
-
-        shiny::div(
-          class = "section-card",
-
-          shiny::h4(
-            "Three-Model Comparison"
-          ),
-
-          DT::DTOutput(
-            ns("ai_three_model")
-          )
-        ),
-
-
-        shiny::div(
-          class = "section-card",
-
-          shiny::h4(
-            "Covariate Effect Comparison"
-          ),
-
-          DT::DTOutput(
-            ns("ai_effects")
-          )
-        ),
-
-
-        shiny::div(
-          class = "section-card",
-
-          shiny::h4(
-            "Formal AI Qualification"
-          ),
-
-          DT::DTOutput(
-            ns("ai_qualification")
-          )
-        ),
-
-
-        shiny::div(
-          class = "section-card",
-
-          shiny::h4(
-            "Final Scientist Decision"
-          ),
-
-          DT::DTOutput(
-            ns("ai_decision")
-          )
-        ),
-
-
-        shiny::div(
-          class = "section-card",
-
-          shiny::h4(
-            "Novel AI-Discovered Relationship"
-          ),
-
-          shiny::p(
-            class = "subtle",
+          shiny::tags$span(
             paste(
-              "When available, this reports the direct",
-              "drop-one test for the additional AI relationship."
+              "XGBoost and SHAP represent the same tree-model",
+              "evidence family. SGNN V3 provides an independent",
+              "neural evidence stream."
+            )
+          )
+        ),
+
+        shiny::uiOutput(
+          ns("cr_ai09_status")
+        ),
+
+        shiny::br(),
+
+        shiny::fluidRow(
+
+          shiny::column(
+
+            width = 4,
+
+            shiny::selectInput(
+              ns("cr_ai09_target"),
+              "Target",
+              choices =
+                c(
+                  "ETA_CL",
+                  "ETA_VC"
+                ),
+              selected =
+                "ETA_CL"
+            )
+          )
+        ),
+
+        shiny::hr(),
+
+        shiny::h4(
+          "AI Evidence Matrix"
+        ),
+
+        shiny::p(
+          paste(
+            "Ranks and magnitudes are method-specific.",
+            "XGBoost importance, SHAP magnitude, and SGNN",
+            "stability metrics should not be interpreted as",
+            "directly comparable numerical scales."
+          ),
+          class = "text-muted"
+        ),
+
+        shiny::tableOutput(
+          ns("cr_ai09_evidence_matrix")
+        ),
+
+        shiny::br(),
+
+        shiny::h4(
+          "Method-Specific Evidence"
+        ),
+
+        shiny::fluidRow(
+
+          shiny::column(
+
+            width = 4,
+
+            shiny::plotOutput(
+              ns("cr_ai09_xgb_plot"),
+              height = "470px"
             )
           ),
 
-          DT::DTOutput(
-            ns("ai_drop_one")
+          shiny::column(
+
+            width = 4,
+
+            shiny::plotOutput(
+              ns("cr_ai09_shap_plot"),
+              height = "470px"
+            )
+          ),
+
+          shiny::column(
+
+            width = 4,
+
+            shiny::plotOutput(
+              ns("cr_ai09_sgnn_plot"),
+              height = "470px"
+            )
+          )
+        ),
+
+        shiny::hr(),
+
+        shiny::h4(
+          "Scientist-Selected Relationships"
+        ),
+
+        shiny::p(
+          paste(
+            "These relationships were selected in AI06 for",
+            "formal NLME evaluation. Selection is a scientific",
+            "decision point and is not itself statistical proof."
+          )
+        ),
+
+        shiny::tableOutput(
+          ns("cr_ai09_selected_relationships")
+        ),
+
+        shiny::hr(),
+
+        shiny::h4(
+          "Frozen Final Model"
+        ),
+
+        shiny::tableOutput(
+          ns("cr_ai09_final_model")
+        ),
+
+        shiny::uiOutput(
+          ns("cr_ai09_final_interpretation")
+        ),
+
+        shiny::hr(),
+
+        shiny::h4(
+          "Evidence Provenance"
+        ),
+
+        shiny::tableOutput(
+          ns("cr_ai09_source_manifest")
+        ),
+
+        shiny::br(),
+
+        shiny::wellPanel(
+
+          shiny::tags$b(
+            "Scientific interpretation"
+          ),
+
+          shiny::tags$br(),
+
+          shiny::tags$span(
+            paste(
+              "Machine-learning methods identify and prioritize",
+              "candidate relationships. The scientist determines",
+              "which relationships enter formal testing.",
+              "nlmixr2 performs the NLME evaluation, and AI08",
+              "qualifies the frozen model."
+            )
+          ),
+
+          shiny::tags$br(),
+          shiny::tags$br(),
+
+          shiny::tags$span(
+            paste(
+              "Qualification of the frozen model does not imply",
+              "that unrun alternative AI07 models or unselected",
+              "relationships were inferior."
+            )
           )
         )
       ),
@@ -2289,6 +2394,1341 @@ comparison_reporting_v05_server <- function(
       # ------------------------------------------------------
       # AI
       # ------------------------------------------------------
+
+
+      # ======================================================
+      # Comparison / Reporting
+      # AI-Informed — read-only AI09 reporting mirror
+      #
+      # Source:
+      #   completed saved AI09 artifacts
+      #
+      # No ML execution.
+      # No NLME fitting.
+      # No qualification rerun.
+      # ======================================================
+
+
+      # ------------------------------------------------------
+      # Resolve the current AI09 reporting run
+      # ------------------------------------------------------
+
+      .cr_ai09_project_value <-
+        function() {
+
+          candidates <-
+            c(
+              "project_name",
+              "project_name_reactive",
+              "active_project",
+              "active_project_reactive"
+            )
+
+
+          for (nm in candidates) {
+
+            obj <-
+              get0(
+                nm,
+                inherits = TRUE
+              )
+
+
+            if (is.null(obj)) {
+              next
+            }
+
+
+            value <-
+              tryCatch(
+                {
+
+                  if (is.function(obj)) {
+                    obj()
+                  } else {
+                    obj
+                  }
+                },
+                error =
+                  function(e) NULL
+              )
+
+
+            if (
+              !is.null(value) &&
+              length(value) &&
+              nzchar(
+                trimws(
+                  as.character(
+                    value[1]
+                  )
+                )
+              )
+            ) {
+
+              return(
+                trimws(
+                  as.character(
+                    value[1]
+                  )
+                )
+              )
+            }
+          }
+
+
+          NA_character_
+        }
+
+
+      .cr_ai09_app_root <-
+        function() {
+
+          value <-
+            tryCatch(
+              get(
+                "app_root",
+                inherits = TRUE
+              ),
+              error =
+                function(e) NULL
+            )
+
+
+          if (
+            !is.null(value) &&
+            length(value) &&
+            dir.exists(
+              as.character(
+                value[1]
+              )
+            )
+          ) {
+
+            return(
+              normalizePath(
+                as.character(
+                  value[1]
+                ),
+                winslash = "/",
+                mustWork = TRUE
+              )
+            )
+          }
+
+
+          normalizePath(
+            ".",
+            winslash = "/",
+            mustWork = TRUE
+          )
+        }
+
+
+      .cr_ai09_latest_run <-
+        function() {
+
+          root <-
+            .cr_ai09_app_root()
+
+
+          project_value <-
+            .cr_ai09_project_value()
+
+
+          # --------------------------------------------------
+          # Preferred path:
+          # active project
+          # --------------------------------------------------
+
+          candidate_roots <-
+            character()
+
+
+          if (
+            !is.na(project_value) &&
+            nzchar(project_value)
+          ) {
+
+            direct <-
+              file.path(
+                root,
+                "projects",
+                project_value,
+                "ai_integration",
+                "09_Final_Comparison"
+              )
+
+
+            candidate_roots <-
+              c(
+                candidate_roots,
+                direct
+              )
+
+
+            if (
+              exists(
+                ".cp_slug",
+                mode = "function",
+                inherits = TRUE
+              )
+            ) {
+
+              slug_value <-
+                tryCatch(
+                  .cp_slug(
+                    project_value
+                  ),
+                  error =
+                    function(e) NA_character_
+                )
+
+
+              if (
+                !is.na(slug_value) &&
+                nzchar(slug_value)
+              ) {
+
+                candidate_roots <-
+                  c(
+                    candidate_roots,
+                    file.path(
+                      root,
+                      "projects",
+                      slug_value,
+                      "ai_integration",
+                      "09_Final_Comparison"
+                    )
+                  )
+              }
+            }
+          }
+
+
+          # --------------------------------------------------
+          # Portable fallback:
+          # scan project directories for new AI09 artifacts.
+          # --------------------------------------------------
+
+          projects_root <-
+            file.path(
+              root,
+              "projects"
+            )
+
+
+          if (dir.exists(projects_root)) {
+
+            projects <-
+              list.dirs(
+                projects_root,
+                full.names = TRUE,
+                recursive = FALSE
+              )
+
+
+            candidate_roots <-
+              c(
+                candidate_roots,
+                file.path(
+                  projects,
+                  "ai_integration",
+                  "09_Final_Comparison"
+                )
+              )
+          }
+
+
+          candidate_roots <-
+            unique(
+              candidate_roots[
+                dir.exists(
+                  candidate_roots
+                )
+              ]
+            )
+
+
+          if (!length(candidate_roots)) {
+            return(NULL)
+          }
+
+
+          runs <-
+            unlist(
+              lapply(
+                candidate_roots,
+                function(x) {
+
+                  list.dirs(
+                    x,
+                    full.names = TRUE,
+                    recursive = FALSE
+                  )
+                }
+              ),
+              use.names = FALSE
+            )
+
+
+          if (!length(runs)) {
+            return(NULL)
+          }
+
+
+          matrix_paths <-
+            file.path(
+              runs,
+              "Tables",
+              "ai09_ai_method_evidence_matrix.csv"
+            )
+
+
+          keep <-
+            file.exists(
+              matrix_paths
+            )
+
+
+          runs <-
+            runs[
+              keep
+            ]
+
+
+          matrix_paths <-
+            matrix_paths[
+              keep
+            ]
+
+
+          if (!length(runs)) {
+            return(NULL)
+          }
+
+
+          mtimes <-
+            file.info(
+              matrix_paths
+            )$mtime
+
+
+          runs[
+            which.max(
+              mtimes
+            )
+          ]
+        }
+
+
+      .cr_ai09_read <-
+        function(filename) {
+
+          run_dir <-
+            .cr_ai09_latest_run()
+
+
+          if (is.null(run_dir)) {
+            return(NULL)
+          }
+
+
+          path <-
+            file.path(
+              run_dir,
+              "Tables",
+              filename
+            )
+
+
+          if (!file.exists(path)) {
+            return(NULL)
+          }
+
+
+          tryCatch(
+            utils::read.csv(
+              path,
+              stringsAsFactors = FALSE,
+              check.names = FALSE
+            ),
+            error =
+              function(e) NULL
+          )
+        }
+
+
+      cr_ai09_matrix <-
+        shiny::reactive({
+
+          tab <-
+            .cr_ai09_read(
+              "ai09_ai_method_evidence_matrix.csv"
+            )
+
+
+          shiny::req(
+            !is.null(tab),
+            nrow(tab) > 0
+          )
+
+
+          tab
+        })
+
+
+      cr_ai09_target_data <-
+        shiny::reactive({
+
+          tab <-
+            cr_ai09_matrix()
+
+
+          shiny::req(
+            input$cr_ai09_target
+          )
+
+
+          tab[
+            tab$TARGET ==
+              input$cr_ai09_target,
+            ,
+            drop = FALSE
+          ]
+        })
+
+
+      # ------------------------------------------------------
+      # Status
+      # ------------------------------------------------------
+
+      output$cr_ai09_status <-
+        shiny::renderUI({
+
+          run_dir <-
+            .cr_ai09_latest_run()
+
+
+          if (is.null(run_dir)) {
+
+            return(
+              shiny::wellPanel(
+
+                shiny::tags$b(
+                  "AI09 reporting status: NOT AVAILABLE"
+                ),
+
+                shiny::tags$br(),
+
+                shiny::tags$span(
+                  paste(
+                    "A completed AI09 AI-method comparison",
+                    "could not be located."
+                  )
+                )
+              )
+            )
+          }
+
+
+          tab <-
+            .cr_ai09_read(
+              "ai09_ai_method_evidence_matrix.csv"
+            )
+
+
+          n_rows <-
+            if (
+              is.null(tab)
+            ) {
+              0L
+            } else {
+              nrow(tab)
+            }
+
+
+          shiny::wellPanel(
+
+            shiny::tags$b(
+              "AI09 reporting status: READY"
+            ),
+
+            shiny::tags$br(),
+
+            shiny::tags$span(
+              paste(
+                "Loaded",
+                n_rows,
+                "AI evidence relationships from",
+                basename(run_dir)
+              )
+            ),
+
+            shiny::tags$br(),
+
+            shiny::tags$small(
+              paste(
+                "This reporting tab reads the completed",
+                "AI09 artifacts directly and does not",
+                "rerun any analysis."
+              ),
+              class =
+                "text-muted"
+            )
+          )
+        })
+
+
+      # ------------------------------------------------------
+      # Evidence matrix
+      # ------------------------------------------------------
+
+      output$cr_ai09_evidence_matrix <-
+        shiny::renderTable({
+
+          tab <-
+            cr_ai09_target_data()
+
+
+          if (
+            "XGB_RANK" %in%
+              names(tab)
+          ) {
+
+            tab <-
+              tab[
+                order(
+                  suppressWarnings(
+                    as.numeric(
+                      tab$XGB_RANK
+                    )
+                  )
+                ),
+                ,
+                drop = FALSE
+              ]
+          }
+
+
+          numeric_cols <-
+            intersect(
+              c(
+                "XGB_IMPORTANCE",
+                "SHAP_MEAN_ABS",
+                "SGNN_POPULATION_SELECTION_FREQUENCY",
+                "SGNN_BEST_MEDIAN_RANK"
+              ),
+              names(tab)
+            )
+
+
+          for (nm in numeric_cols) {
+
+            tab[[nm]] <-
+              round(
+                suppressWarnings(
+                  as.numeric(
+                    tab[[nm]]
+                  )
+                ),
+                3
+              )
+          }
+
+
+          wanted <-
+            intersect(
+              c(
+                "SOURCE_COVARIATE",
+                "XGB_RANK",
+                "XGB_IMPORTANCE",
+                "SHAP_RANK",
+                "SHAP_MEAN_ABS",
+                "XGB_SHAP_TREE_EVIDENCE",
+                "SHAP_RELATIONSHIP",
+                "SGNN_EVIDENCE_CLASS",
+                "SGNN_POPULATION_SELECTION_FREQUENCY",
+                "SGNN_POPULATION_STABLE",
+                "SGNN_BEST_MEDIAN_RANK",
+                "AI05_CONSENSUS_CLASS",
+                "AI06_SELECTED",
+                "AI07_FINAL_MODEL_RELATIONSHIP"
+              ),
+              names(tab)
+            )
+
+
+          out <-
+            tab[
+              ,
+              wanted,
+              drop = FALSE
+            ]
+
+
+          labels <-
+            c(
+              SOURCE_COVARIATE =
+                "Covariate",
+
+              XGB_RANK =
+                "XGB Rank",
+
+              XGB_IMPORTANCE =
+                "XGB Importance",
+
+              SHAP_RANK =
+                "SHAP Rank",
+
+              SHAP_MEAN_ABS =
+                "Mean |SHAP|",
+
+              XGB_SHAP_TREE_EVIDENCE =
+                "XGB + SHAP",
+
+              SHAP_RELATIONSHIP =
+                "SHAP Relationship",
+
+              SGNN_EVIDENCE_CLASS =
+                "SGNN Evidence",
+
+              SGNN_POPULATION_SELECTION_FREQUENCY =
+                "SGNN Pop. Stability",
+
+              SGNN_POPULATION_STABLE =
+                "SGNN Stable",
+
+              SGNN_BEST_MEDIAN_RANK =
+                "SGNN Median Rank",
+
+              AI05_CONSENSUS_CLASS =
+                "Consensus",
+
+              AI06_SELECTED =
+                "Scientist Selected",
+
+              AI07_FINAL_MODEL_RELATIONSHIP =
+                "Frozen Model"
+            )
+
+
+          names(out) <-
+            unname(
+              labels[
+                wanted
+              ]
+            )
+
+
+          out
+        },
+        striped = TRUE,
+        bordered = TRUE,
+        spacing = "xs"
+        )
+
+
+      # ------------------------------------------------------
+      # XGBoost plot
+      # ------------------------------------------------------
+
+      output$cr_ai09_xgb_plot <-
+        shiny::renderPlot({
+
+          tab <-
+            cr_ai09_target_data()
+
+
+          tab$XGB_IMPORTANCE <-
+            suppressWarnings(
+              as.numeric(
+                tab$XGB_IMPORTANCE
+              )
+            )
+
+
+          tab <-
+            tab[
+              is.finite(
+                tab$XGB_IMPORTANCE
+              ),
+              ,
+              drop = FALSE
+            ]
+
+
+          shiny::req(
+            nrow(tab) > 0
+          )
+
+
+          tab <-
+            tab[
+              order(
+                tab$XGB_IMPORTANCE
+              ),
+              ,
+              drop = FALSE
+            ]
+
+
+          tab$SOURCE_COVARIATE <-
+            factor(
+              tab$SOURCE_COVARIATE,
+              levels =
+                tab$SOURCE_COVARIATE
+            )
+
+
+          ggplot2::ggplot(
+            tab,
+            ggplot2::aes(
+              x =
+                SOURCE_COVARIATE,
+              y =
+                XGB_IMPORTANCE
+            )
+          ) +
+            ggplot2::geom_col() +
+            ggplot2::coord_flip() +
+            ggplot2::labs(
+              title =
+                paste(
+                  input$cr_ai09_target,
+                  "— XGBoost"
+                ),
+              subtitle =
+                "Feature importance",
+              x =
+                NULL,
+              y =
+                "Importance"
+            ) +
+            ggplot2::theme_minimal()
+        })
+
+
+      # ------------------------------------------------------
+      # XGBoost + SHAP plot
+      # ------------------------------------------------------
+
+      output$cr_ai09_shap_plot <-
+        shiny::renderPlot({
+
+          tab <-
+            cr_ai09_target_data()
+
+
+          tab$SHAP_MEAN_ABS <-
+            suppressWarnings(
+              as.numeric(
+                tab$SHAP_MEAN_ABS
+              )
+            )
+
+
+          tab <-
+            tab[
+              is.finite(
+                tab$SHAP_MEAN_ABS
+              ),
+              ,
+              drop = FALSE
+            ]
+
+
+          shiny::req(
+            nrow(tab) > 0
+          )
+
+
+          tab <-
+            tab[
+              order(
+                tab$SHAP_MEAN_ABS
+              ),
+              ,
+              drop = FALSE
+            ]
+
+
+          tab$SOURCE_COVARIATE <-
+            factor(
+              tab$SOURCE_COVARIATE,
+              levels =
+                tab$SOURCE_COVARIATE
+            )
+
+
+          ggplot2::ggplot(
+            tab,
+            ggplot2::aes(
+              x =
+                SOURCE_COVARIATE,
+              y =
+                SHAP_MEAN_ABS
+            )
+          ) +
+            ggplot2::geom_col() +
+            ggplot2::coord_flip() +
+            ggplot2::labs(
+              title =
+                paste(
+                  input$cr_ai09_target,
+                  "— XGBoost + SHAP"
+                ),
+              subtitle =
+                "Mean absolute SHAP magnitude",
+              x =
+                NULL,
+              y =
+                "Mean |SHAP|"
+            ) +
+            ggplot2::theme_minimal()
+        })
+
+
+      # ------------------------------------------------------
+      # SGNN V3 plot
+      #
+      # The dashed 0.70 line represents only the population
+      # stability criterion. The final SGNN evidence class
+      # remains authoritative.
+      # ------------------------------------------------------
+
+      output$cr_ai09_sgnn_plot <-
+        shiny::renderPlot({
+
+          tab <-
+            cr_ai09_target_data()
+
+
+          tab$SGNN_POPULATION_SELECTION_FREQUENCY <-
+            suppressWarnings(
+              as.numeric(
+                tab$SGNN_POPULATION_SELECTION_FREQUENCY
+              )
+            )
+
+
+          tab <-
+            tab[
+              is.finite(
+                tab$SGNN_POPULATION_SELECTION_FREQUENCY
+              ),
+              ,
+              drop = FALSE
+            ]
+
+
+          shiny::req(
+            nrow(tab) > 0
+          )
+
+
+          tab <-
+            tab[
+              order(
+                tab$SGNN_POPULATION_SELECTION_FREQUENCY
+              ),
+              ,
+              drop = FALSE
+            ]
+
+
+          tab$SOURCE_COVARIATE <-
+            factor(
+              tab$SOURCE_COVARIATE,
+              levels =
+                tab$SOURCE_COVARIATE
+            )
+
+
+          ggplot2::ggplot(
+            tab,
+            ggplot2::aes(
+              x =
+                SOURCE_COVARIATE,
+              y =
+                SGNN_POPULATION_SELECTION_FREQUENCY
+            )
+          ) +
+            ggplot2::geom_col() +
+            ggplot2::geom_hline(
+              yintercept =
+                0.70,
+              linetype =
+                "dashed"
+            ) +
+            ggplot2::coord_flip() +
+            ggplot2::labs(
+              title =
+                paste(
+                  input$cr_ai09_target,
+                  "— SGNN V3"
+                ),
+              subtitle =
+                paste(
+                  "Population selection frequency;",
+                  "dashed line = 0.70 stability criterion"
+                ),
+              x =
+                NULL,
+              y =
+                "Population Selection Frequency"
+            ) +
+            ggplot2::theme_minimal()
+        })
+
+
+      # ------------------------------------------------------
+      # Scientist-selected relationships
+      # ------------------------------------------------------
+
+      output$cr_ai09_selected_relationships <-
+        shiny::renderTable({
+
+          tab <-
+            cr_ai09_matrix()
+
+
+          selected <-
+            as.logical(
+              tab$AI06_SELECTED
+            )
+
+
+          selected[
+            is.na(selected)
+          ] <-
+            FALSE
+
+
+          tab <-
+            tab[
+              selected,
+              ,
+              drop = FALSE
+            ]
+
+
+          shiny::req(
+            nrow(tab) > 0
+          )
+
+
+          if (
+            "AI06_QUEUE_ORDER" %in%
+              names(tab)
+          ) {
+
+            tab <-
+              tab[
+                order(
+                  tab$TARGET,
+                  suppressWarnings(
+                    as.numeric(
+                      tab$AI06_QUEUE_ORDER
+                    )
+                  )
+                ),
+                ,
+                drop = FALSE
+              ]
+          }
+
+
+          wanted <-
+            intersect(
+              c(
+                "TARGET",
+                "SOURCE_COVARIATE",
+                "XGB_RANK",
+                "SHAP_RANK",
+                "XGB_SHAP_TREE_EVIDENCE",
+                "SGNN_EVIDENCE_CLASS",
+                "AI05_CONSENSUS_CLASS",
+                "AI06_SELECTED_FORM",
+                "AI06_QUEUE_ORDER",
+                "AI07_FINAL_MODEL_RELATIONSHIP"
+              ),
+              names(tab)
+            )
+
+
+          out <-
+            tab[
+              ,
+              wanted,
+              drop = FALSE
+            ]
+
+
+          labels <-
+            c(
+              TARGET =
+                "Target",
+
+              SOURCE_COVARIATE =
+                "Covariate",
+
+              XGB_RANK =
+                "XGB Rank",
+
+              SHAP_RANK =
+                "SHAP Rank",
+
+              XGB_SHAP_TREE_EVIDENCE =
+                "XGB + SHAP",
+
+              SGNN_EVIDENCE_CLASS =
+                "SGNN",
+
+              AI05_CONSENSUS_CLASS =
+                "Consensus",
+
+              AI06_SELECTED_FORM =
+                "Selected Form",
+
+              AI06_QUEUE_ORDER =
+                "Queue Order",
+
+              AI07_FINAL_MODEL_RELATIONSHIP =
+                "Frozen Final Model"
+            )
+
+
+          names(out) <-
+            unname(
+              labels[
+                wanted
+              ]
+            )
+
+
+          out
+        },
+        striped = TRUE,
+        bordered = TRUE,
+        spacing = "xs"
+        )
+
+
+      # ------------------------------------------------------
+      # Frozen final model + AI08 qualification
+      # ------------------------------------------------------
+
+      output$cr_ai09_final_model <-
+        shiny::renderTable({
+
+          tab <-
+            .cr_ai09_read(
+              "ai09_final_model_outcome.csv"
+            )
+
+
+          shiny::req(
+            !is.null(tab),
+            nrow(tab) > 0
+          )
+
+
+          numeric_cols <-
+            intersect(
+              c(
+                "DELTA_OBJF",
+                "LRT_P_VALUE",
+                "DELTA_AIC",
+                "DELTA_BIC"
+              ),
+              names(tab)
+            )
+
+
+          for (nm in numeric_cols) {
+
+            tab[[nm]] <-
+              signif(
+                suppressWarnings(
+                  as.numeric(
+                    tab[[nm]]
+                  )
+                ),
+                5
+              )
+          }
+
+
+          wanted <-
+            intersect(
+              c(
+                "MODEL_ID",
+                "COVARIATES",
+                "MODEL_FORMS",
+                "DELTA_OBJF",
+                "LRT_P_VALUE",
+                "DELTA_AIC",
+                "DELTA_BIC",
+                "GOF_STATUS",
+                "AI08_QUALIFICATION_INTENSITY",
+                "AI08_OVERALL_DISPOSITION",
+                "AI08_ACCEPTABLE_COMPONENTS",
+                "AI08_REQUIRED_COMPONENTS",
+                "AI08_DECISION_AUTHORITY"
+              ),
+              names(tab)
+            )
+
+
+          out <-
+            tab[
+              ,
+              wanted,
+              drop = FALSE
+            ]
+
+
+          labels <-
+            c(
+              MODEL_ID =
+                "Model",
+
+              COVARIATES =
+                "Frozen Relationship(s)",
+
+              MODEL_FORMS =
+                "Form",
+
+              DELTA_OBJF =
+                "ΔOBJF",
+
+              LRT_P_VALUE =
+                "LRT p-value",
+
+              DELTA_AIC =
+                "ΔAIC",
+
+              DELTA_BIC =
+                "ΔBIC",
+
+              GOF_STATUS =
+                "Development GOF",
+
+              AI08_QUALIFICATION_INTENSITY =
+                "Qualification Intensity",
+
+              AI08_OVERALL_DISPOSITION =
+                "AI08 Disposition",
+
+              AI08_ACCEPTABLE_COMPONENTS =
+                "Acceptable",
+
+              AI08_REQUIRED_COMPONENTS =
+                "Required",
+
+              AI08_DECISION_AUTHORITY =
+                "Decision Authority"
+            )
+
+
+          names(out) <-
+            unname(
+              labels[
+                wanted
+              ]
+            )
+
+
+          out
+        },
+        striped = TRUE,
+        bordered = TRUE,
+        spacing = "xs"
+        )
+
+
+      output$cr_ai09_final_interpretation <-
+        shiny::renderUI({
+
+          tab <-
+            .cr_ai09_read(
+              "ai09_final_model_outcome.csv"
+            )
+
+
+          shiny::req(
+            !is.null(tab),
+            nrow(tab) > 0
+          )
+
+
+          model_id <-
+            as.character(
+              tab$MODEL_ID[1]
+            )
+
+
+          relationship <-
+            as.character(
+              tab$COVARIATES[1]
+            )
+
+
+          disposition <-
+            as.character(
+              tab$AI08_OVERALL_DISPOSITION[1]
+            )
+
+
+          intensity <-
+            as.character(
+              tab$AI08_QUALIFICATION_INTENSITY[1]
+            )
+
+
+          acceptable <-
+            as.character(
+              tab$AI08_ACCEPTABLE_COMPONENTS[1]
+            )
+
+
+          required <-
+            as.character(
+              tab$AI08_REQUIRED_COMPONENTS[1]
+            )
+
+
+          shiny::wellPanel(
+
+            shiny::tags$b(
+              paste(
+                "Final workflow outcome:",
+                model_id
+              )
+            ),
+
+            shiny::tags$br(),
+
+            shiny::tags$span(
+              paste(
+                relationship,
+                "was frozen in AI07 for the current",
+                "qualification cycle."
+              )
+            ),
+
+            shiny::tags$br(),
+
+            shiny::tags$span(
+              paste(
+                "AI08:",
+                disposition,
+                "|",
+                intensity,
+                "|",
+                acceptable,
+                "of",
+                required,
+                "required components acceptable."
+              )
+            ),
+
+            shiny::tags$br(),
+            shiny::tags$br(),
+
+            shiny::tags$small(
+              paste(
+                "This reports the scientist-selected model",
+                "qualified in the current workflow cycle.",
+                "It is not a claim that unrun alternative",
+                "AI07 combinations were inferior."
+              ),
+              class =
+                "text-muted"
+            )
+          )
+        })
+
+
+      # ------------------------------------------------------
+      # Provenance
+      # ------------------------------------------------------
+
+      output$cr_ai09_source_manifest <-
+        shiny::renderTable({
+
+          tab <-
+            .cr_ai09_read(
+              "ai09_ai_evidence_source_manifest.csv"
+            )
+
+
+          shiny::req(
+            !is.null(tab),
+            nrow(tab) > 0
+          )
+
+
+          if (
+            "ARTIFACT" %in%
+              names(tab)
+          ) {
+
+            tab$ARTIFACT <-
+              basename(
+                tab$ARTIFACT
+              )
+          }
+
+
+          wanted <-
+            intersect(
+              c(
+                "STAGE",
+                "ARTIFACT",
+                "EXISTS"
+              ),
+              names(tab)
+            )
+
+
+          out <-
+            tab[
+              ,
+              wanted,
+              drop = FALSE
+            ]
+
+
+          labels <-
+            c(
+              STAGE =
+                "Stage",
+
+              ARTIFACT =
+                "Artifact",
+
+              EXISTS =
+                "Available"
+            )
+
+
+          names(out) <-
+            unname(
+              labels[
+                wanted
+              ]
+            )
+
+
+          out
+        },
+        striped = TRUE,
+        bordered = TRUE,
+        spacing = "xs"
+        )
+
 
       output$ai_source_status <-
         shiny::renderUI({
