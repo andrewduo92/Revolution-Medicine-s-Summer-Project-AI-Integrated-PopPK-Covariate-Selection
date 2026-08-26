@@ -1,0 +1,17 @@
+Official AstraZeneca / Kekic SGNN reference implementation
+
+Repository:
+https://github.com/AstraZeneca/Stochastic-gates-for-covariate-selection-in-population-pharmacokinetics-modelling-.git
+
+Commit:
+143facbc25f39c5039ec57feefc4e96dbe3b7910
+
+Commit date:
+2025-07-29 12:19:22 +0000
+
+Imported:
+Sat Aug 22 07:06:42 PM PDT 2026
+
+IMPORTANT:
+This directory is a frozen scientific reference snapshot.
+Do not modify these files when developing our SGNN.

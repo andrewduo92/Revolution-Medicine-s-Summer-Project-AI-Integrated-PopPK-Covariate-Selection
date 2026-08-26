@@ -1,0 +1,6 @@
+"covariate","reference_type","reference_value","transformation"
+"AGE","median",65,"(AGE - median AGE) / 10"
+"WT","median",71.5493654355153,"log(WT / median WT)"
+"CRCL","median",88.6258443704157,"log(CRCL / median CRCL)"
+"ALB","median",3.79106085187505,"log(ALB / median ALB)"
+"HGB","median",11.964302852338,"log(HGB / median HGB)"

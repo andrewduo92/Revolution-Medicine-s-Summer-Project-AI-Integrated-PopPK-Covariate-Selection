@@ -1,0 +1,2 @@
+MODEL_ID,MODEL_TYPE,COVARIATES,FIT_SUCCESS,OBJF,AIC,BIC,REFERENCE_SOURCE,SELECTED_OVER_QUALIFIED_FINAL,FINAL_DECISION
+QUALIFIED_FINAL,stage_07_qualified_final,NA,TRUE,-1548.5281823048053,-246.01423581826361,-209.60559313791637,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_fit_statistics.csv,FALSE,No AI-informed model passed the automated robustness screen. Stage-07 qualified final model remains preferred.

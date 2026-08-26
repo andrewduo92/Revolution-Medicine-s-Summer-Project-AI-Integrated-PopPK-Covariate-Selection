@@ -1,0 +1,10 @@
+setting,value
+max_forward_steps,3
+forward_alpha,0.05
+backward_alpha,0.01
+forward_delta_objf,3.84
+backward_delta_objf,6.63
+max_abs_theta,5
+min_relative_effect,0.2
+max_relative_effect,5
+seed,20260706

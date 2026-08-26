@@ -1,0 +1,6 @@
+"diagnostic_item","value","status"
+"Median observed coverage inside simulated 90% prediction interval",62,"Review"
+"Observed 5th percentile outside simulated percentile interval",6,"Review"
+"Observed median outside simulated percentile interval",0,"Acceptable"
+"Observed 95th percentile outside simulated percentile interval",5,"Review"
+"Overall VPC status",3,"REVIEW"

@@ -1,0 +1,73 @@
+{
+  "method": "SGNN V3 integrated PopPK covariate screening",
+  "version": "3.0.0",
+  "status": "integration/testing pending oracle regression validation",
+  "full_mode": {
+    "base_seed": 20260704,
+    "outer_cv": {
+      "n_splits": 5,
+      "n_repeats": 5,
+      "network_initializations_per_fold_lambda": 3
+    },
+    "lambda_grid": [0.01, 0.025, 0.05, 0.1],
+    "network": {
+      "hidden_layers": 2,
+      "hidden_units_each": 24,
+      "activation": "ReLU",
+      "dropout": 0.2,
+      "gate_noise_sd": 0.2,
+      "gate_init_probability": 0.88,
+      "learning_rate": 0.005
+    },
+    "predictor_training": {
+      "max_epochs": 1200,
+      "patience": 120,
+      "inner_validation_fraction": 0.2
+    },
+    "pruning": {
+      "ramp_epochs": 100,
+      "constant_epochs": 400
+    },
+    "target_signal": {
+      "pooled_r2_overall": "> 0",
+      "pooled_r2_lambda_median": "> 0",
+      "positive_lambda_fraction_min": 0.75,
+      "source": "V2.2 main-effect OOF predictions"
+    },
+    "main_feature_stability": {
+      "top5_frequency_min": 0.5,
+      "median_rank_max": 5,
+      "within_run_null_max_exceedance_min": 0.5,
+      "lambda_top5_mean_min": 0.5,
+      "gate_score_sd": "descriptive only"
+    },
+    "interaction_ablation": {
+      "mean_repeat_delta_mse": "> 0",
+      "median_repeat_delta_mse": "> 0",
+      "positive_repeat_fraction_min": 0.8
+    },
+    "population_audit": {
+      "resample_seed_base": 20263200,
+      "network_seed_base": 20263300,
+      "n_resamples": 20,
+      "subject_fraction": 0.8,
+      "n_folds": 5,
+      "fixed_lambda": 0.05,
+      "population_stability_min": 0.7,
+      "within_main_top5_min": 0.6,
+      "within_main_null_exceedance_min": 0.6,
+      "within_interaction_top5_min": 0.6,
+      "within_interaction_null_exceedance_min": 0.6,
+      "within_interaction_positive_fold_fraction_min": 0.8,
+      "median_rank_max": 5
+    }
+  },
+  "v3_generic_adaptations": [
+    "K-1 categorical encoding",
+    "explicit eligible binary interaction-pair whitelist",
+    "2x2 interaction-cell prefilter",
+    "optional generic population stratification",
+    "single integrated orchestration",
+    "consensus-ready output contract"
+  ]
+}

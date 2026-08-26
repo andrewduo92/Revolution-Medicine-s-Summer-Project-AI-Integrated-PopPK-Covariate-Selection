@@ -1,0 +1,7 @@
+item,value
+Final model,"Oral 2CMT model with first-order absorption, proportional residual error, and IIV on CL and Vc"
+SCM result,No covariates retained by controlled SCM
+GOF result,Final GOF metrics support acceptable predictive performance
+VPC result,Previous VPC supported acceptable predictive performance for the final base model
+ETA/residual review,ETA and residual diagnostics summarized in this qualification report
+Final qualification conclusion,The oral 2CMT base model is retained as the qualified final model for this synthetic cohort

@@ -1,0 +1,18 @@
+project:
+  name: linear_prepare_regression
+input:
+  subject_level_file: /mnt/data/linearly_dependent_sgnn_input_oracle(1).csv
+  id_column: ID
+ai:
+  targets: [ETA_CL, ETA_VC]
+  continuous_covariates: [AGE, WT, CRCL, ALB, ALT, AST, HGB, TARGET_LESION_SUM]
+  categorical_covariates: [SEX, PRIOR_IO, PRIOR_DOCETAXEL, SMOKING_HISTORY, LIVER_METS]
+  unscaled_numeric_covariates: [ECOG, DEPENDENT_GROUP]
+  excluded_columns: []
+sgnn:
+  base_seed: 20260704
+  null_seed: 20260704
+  min_interaction_cell_count: 2
+  interaction_covariates: [SEX, PRIOR_IO, PRIOR_DOCETAXEL, SMOKING_HISTORY, LIVER_METS]
+  permuted_null_source: WT
+  population_stratify_by: [SMOKING_HISTORY, LIVER_METS]

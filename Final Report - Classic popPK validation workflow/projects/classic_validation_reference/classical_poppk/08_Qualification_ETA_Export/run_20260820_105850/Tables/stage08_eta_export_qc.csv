@@ -1,0 +1,17 @@
+"metric","value"
+"n_rows",100
+"n_unique_subjects",100
+"duplicate_subject_ids",0
+"missing_ID",0
+"missing_ETA_CL",0
+"missing_ETA_VC",0
+"nonfinite_ETA_CL",0
+"nonfinite_ETA_VC",0
+"ETA_CL_mean",0.000703890380926907
+"ETA_CL_sd",0.278778013310016
+"ETA_CL_min",-0.660605065358953
+"ETA_CL_max",0.653898395994573
+"ETA_VC_mean",0.000240161218858304
+"ETA_VC_sd",0.173080731091981
+"ETA_VC_min",-0.412503131578724
+"ETA_VC_max",0.375965803352434

@@ -1,0 +1,29 @@
+stage: 04 Model Diagnostics - GOF / VPC
+project: classic_validation_reduced_n50
+dataset: poppk_dataset_clinical.csv
+selected_stage02_fit: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic
+  popPK validation workflow/projects/classic_validation_reduced_n50/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_005458/Fits/stage02_selected_fit.rds
+selected_candidate: FOCEi__proportional__CL_Vc
+iiv_structure: CL_Vc
+residual_error: proportional
+vpc:
+  simulation_engine: nlmixr2est::vpcSim
+  n_replicates: 200
+  seed: 20260706
+  time_grouping: exact
+gof_rules:
+  minimum_dv_ipred_correlation: 0.9
+  maximum_absolute_mean_cwres: 0.25
+  acceptable_cwres_sd:
+  - 0.5
+  - 1.5
+  maximum_percent_abs_cwres_gt_2: 10.0
+  maximum_percent_abs_cwres_gt_3: 2.0
+vpc_rules:
+  acceptable_median_90pct_coverage:
+  - 80.0
+  - 100.0
+  maximum_time_points_outside_each_percentile_interval: 1.0
+gof_assessment: PASS
+vpc_assessment: PASS
+overall_assessment: PASS

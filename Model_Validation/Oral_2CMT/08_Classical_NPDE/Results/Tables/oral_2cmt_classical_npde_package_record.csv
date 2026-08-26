@@ -1,0 +1,2 @@
+package,installed,version,note
+npde,TRUE,3.5,Package available. Primary workflow uses explicit Cholesky-decorrelated empirical NPDE to keep simulation and diagnostics inspectable.

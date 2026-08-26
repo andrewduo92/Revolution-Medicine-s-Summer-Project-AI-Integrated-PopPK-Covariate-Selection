@@ -1,0 +1,9 @@
+TARGET,FEATURE,CONSENSUS_RANK,CONSENSUS_SCORE,CONSENSUS_STRENGTH,N_SUPPORTING_METHODS,XGB_PERMUTATION_SUPPORT,XGB_GAIN_SUPPORT,SHAP_SUPPORT,SGNN_SUPPORT,SHAP_EVIDENCE_CLASS,SGNN_EVIDENCE_CLASS,STAGE_06_ACTION,PARAMETER,MODEL_COVARIATE,CANDIDATE_ID
+ETA_CL,CRCL,1,3.5,Moderate,3,TRUE,TRUE,TRUE,FALSE,Stable,Unstable,Scientific review before testing,CL,CRCL,CL__CRCL
+ETA_CL,WT,2,3.5,Moderate,3,TRUE,TRUE,TRUE,FALSE,Stable,Unstable,Scientific review before testing,CL,WT,CL__WT
+ETA_CL,HGB,3,3.5,Moderate,3,TRUE,TRUE,TRUE,FALSE,Stable,Unstable,Scientific review before testing,CL,HGB,CL__HGB
+ETA_CL,AGE,4,3.5,Moderate,3,TRUE,TRUE,TRUE,FALSE,Stable,Unstable,Scientific review before testing,CL,AGE,CL__AGE
+ETA_CL,ALB,5,2.5,Moderate,2,TRUE,FALSE,TRUE,FALSE,Moderate,Weak,Scientific review before testing,CL,ALB,CL__ALB
+ETA_VC,WT,1,3.5,Moderate,3,TRUE,TRUE,TRUE,FALSE,Stable,Unstable,Scientific review before testing,Vc,WT,Vc__WT
+ETA_VC,PRIOR_DOCETAXEL,2,3.5,Moderate,3,TRUE,TRUE,TRUE,FALSE,Stable,Unstable,Scientific review before testing,Vc,PRIOR_DOCETAXEL,Vc__PRIOR_DOCETAXEL
+ETA_VC,HGB,3,3.5,Moderate,3,TRUE,TRUE,TRUE,FALSE,Stable,Weak,Scientific review before testing,Vc,HGB,Vc__HGB

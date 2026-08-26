@@ -1,0 +1,2 @@
+source_file,n_subjects,n_observations,min_time,max_time,min_DV,max_DV
+/home/aduong/AI-integrated-PopPK-model/Synthetic_Cohort/Upd_Scaled_Syn_Cohort_2_Cmpt_oral/updated_sim_data.csv,100,700,0.5,24,0.058033150962897,5.0965461385993

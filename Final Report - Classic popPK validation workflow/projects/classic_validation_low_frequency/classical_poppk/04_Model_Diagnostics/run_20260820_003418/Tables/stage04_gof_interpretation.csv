@@ -1,0 +1,8 @@
+"diagnostic_item","value","status"
+"DV vs IPRED correlation",0.975369297281835,"Acceptable"
+"IPRED RMSE",0.220931838688884,"Descriptive"
+"Mean CWRES near zero",-0.0471610439213897,"Acceptable"
+"CWRES SD near one",0.995888742951884,"Acceptable"
+"Percent abs(CWRES) > 2",3.57142857142857,"Acceptable"
+"Percent abs(CWRES) > 3",0,"Acceptable"
+"Overall GOF status",0,"PASS"

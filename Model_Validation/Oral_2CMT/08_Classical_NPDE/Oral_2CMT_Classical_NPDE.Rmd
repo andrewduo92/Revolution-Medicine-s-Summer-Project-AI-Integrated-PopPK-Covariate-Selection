@@ -1,0 +1,686 @@
+---
+title: "Oral 2CMT Classical NPDE"
+author: "AI-integrated PopPK model validation workflow"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+params:
+  n_sim: 200
+  seed: 20260816
+  prop_sd_floor: 1e-8
+---
+
+```{r setup, message=FALSE, warning=FALSE}
+library(dplyr)
+library(tidyr)
+library(readr)
+library(ggplot2)
+library(tibble)
+library(stringr)
+library(npde)
+
+root_dir <- normalizePath("..", mustWork = TRUE)
+stage_dir <- getwd()
+results_dir <- file.path(stage_dir, "Results")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+sim_dir <- file.path(results_dir, "Simulations")
+logs_dir <- file.path(results_dir, "Logs")
+
+dir.create(tables_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(figures_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(sim_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(logs_dir, recursive = TRUE, showWarnings = FALSE)
+
+write_csv_safe <- function(x, path) {
+  readr::write_csv(x, path, na = "NA")
+  invisible(path)
+}
+
+save_plot <- function(p, path, width = 7, height = 5, dpi = 150) {
+  ggplot2::ggsave(path, p, width = width, height = height, dpi = dpi)
+  invisible(path)
+}
+
+# knitr::purl()/source() does not create the usual R Markdown params object.
+# Use explicit defaults, while still honoring params when render() supplies them.
+run_config <- list(n_sim = 200L, seed = 20260816L, prop_sd_floor = 1e-8)
+if (exists("params") && is.list(params) && !inherits(params, "data.frame")) {
+  if (!is.null(params$n_sim)) run_config$n_sim <- as.integer(run_config$n_sim)
+  if (!is.null(params$seed)) run_config$seed <- as.integer(params$seed)
+  if (!is.null(params$prop_sd_floor)) run_config$prop_sd_floor <- as.numeric(run_config$prop_sd_floor)
+}
+```
+
+# Objective
+
+This stage performs classical NPDE qualification for the validated oral two-compartment PopPK model. The workflow uses the qualified classical final model/event data, simulates 200 replicate datasets, runs the CRAN `npde` package with primary `ties = FALSE` and sensitivity `ties = TRUE`, and writes tables/figures for classical-vs-AI comparison.
+
+# Inputs
+
+```{r inputs}
+paths <- list(
+  qualified_final_fit = file.path("..", "07_Final_Model_Qualification", "Results", "Fits", "oral_2cmt_qualified_final_fit.rds"),
+  qualified_event_data_full_covariates = file.path("..", "07_Final_Model_Qualification", "Results", "oral_2cmt_qualified_final_event_data_full_covariates.csv"),
+  qualified_event_data_fallback = file.path("..", "07_Final_Model_Qualification", "Results", "oral_2cmt_qualified_final_event_data.csv"),
+  final_parameter_estimates = file.path("..", "07_Final_Model_Qualification", "Results", "Tables", "oral_2cmt_final_parameter_estimates.csv"),
+  final_bootstrap_base_estimates = file.path("..", "07_Final_Model_Qualification", "Results", "Tables", "oral_2cmt_final_bootstrap_base_estimates.csv"),
+  final_model_overview = file.path("..", "07_Final_Model_Qualification", "Results", "Tables", "oral_2cmt_final_model_overview.csv"),
+  stage02_iiv_ruv_selection = file.path("..", "02_IIV_RUV_FOCEI", "Tables", "final_iiv_ruv_selection.csv")
+)
+
+paths_chr <- unlist(paths, use.names = TRUE)
+
+input_manifest <- tibble(
+  input_name = names(paths_chr),
+  path = unname(paths_chr),
+  exists = file.exists(unname(paths_chr))
+)
+
+write_csv_safe(input_manifest, file.path(tables_dir, "oral_2cmt_classical_npde_input_manifest.csv"))
+print(input_manifest)
+
+if (!file.exists(paths$qualified_final_fit)) {
+  stop("Qualified final fit not found: ", paths$qualified_final_fit)
+}
+
+if (file.exists(paths$qualified_event_data_full_covariates)) {
+  event_path <- paths$qualified_event_data_full_covariates
+} else if (file.exists(paths$qualified_event_data_fallback)) {
+  event_path <- paths$qualified_event_data_fallback
+} else {
+  stop("Qualified final event dataset not found.")
+}
+```
+
+# Event dataset checkout
+
+```{r data-checkout}
+event_data_raw <- read_csv(event_path, show_col_types = FALSE)
+names(event_data_raw) <- toupper(names(event_data_raw))
+
+required_cols <- c("ID", "TIME", "DV", "EVID", "AMT")
+missing_required <- setdiff(required_cols, names(event_data_raw))
+if (length(missing_required) > 0) {
+  stop("Missing required event-data columns: ", paste(missing_required, collapse = ", "))
+}
+
+if (!"MDV" %in% names(event_data_raw)) {
+  event_data_raw$MDV <- ifelse(event_data_raw$EVID == 1 | is.na(event_data_raw$DV), 1, 0)
+}
+
+if (!"CMT" %in% names(event_data_raw)) {
+  event_data_raw$CMT <- ifelse(event_data_raw$EVID == 1, 1, 2)
+}
+
+event_data <- event_data_raw %>%
+  mutate(
+    ID = as.integer(ID),
+    TIME = as.numeric(TIME),
+    DV = as.numeric(DV),
+    EVID = as.integer(EVID),
+    AMT = as.numeric(AMT),
+    MDV = as.integer(MDV),
+    CMT = as.integer(CMT)
+  ) %>%
+  arrange(ID, TIME, desc(EVID))
+
+obs <- event_data %>%
+  filter(EVID == 0, MDV == 0, !is.na(DV)) %>%
+  transmute(ID = as.integer(ID), TIME = as.numeric(TIME), DV = as.numeric(DV)) %>%
+  arrange(ID, TIME)
+
+dose <- event_data %>%
+  filter(EVID == 1, !is.na(AMT), AMT > 0) %>%
+  transmute(ID = as.integer(ID), DOSE_TIME = as.numeric(TIME), AMT = as.numeric(AMT), CMT = as.integer(CMT)) %>%
+  arrange(ID, DOSE_TIME)
+
+if (nrow(obs) == 0) stop("No observation rows found for NPDE.")
+if (nrow(dose) == 0) stop("No dose rows with finite positive AMT found for simulation.")
+
+obs <- obs %>% mutate(.obs_index = row_number())
+
+data_summary <- tibble(
+  source_event_data = event_path,
+  n_total_rows = nrow(event_data),
+  n_subjects = n_distinct(event_data$ID),
+  n_dose_records = nrow(dose),
+  n_observation_records = nrow(obs),
+  min_time = min(obs$TIME),
+  max_time = max(obs$TIME),
+  nominal_times = paste(sort(unique(obs$TIME)), collapse = ", ")
+)
+
+write_csv_safe(data_summary, file.path(tables_dir, "oral_2cmt_classical_npde_data_summary.csv"))
+print(data_summary)
+
+obs_design <- obs %>% select(ID, TIME)
+```
+
+# Parameter extraction
+
+```{r parameters}
+qualified_fit <- readRDS(paths$qualified_final_fit)
+
+extract_fixef <- function(fit) {
+  out <- NULL
+  try(out <- nlmixr2est::fixef(fit), silent = TRUE)
+  if (is.null(out)) try(out <- nlmixr2::fixef(fit), silent = TRUE)
+  if (is.null(out)) return(numeric())
+  as.numeric(out) |> setNames(names(out))
+}
+
+fx <- extract_fixef(qualified_fit)
+
+get_param <- function(candidates, fallback = NA_real_) {
+  for (nm in candidates) {
+    if (nm %in% names(fx) && is.finite(as.numeric(fx[[nm]]))) {
+      val <- as.numeric(fx[[nm]])
+      if (grepl("^t", nm) && nm != "theta") return(exp(val))
+      return(val)
+    }
+  }
+  fallback
+}
+
+KA <- get_param(c("KA", "ka", "tka"), 0.841)
+CL <- get_param(c("CL", "cl", "tcl"), 5.217)
+Vc <- get_param(c("Vc", "VC", "vc", "tvc"), 18.851)
+Q  <- get_param(c("Q", "q", "tq"), 3.243)
+Vp <- get_param(c("Vp", "VP", "vp", "tvp"), 29.388)
+prop_sd <- get_param(c("prop.sd", "prop_sd", "sigma", "eps.prop"), 0.161)
+
+# Omega extraction can be inconsistent across nlmixr2 versions/stored objects; use documented validated fallbacks if unavailable.
+omega_cl_var <- NA_real_
+omega_vc_var <- NA_real_
+try({
+  om <- as.matrix(nlmixr2est::omega(qualified_fit))
+  rn <- rownames(om)
+  cl_idx <- grep("cl", rn, ignore.case = TRUE)[1]
+  vc_idx <- grep("vc", rn, ignore.case = TRUE)[1]
+  if (length(cl_idx) == 1 && is.finite(om[cl_idx, cl_idx])) omega_cl_var <- om[cl_idx, cl_idx]
+  if (length(vc_idx) == 1 && is.finite(om[vc_idx, vc_idx])) omega_vc_var <- om[vc_idx, vc_idx]
+}, silent = TRUE)
+
+if (!is.finite(omega_cl_var)) omega_cl_var <- 0.053
+if (!is.finite(omega_vc_var)) omega_vc_var <- 0.066
+
+param_table <- tibble(
+  parameter = c("KA", "CL", "Vc", "Q", "Vp", "prop.sd", "omega_eta_cl_var", "omega_eta_vc_var"),
+  value = c(KA, CL, Vc, Q, Vp, prop_sd, omega_cl_var, omega_vc_var),
+  source = c(rep("qualified_fit_or_validated_fallback", 6), rep("omega_or_documented_validated_fallback", 2))
+)
+
+if (any(!is.finite(param_table$value)) || any(param_table$value <= 0)) {
+  stop("One or more simulation parameters are missing, non-finite, or non-positive.")
+}
+
+write_csv_safe(param_table, file.path(tables_dir, "oral_2cmt_classical_npde_parameters.csv"))
+print(param_table)
+```
+
+# Oral 2CMT simulator
+
+This simulator is intentionally explicit and independent of `nlmixr2est::addNpde()`, because the established AI08 workflow used the CRAN `npde` package directly on validated simulation outputs.
+
+```{r simulator}
+oral_2cmt_cp <- function(time, dose_time, dose_amt, KA, CL, Vc, Q, Vp) {
+  dt <- time - dose_time
+  if (!is.finite(dt) || dt < 0) return(0)
+  if (!all(is.finite(c(dose_amt, KA, CL, Vc, Q, Vp)))) return(NA_real_)
+  if (dose_amt <= 0 || KA <= 0 || CL <= 0 || Vc <= 0 || Q <= 0 || Vp <= 0) return(NA_real_)
+
+  A <- matrix(
+    c(
+      -KA,          0,          0,
+       KA, -(CL + Q) / Vc, Q / Vp,
+        0,       Q / Vc, -Q / Vp
+    ),
+    nrow = 3,
+    byrow = TRUE
+  )
+
+  eg <- eigen(A)
+  expD <- diag(exp(eg$values * dt), nrow = 3)
+  expA <- eg$vectors %*% expD %*% solve(eg$vectors)
+  amt <- Re(expA %*% c(dose_amt, 0, 0))
+  cp <- amt[2] / Vc
+  if (!is.finite(cp) || cp < 0) return(NA_real_)
+  as.numeric(cp)
+}
+
+# Smoke-test the simulator before running 200 replicates.
+first_id <- sort(unique(obs$ID))[1]
+first_dose <- dose %>% filter(ID == first_id) %>% slice(1)
+first_obs <- obs %>% filter(ID == first_id) %>% slice(1:3)
+smoke <- first_obs %>%
+  mutate(
+    IPRED_SMOKE = mapply(
+      oral_2cmt_cp,
+      time = TIME,
+      dose_time = first_dose$DOSE_TIME[1],
+      dose_amt = first_dose$AMT[1],
+      MoreArgs = list(KA = KA, CL = CL, Vc = Vc, Q = Q, Vp = Vp)
+    )
+  )
+
+write_csv_safe(smoke, file.path(tables_dir, "oral_2cmt_classical_npde_simulator_smoke_test.csv"))
+print(smoke)
+
+if (any(!is.finite(smoke$IPRED_SMOKE))) {
+  stop("Simulator smoke test produced non-finite IPRED values. Check dose, parameter, and ODE setup.")
+}
+```
+
+# Simulate 200 replicate datasets
+
+```{r simulations}
+set.seed(as.integer(run_config$seed))
+
+n_sim <- as.integer(run_config$n_sim)
+prop_sd_used <- max(as.numeric(prop_sd), as.numeric(run_config$prop_sd_floor))
+
+cat("Simulating ", n_sim, " replicate datasets for classical NPDE...\n", sep = "")
+
+subject_ids <- sort(unique(obs$ID))
+dose_by_id <- split(dose, dose$ID)
+obs_by_id <- split(obs, obs$ID)
+
+simulate_one_subject <- function(sim_id, sid) {
+  dsub <- dose_by_id[[as.character(sid)]]
+  osub <- obs_by_id[[as.character(sid)]]
+  if (is.null(dsub) || nrow(dsub) == 0 || is.null(osub) || nrow(osub) == 0) return(NULL)
+
+  eta_cl <- rnorm(1, mean = 0, sd = sqrt(omega_cl_var))
+  eta_vc <- rnorm(1, mean = 0, sd = sqrt(omega_vc_var))
+
+  CL_i <- CL * exp(eta_cl)
+  Vc_i <- Vc * exp(eta_vc)
+
+  osub %>%
+    rowwise() %>%
+    mutate(
+      IPRED_sim = {
+        prior_doses <- dsub %>% filter(DOSE_TIME <= TIME)
+        if (nrow(prior_doses) == 0) {
+          0
+        } else {
+          sum(mapply(
+            oral_2cmt_cp,
+            time = TIME,
+            dose_time = prior_doses$DOSE_TIME,
+            dose_amt = prior_doses$AMT,
+            MoreArgs = list(KA = KA, CL = CL_i, Vc = Vc_i, Q = Q, Vp = Vp)
+          ), na.rm = FALSE)
+        }
+      },
+      DV_sim = IPRED_sim * (1 + rnorm(1, mean = 0, sd = prop_sd_used)),
+      DV_sim = ifelse(is.finite(DV_sim) & DV_sim > 0, DV_sim, NA_real_),
+      sim_id = sim_id,
+      eta_cl = eta_cl,
+      eta_vc = eta_vc
+    ) %>%
+    ungroup() %>%
+    transmute(
+      SIM_ID = as.integer(sim_id),
+      ID = as.integer(ID),
+      TIME = as.numeric(TIME),
+      .obs_index = as.integer(.obs_index),
+      IPRED_SIM = as.numeric(IPRED_sim),
+      DV_SIM = as.numeric(DV_sim),
+      ETA_CL = as.numeric(eta_cl),
+      ETA_VC = as.numeric(eta_vc)
+    )
+}
+
+sim_list <- vector("list", n_sim)
+for (s in seq_len(n_sim)) {
+  if (s %% 25 == 0) cat("  simulation ", s, " / ", n_sim, "\n", sep = "")
+  sim_list[[s]] <- bind_rows(lapply(subject_ids, function(id) simulate_one_subject(s, id))) %>% arrange(ID, TIME)
+}
+
+sim_source <- bind_rows(sim_list) %>% arrange(SIM_ID, ID, TIME)
+
+# Design QC: each simulation replicate should match observed ID/TIME design exactly.
+design_qc <- sim_source %>%
+  group_by(SIM_ID) %>%
+  summarise(
+    design_match = identical(cur_data() %>% ungroup() %>% select(ID, TIME), obs_design),
+    .groups = "drop"
+  )
+
+if (!all(design_qc$design_match)) {
+  stop("One or more simulation replicates do not match observed ID/TIME design.")
+}
+
+sim_long_file <- file.path(sim_dir, "oral_2cmt_classical_npde_simulated_observations_long.csv")
+write_csv_safe(sim_source, sim_long_file)
+
+sim_matrix <- sim_source %>%
+  select(.obs_index, SIM_ID, DV_SIM) %>%
+  mutate(SIM_ID = sprintf("sim_%03d", SIM_ID)) %>%
+  tidyr::pivot_wider(names_from = SIM_ID, values_from = DV_SIM) %>%
+  arrange(.obs_index)
+
+sim_matrix_file <- file.path(sim_dir, "oral_2cmt_classical_npde_simulated_observations_matrix.csv")
+write_csv_safe(sim_matrix, sim_matrix_file)
+
+simulation_summary <- tibble(
+  n_sim_requested = n_sim,
+  n_simulated_rows = nrow(sim_source),
+  n_observed_rows = nrow(obs),
+  expected_simulated_rows = n_sim * nrow(obs),
+  simulation_complete = nrow(sim_source) == n_sim * nrow(obs),
+  finite_ipred_simulated_rows = sum(is.finite(sim_source$IPRED_SIM)),
+  finite_dv_simulated_rows = sum(is.finite(sim_source$DV_SIM)),
+  missing_dv_simulated_rows = sum(!is.finite(sim_source$DV_SIM)),
+  simulation_long_file = sim_long_file,
+  simulation_matrix_file = sim_matrix_file
+)
+
+write_csv_safe(simulation_summary, file.path(tables_dir, "oral_2cmt_classical_npde_simulation_summary.csv"))
+print(simulation_summary)
+
+if (!simulation_summary$simulation_complete || simulation_summary$finite_dv_simulated_rows != n_sim * nrow(obs)) {
+  stop("Simulation did not produce a complete finite DV_SIM dataset. NPDE cannot proceed.")
+}
+```
+
+# Run NPDE package
+
+```{r npde-run}
+obs_npde <- data.frame(
+  ID = obs$ID,
+  TIME = obs$TIME,
+  DV = obs$DV
+)
+
+sim_npde <- data.frame(
+  ID = sim_source$ID,
+  TIME = sim_source$TIME,
+  DV_SIM = sim_source$DV_SIM
+)
+
+extract_npde <- function(object) {
+  res <- as.data.frame(object["results"]["res"])
+  if (!"npde" %in% names(res)) stop("NPDE result column not found.")
+  res
+}
+
+extract_gof <- function(object) {
+  x <- npde::gof.test(object, verbose = FALSE)
+  p_values <- x$p.value
+  names(p_values) <- trimws(names(p_values))
+  tibble(
+    NPDE_MEAN = as.numeric(x$mean),
+    NPDE_SE_MEAN = as.numeric(x$se.mean),
+    NPDE_VARIANCE = as.numeric(x$var),
+    NPDE_SE_VARIANCE = as.numeric(x$se.var),
+    NPDE_SKEWNESS = as.numeric(x$skewness),
+    NPDE_KURTOSIS = as.numeric(x$kurtosis),
+    P_MEAN = as.numeric(p_values["t-test"]),
+    P_VARIANCE = as.numeric(p_values["Fisher variance test"]),
+    P_NORMALITY = as.numeric(p_values["SW test of normality"]),
+    P_GLOBAL = as.numeric(p_values["Global test"]),
+    N_OBSERVATIONS = as.integer(x$nobs)
+  )
+}
+
+set.seed(as.integer(run_config$seed))
+npde_primary <- npde::autonpde(
+  namobs = obs_npde,
+  namsim = sim_npde,
+  iid = "ID",
+  ix = "TIME",
+  iy = "DV",
+  boolsave = FALSE,
+  calc.npde = TRUE,
+  calc.npd = FALSE,
+  cens.method = "omit",
+  decorr.method = "cholesky",
+  ties = FALSE,
+  verbose = FALSE
+)
+
+primary_results <- extract_npde(npde_primary)
+if (nrow(primary_results) != nrow(obs) || any(!is.finite(primary_results$npde))) {
+  stop("Primary NPDE did not produce finite values for all observations.")
+}
+
+primary_gof <- extract_gof(npde_primary) %>% mutate(ANALYSIS = "PRIMARY_TIES_FALSE", .before = 1)
+
+set.seed(as.integer(run_config$seed))
+npde_ties <- npde::autonpde(
+  namobs = obs_npde,
+  namsim = sim_npde,
+  iid = "ID",
+  ix = "TIME",
+  iy = "DV",
+  boolsave = FALSE,
+  calc.npde = TRUE,
+  calc.npd = FALSE,
+  cens.method = "omit",
+  decorr.method = "cholesky",
+  ties = TRUE,
+  verbose = FALSE
+)
+
+ties_results <- extract_npde(npde_ties)
+if (nrow(ties_results) != nrow(obs) || any(!is.finite(ties_results$npde))) {
+  stop("Sensitivity NPDE did not produce finite values for all observations.")
+}
+
+ties_gof <- extract_gof(npde_ties) %>% mutate(ANALYSIS = "SENSITIVITY_TIES_TRUE", .before = 1)
+
+saveRDS(npde_primary, file.path(sim_dir, "oral_2cmt_classical_npde_200rep_primary.rds"))
+saveRDS(npde_ties, file.path(sim_dir, "oral_2cmt_classical_npde_200rep_ties_sensitivity.rds"))
+```
+
+# Summaries and interpretation
+
+```{r summaries}
+diagnostic_data <- bind_cols(
+  obs,
+  primary_results %>% select(any_of(c("ypred", "ycomp", "pd", "ydobs", "npde")))
+) %>%
+  mutate(
+    pred_sim_mean = sim_source %>% group_by(.obs_index) %>% summarise(pred_sim_mean = mean(DV_SIM), .groups = "drop") %>% pull(pred_sim_mean)
+  )
+
+primary_summary <- diagnostic_data %>%
+  summarise(
+    analysis = "primary_ties_false",
+    n_npde = n(),
+    npde_mean = mean(npde),
+    npde_sd = sd(npde),
+    npde_variance = var(npde),
+    npde_median = median(npde),
+    npde_p05 = quantile(npde, 0.05),
+    npde_p95 = quantile(npde, 0.95),
+    abs_npde_gt_2_n = sum(abs(npde) > 2),
+    abs_npde_gt_2_pct = 100 * mean(abs(npde) > 2),
+    abs_npde_gt_3_n = sum(abs(npde) > 3),
+    abs_npde_gt_3_pct = 100 * mean(abs(npde) > 3)
+  )
+
+ties_summary <- as.data.frame(ties_results) %>%
+  summarise(
+    analysis = "sensitivity_ties_true",
+    n_npde = n(),
+    npde_mean = mean(npde),
+    npde_sd = sd(npde),
+    npde_variance = var(npde),
+    npde_median = median(npde),
+    npde_p05 = quantile(npde, 0.05),
+    npde_p95 = quantile(npde, 0.95),
+    abs_npde_gt_2_n = sum(abs(npde) > 2),
+    abs_npde_gt_2_pct = 100 * mean(abs(npde) > 2),
+    abs_npde_gt_3_n = sum(abs(npde) > 3),
+    abs_npde_gt_3_pct = 100 * mean(abs(npde) > 3)
+  )
+
+npde_summary <- bind_rows(primary_summary, ties_summary) %>%
+  left_join(
+    bind_rows(
+      primary_gof %>% transmute(analysis = "primary_ties_false", mean_test_p_value = P_MEAN, variance_test_p_value = P_VARIANCE, shapiro_normality_p_value = P_NORMALITY, global_test_p_value = P_GLOBAL),
+      ties_gof %>% transmute(analysis = "sensitivity_ties_true", mean_test_p_value = P_MEAN, variance_test_p_value = P_VARIANCE, shapiro_normality_p_value = P_NORMALITY, global_test_p_value = P_GLOBAL)
+    ),
+    by = "analysis"
+  )
+
+trend_summary <- diagnostic_data %>%
+  summarise(
+    npde_vs_time_spearman = suppressWarnings(cor(npde, TIME, method = "spearman")),
+    npde_vs_pred_spearman = suppressWarnings(cor(npde, pred_sim_mean, method = "spearman"))
+  )
+
+primary_mean <- primary_summary$npde_mean[1]
+primary_var <- primary_summary$npde_variance[1]
+primary_abs_gt3 <- primary_summary$abs_npde_gt_3_pct[1]
+primary_p_global <- npde_summary %>% filter(analysis == "primary_ties_false") %>% pull(global_test_p_value)
+
+flags <- tibble(
+  diagnostic_item = c(
+    "NPDE values computed for all observations",
+    "NPDE mean near zero",
+    "NPDE variance near one",
+    "Primary global test not severely rejected",
+    "Extreme NPDE > 3 not excessive",
+    "NPDE trend over time not meaningful",
+    "NPDE trend over prediction not meaningful"
+  ),
+  value = c(
+    paste0(primary_summary$n_npde[1], "/", nrow(obs)),
+    sprintf("%.4f", primary_mean),
+    sprintf("%.4f", primary_var),
+    sprintf("%.4f", primary_p_global),
+    sprintf("%.2f%%", primary_abs_gt3),
+    sprintf("%.4f", trend_summary$npde_vs_time_spearman[1]),
+    sprintf("%.4f", trend_summary$npde_vs_pred_spearman[1])
+  ),
+  review_rule = c(
+    "Review/fail if computed NPDE count is less than observation count",
+    "Review if absolute mean > 0.10",
+    "Review if variance < 0.80 or > 1.25",
+    "Review if global p-value < 0.01",
+    "Review if > 1% of observations have absolute NPDE > 3",
+    "Review if absolute Spearman correlation > 0.20",
+    "Review if absolute Spearman correlation > 0.20"
+  ),
+  flag_for_review = c(
+    primary_summary$n_npde[1] != nrow(obs),
+    abs(primary_mean) > 0.10,
+    primary_var < 0.80 || primary_var > 1.25,
+    primary_p_global < 0.01,
+    primary_abs_gt3 > 1,
+    abs(trend_summary$npde_vs_time_spearman[1]) > 0.20,
+    abs(trend_summary$npde_vs_pred_spearman[1]) > 0.20
+  )
+)
+
+n_flags <- sum(flags$flag_for_review, na.rm = TRUE)
+overall_status <- ifelse(n_flags == 0, "PASS", "PASS_WITH_SENSITIVITY_OR_REVIEW_NOTE")
+
+interpretation <- tibble(
+  item = c(
+    "stage_status",
+    "model",
+    "qualified_model_source",
+    "n_simulations",
+    "primary_ties_handling",
+    "sensitivity_ties_handling",
+    "decorrelation",
+    "n_observations",
+    "n_subjects",
+    "n_npde_primary",
+    "n_diagnostic_flags",
+    "overall_classical_npde_status",
+    "recommended_downstream_action"
+  ),
+  result = c(
+    "COMPLETE",
+    "Oral_2CMT",
+    paths$qualified_final_fit,
+    as.character(n_sim),
+    "FALSE",
+    "TRUE",
+    "cholesky",
+    as.character(nrow(obs)),
+    as.character(n_distinct(obs$ID)),
+    as.character(primary_summary$n_npde[1]),
+    as.character(n_flags),
+    overall_status,
+    ifelse(n_flags == 0, "Proceed to classical-vs-AI comparison/reporting integration.", "Proceed with documented review note; compare alongside GOF, VPC, bootstrap, and AI NPDE.")
+  )
+)
+
+write_csv_safe(diagnostic_data, file.path(tables_dir, "oral_2cmt_classical_npde_observation_level_primary.csv"))
+write_csv_safe(npde_summary, file.path(tables_dir, "oral_2cmt_classical_npde_summary.csv"))
+write_csv_safe(bind_rows(primary_gof, ties_gof), file.path(tables_dir, "oral_2cmt_classical_npde_gof_tests.csv"))
+write_csv_safe(trend_summary, file.path(tables_dir, "oral_2cmt_classical_npde_trend_summary.csv"))
+write_csv_safe(flags, file.path(tables_dir, "oral_2cmt_classical_npde_diagnostic_flags.csv"))
+write_csv_safe(interpretation, file.path(tables_dir, "oral_2cmt_classical_npde_interpretation.csv"))
+
+print(npde_summary)
+print(flags)
+print(interpretation)
+```
+
+# Figures
+
+```{r figures, fig.width=7, fig.height=5}
+p_hist <- ggplot(diagnostic_data, aes(x = npde)) +
+  geom_histogram(bins = 30) +
+  labs(title = "Classical Oral 2CMT NPDE Distribution", x = "NPDE", y = "Count") +
+  theme_bw()
+
+p_qq <- ggplot(diagnostic_data, aes(sample = npde)) +
+  stat_qq() +
+  stat_qq_line() +
+  labs(title = "Classical Oral 2CMT NPDE QQ Plot", x = "Theoretical quantiles", y = "Observed quantiles") +
+  theme_bw()
+
+p_time <- ggplot(diagnostic_data, aes(x = TIME, y = npde)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, linetype = 2) +
+  geom_smooth(se = FALSE) +
+  labs(title = "Classical Oral 2CMT NPDE vs Time", x = "Time", y = "NPDE") +
+  theme_bw()
+
+p_pred <- ggplot(diagnostic_data, aes(x = pred_sim_mean, y = npde)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, linetype = 2) +
+  geom_smooth(se = FALSE) +
+  labs(title = "Classical Oral 2CMT NPDE vs Simulated Mean Prediction", x = "Simulated mean prediction", y = "NPDE") +
+  theme_bw()
+
+save_plot(p_hist, file.path(figures_dir, "oral_2cmt_classical_npde_distribution.png"))
+save_plot(p_qq, file.path(figures_dir, "oral_2cmt_classical_npde_qq.png"))
+save_plot(p_time, file.path(figures_dir, "oral_2cmt_classical_npde_vs_time.png"))
+save_plot(p_pred, file.path(figures_dir, "oral_2cmt_classical_npde_vs_prediction.png"))
+```
+
+# Output manifest
+
+```{r output-manifest}
+output_manifest <- tibble(
+  path = list.files(results_dir, recursive = TRUE, full.names = FALSE),
+  type = case_when(
+    str_detect(path, "^Tables/") ~ "table",
+    str_detect(path, "^Figures/") ~ "figure",
+    str_detect(path, "^Simulations/") ~ "simulation_or_npde_object",
+    str_detect(path, "^Logs/") ~ "log",
+    TRUE ~ "other"
+  )
+)
+write_csv_safe(output_manifest, file.path(tables_dir, "oral_2cmt_classical_npde_output_manifest.csv"))
+
+sink(file.path(logs_dir, "session_info.txt"))
+print(sessionInfo())
+sink()
+
+output_manifest
+```

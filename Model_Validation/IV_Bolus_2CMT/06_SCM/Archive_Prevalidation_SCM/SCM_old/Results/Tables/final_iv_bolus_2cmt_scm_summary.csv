@@ -1,0 +1,2 @@
+model,selected_covariates,n_selected_covariates,OBJF,AIC,BIC,fit_file,interpretation
+Final IV Bolus 2CMT SCM Model,None,0,-1488.6059452550135,-184.09199876847174,-143.1322757530811,/home/aduong/AI-integrated-PopPK-model/Model_Validation/IV_Bolus_2CMT/SCM/Results/Fits/final_iv_bolus_2cmt_scm_model.rds,No validated covariate met the forward inclusion criterion; final SCM model retained the base IV bolus two-compartment model.

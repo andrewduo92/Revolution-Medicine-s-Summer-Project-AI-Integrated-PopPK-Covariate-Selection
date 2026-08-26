@@ -1,0 +1,7 @@
+setting,value
+Number of bootstrap replicates,500
+Seed,20260713
+Model,IV bolus 2CMT with proportional residual error and IIV on CL and Vc
+Estimation method,FOCEi
+Final covariates,None retained by SCM
+Resampling unit,Subject ID

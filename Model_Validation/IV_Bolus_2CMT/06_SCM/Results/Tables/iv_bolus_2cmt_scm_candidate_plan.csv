@@ -1,0 +1,15 @@
+candidate_id,parameter,covariate,covariate_label,covariate_column,covariate_type,theta_name,relationship,clinical_rationale
+AGE_on_cl,CL,AGE,Age,AGE_LOG,continuous,theta_cl_age,CL multiplied by exp(theta * log(AGE / reference)),Demographic covariate commonly evaluated in PopPK analyses
+SEX_MALE_on_cl,CL,SEX_MALE,Male sex,SEX_MALE,binary,theta_cl_sex_male,CL multiplied by exp(theta * SEX_MALE),Demographic covariate potentially related to body size or physiology
+WT_on_cl,CL,WT,Body weight,WT_LOG,continuous,theta_cl_wt,CL multiplied by exp(theta * log(WT / reference)),Standard body-size covariate for clearance and volume
+CRCL_on_cl,CL,CRCL,Creatinine clearance,CRCL_LOG,continuous,theta_cl_crcl,CL multiplied by exp(theta * log(CRCL / reference)),Renal function marker commonly evaluated for clearance
+ECOG1_on_cl,CL,ECOG1,ECOG performance status 1,ECOG1,binary,theta_cl_ecog1,CL multiplied by exp(theta * ECOG1),Baseline performance status and disease-fitness covariate
+ALB_on_cl,CL,ALB,Albumin,ALB_LOG,continuous,theta_cl_alb,CL multiplied by exp(theta * log(ALB / reference)),Nutritional and hepatic function marker
+HGB_on_cl,CL,HGB,Hemoglobin,HGB_LOG,continuous,theta_cl_hgb,CL multiplied by exp(theta * log(HGB / reference)),Baseline hematology marker
+AGE_on_vc,Vc,AGE,Age,AGE_LOG,continuous,theta_vc_age,Vc multiplied by exp(theta * log(AGE / reference)),Demographic covariate commonly evaluated in PopPK analyses
+SEX_MALE_on_vc,Vc,SEX_MALE,Male sex,SEX_MALE,binary,theta_vc_sex_male,Vc multiplied by exp(theta * SEX_MALE),Demographic covariate potentially related to body size or physiology
+WT_on_vc,Vc,WT,Body weight,WT_LOG,continuous,theta_vc_wt,Vc multiplied by exp(theta * log(WT / reference)),Standard body-size covariate for clearance and volume
+CRCL_on_vc,Vc,CRCL,Creatinine clearance,CRCL_LOG,continuous,theta_vc_crcl,Vc multiplied by exp(theta * log(CRCL / reference)),Renal function marker commonly evaluated for clearance
+ECOG1_on_vc,Vc,ECOG1,ECOG performance status 1,ECOG1,binary,theta_vc_ecog1,Vc multiplied by exp(theta * ECOG1),Baseline performance status and disease-fitness covariate
+ALB_on_vc,Vc,ALB,Albumin,ALB_LOG,continuous,theta_vc_alb,Vc multiplied by exp(theta * log(ALB / reference)),Nutritional and hepatic function marker
+HGB_on_vc,Vc,HGB,Hemoglobin,HGB_LOG,continuous,theta_vc_hgb,Vc multiplied by exp(theta * log(HGB / reference)),Baseline hematology marker

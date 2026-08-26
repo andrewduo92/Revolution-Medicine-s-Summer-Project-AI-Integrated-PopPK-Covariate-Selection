@@ -1,0 +1,7 @@
+"check","value","status"
+"Stage 04 model diagnostics","PASS","PASS"
+"One ETA row per subject","100","PASS"
+"Finite ETA targets","2","PASS"
+"ETA shrinkage","READY","PASS"
+"Subject-level candidate covariates","15","READY"
+"Overall AI handoff","READY FOR AI","PASS"

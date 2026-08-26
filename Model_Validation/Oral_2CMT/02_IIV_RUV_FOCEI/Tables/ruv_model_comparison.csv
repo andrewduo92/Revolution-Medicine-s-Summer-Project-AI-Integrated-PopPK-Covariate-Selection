@@ -1,0 +1,4 @@
+residual_error,n_iiv_candidates,best_candidate_id,best_iiv_structure,best_OBJF,best_AIC,best_BIC,best_delta_BIC,selected_ruv_structure,ruv_rank_by_BIC,decision
+proportional,3,FOCEi__proportional__CL_Vc,CL_Vc,-1548.5281823048051,-246.0142358182636,-209.60559313791637,0,TRUE,1,SELECTED_RUV_STRUCTURE
+combined,3,FOCEi__combined__CL_Vc,CL_Vc,-1548.4959716554306,-243.98202516888887,-203.02230215349823,6.5832909844181415,FALSE,2,NOT_SELECTED
+additive,3,FOCEi__additive__CL_Vc,CL_Vc,-950.1550919475644,352.3588545389774,388.76749721932464,598.373090357241,FALSE,3,NOT_SELECTED

@@ -1,0 +1,10 @@
+COMPONENT,FILE,FOUND
+SCM summary,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_robust_scm_summary.csv,TRUE
+SCM interpretation,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_robust_scm_final_interpretation.csv,TRUE
+Final model overview,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_model_overview.csv,TRUE
+Final fit statistics,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_fit_statistics.csv,TRUE
+Final parameter estimates,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_parameter_estimates.csv,TRUE
+Final prediction metrics,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_prediction_metrics.csv,TRUE
+Final ETA summary,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_eta_summary.csv,TRUE
+Final residual-covariate summary,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_residual_covariate_summary.csv,TRUE
+Final qualification interpretation,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Tables/oral_2cmt_final_qualification_interpretation.csv,TRUE

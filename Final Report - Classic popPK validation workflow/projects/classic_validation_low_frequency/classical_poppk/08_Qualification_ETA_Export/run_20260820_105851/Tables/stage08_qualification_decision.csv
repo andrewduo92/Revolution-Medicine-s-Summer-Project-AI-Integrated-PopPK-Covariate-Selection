@@ -1,0 +1,5 @@
+"item","value"
+"Integrated qualification status","REVIEW REQUIRED"
+"Scientific decision","One or more qualification stages require scientist review. The current selected model and ETA export are packaged for review but should not be labeled an unconditionally qualified final model."
+"SCM forward candidates","4"
+"ETA export status","PASS - verified one row per subject with finite ETA_CL and ETA_VC"

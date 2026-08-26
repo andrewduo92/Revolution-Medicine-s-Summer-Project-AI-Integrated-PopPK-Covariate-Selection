@@ -1,0 +1,62 @@
+AI-Assisted PopPK Showcase v0.5
+================================
+
+SHOWCASE PROJECT
+oral_ai_validation
+
+CLASSICAL
+Completed Classical PopPK outputs retained.
+Stage 08 qualification run retained:
+run_20260818_192939
+
+AI06
+Scientist model specification:
+run_20260821_004849
+
+AI07
+Campaign:
+campaign_run_20260821_004849
+
+Frozen final workflow model:
+M2
+
+Relationship:
+LIVER_METS -> CL
+
+Form:
+BINARY_LEVEL
+
+Frozen fit:
+Final_Model/Fits/ai07_final_fit.rds
+
+Frozen model source:
+Final_Model/Models/ai07_final_model.R
+
+AI08
+Qualification:
+qualification_M2_campaign_run_20260821_004849
+
+Disposition:
+QUALIFIED
+
+Acceptable components:
+6 / 6
+
+AI09
+Final comparison:
+run_20260821_145638
+
+Final model metrics:
+OBJF       -1850.376054
+Delta OBJF    22.346252
+LRT p          2.276569e-06
+AIC         -545.862108
+Delta AIC      20.346252
+BIC         -504.902385
+Delta BIC      15.795171
+GOF            PASS
+
+SCIENTIFIC NOTE
+M2 was selected and frozen for this completed workflow cycle.
+M4-M7 were not run, so M2 should not be described as proven
+globally optimal among all possible AI07 combinations.

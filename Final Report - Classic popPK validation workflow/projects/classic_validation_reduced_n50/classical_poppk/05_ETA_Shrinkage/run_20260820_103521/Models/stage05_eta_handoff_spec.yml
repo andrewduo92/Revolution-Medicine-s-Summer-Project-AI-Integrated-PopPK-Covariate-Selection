@@ -1,0 +1,49 @@
+stage: 05 ETA / Shrinkage
+project: classic_validation_reduced_n50
+dataset: poppk_dataset_clinical.csv
+stage02_run: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK validation
+  workflow/projects/classic_validation_reduced_n50/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_005458
+selected_stage02_fit: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic
+  popPK validation workflow/projects/classic_validation_reduced_n50/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_005458/Fits/stage02_selected_fit.rds
+selected_candidate: FOCEi__proportional__CL_Vc
+stage04_run: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK validation
+  workflow/projects/classic_validation_reduced_n50/classical_poppk/04_Model_Diagnostics/run_20260820_005937
+stage04_status: PASS
+eta_targets:
+- ETA_CL
+- ETA_VC
+eta_source_columns:
+  ETA_CL: eta_cl
+  ETA_VC: eta_vc
+shrinkage_method: SD shrinkage (%) = 100 * (1 - SD(EBE) / sqrt(omega variance))
+shrinkage_project_rules:
+  low: < 20%
+  caution: 20-30%
+  review: '> 30%'
+stage02_model_input_file: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic
+  popPK validation workflow/projects/classic_validation_reduced_n50/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_005458/Tables/stage02_model_input.csv
+stage02_model_input_run: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic
+  popPK validation workflow/projects/classic_validation_reduced_n50/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_005458
+subject_covariate_source: Stage 02 standardized modeling dataset
+project_config: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK
+  validation workflow/projects/classic_validation_reduced_n50/config/project.yml
+included_covariates:
+- AGE
+- WT
+- CRCL
+- ALB
+- ALT
+- AST
+- HGB
+- TARGET_LESION_SUM
+- SEX
+- ECOG
+- PRIOR_IO
+- PRIOR_DOCETAXEL
+- SMOKING_HISTORY
+- LIVER_METS
+time_varying_covariates_excluded: []
+missing_candidate_covariates: []
+ai_handoff_file: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK
+  validation workflow/projects/classic_validation_reduced_n50/classical_poppk/05_ETA_Shrinkage/run_20260820_103521/Exports/stage05_subject_level_ai_dataset.csv
+overall_status: READY FOR AI

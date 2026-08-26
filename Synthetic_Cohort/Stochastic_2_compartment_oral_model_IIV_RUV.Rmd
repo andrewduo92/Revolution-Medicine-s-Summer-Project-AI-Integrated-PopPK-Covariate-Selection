@@ -1,0 +1,765 @@
+---
+title: "stochastic_2_compartment_oral pk_model"
+author: "Andrew D"
+date: "2026-06-15"
+output: html_document
+---
+
+## Stochastic Modeling of the Updated Simulated Oral PK Dataset
+
+This section applies a stochastic population PK model to the updated simulated PK dataset. The dataset contains simulated concentration-time profiles for 100 subjects with repeated observations at 0.5, 1, 2, 4, 8, 12, and 24 hours.
+
+The model is a two-compartment oral absorption model with:
+
+- First-order absorption from a depot compartment
+- Central and peripheral distribution compartments
+- Inter-individual variability, or IIV, on `CL`, `Vc`, `Q`, and `Vp`
+- Combined additive and proportional residual unexplained variability, or RUV
+
+Because the model is oral, the estimated parameters are apparent parameters:
+
+```{r}
+# CL/F, Vc/F, Q/F, and Vp/F
+```
+
+### Load Required Packages
+
+```{r setup}
+library(nlmixr2)
+library(rxode2)
+library(dplyr)
+library(readr)
+library(ggplot2)
+```
+
+### Load the Updated Simulated PK Data
+
+```{r load-sim-data}
+sim_data_raw <- read_csv("updated_sim_data.csv")
+```
+
+### Inspect the Dataset
+
+```{r inspect-sim-data}
+glimpse(sim_data_raw)
+
+head(sim_data_raw)
+
+summary(sim_data_raw)
+```
+
+### Check Dataset Dimensions
+
+```{r check-dimensions}
+sim_data_raw %>%
+  summarise(
+    n_subjects = n_distinct(ID),
+    n_rows = n(),
+    min_time = min(time),
+    max_time = max(time)
+  )
+```
+
+```{r sampling-times}
+sim_data_raw %>%
+  distinct(time) %>%
+  arrange(time)
+```
+
+```{r records-per-subject}
+sim_data_raw %>%
+  count(ID, name = "n_records") %>%
+  summarise(
+    min_records = min(n_records),
+    median_records = median(n_records),
+    max_records = max(n_records)
+  )
+```
+
+### Summarize Simulated Individual PK Parameters
+
+The dataset already contains the simulated individual PK parameters `CL`, `Vc`, `Q`, and `Vp`. These are useful for checking the simulation and choosing starting values for the population model.
+
+```{r summarize-simulated-pk-parameters}
+sim_data_raw %>%
+  distinct(ID, CL, Vc, Q, Vp) %>%
+  summarise(
+    median_CL = median(CL, na.rm = TRUE),
+    median_Vc = median(Vc, na.rm = TRUE),
+    median_Q  = median(Q, na.rm = TRUE),
+    median_Vp = median(Vp, na.rm = TRUE),
+    mean_CL = mean(CL, na.rm = TRUE),
+    mean_Vc = mean(Vc, na.rm = TRUE),
+    mean_Q  = mean(Q, na.rm = TRUE),
+    mean_Vp = mean(Vp, na.rm = TRUE)
+  )
+```
+
+Based on the uploaded simulation file, the approximate median individual PK values are:
+
+```text
+CL ≈ 4.97
+Vc ≈ 20.49
+Q  ≈ 3.01
+Vp ≈ 30.35
+```
+
+These values will be used as starting values in the `nlmixr2` model.
+
+### Summarize Baseline Covariates
+
+```{r summarize-continuous-covariates}
+sim_data_raw %>%
+  distinct(
+    ID, AGE, WT, CRCL, ALB, ALT, AST, HGB, TARGET_LESION_SUM
+  ) %>%
+  summarise(
+    mean_age = mean(AGE, na.rm = TRUE),
+    sd_age = sd(AGE, na.rm = TRUE),
+    mean_wt = mean(WT, na.rm = TRUE),
+    sd_wt = sd(WT, na.rm = TRUE),
+    mean_crcl = mean(CRCL, na.rm = TRUE),
+    sd_crcl = sd(CRCL, na.rm = TRUE),
+    mean_alb = mean(ALB, na.rm = TRUE),
+    sd_alb = sd(ALB, na.rm = TRUE)
+  )
+```
+
+```{r summarize-categorical-covariates}
+categorical_covariates <- c(
+  "SEX",
+  "ECOG",
+  "PRIOR_IO",
+  "PRIOR_DOCETAXEL",
+  "SMOKING_HISTORY",
+  "LIVER_METS"
+)
+
+for (covariate in categorical_covariates) {
+  print(
+    sim_data_raw %>%
+      distinct(ID, .data[[covariate]]) %>%
+      count(.data[[covariate]], name = "n_subjects")
+  )
+}
+```
+
+### Plot the Simulated Concentration-Time Profiles
+
+The `cp` column is the model-predicted concentration, while `DV` is the observed concentration after residual error was added.
+
+```{r concentration-time-plot}
+ggplot(sim_data_raw, aes(x = time, y = DV, group = ID)) +
+  geom_line(alpha = 0.25) +
+  geom_point(alpha = 0.4) +
+  scale_y_log10() +
+  labs(
+    title = "Observed Simulated Concentration-Time Profiles",
+    x = "Time",
+    y = "Observed concentration, DV"
+  )
+```
+
+```{r cp-vs-dv}
+ggplot(sim_data_raw, aes(x = cp, y = DV)) +
+  geom_point(alpha = 0.5) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Observed Concentration vs Model-Predicted Concentration",
+    x = "Predicted concentration, cp",
+    y = "Observed concentration, DV"
+  )
+```
+
+## Convert the Simulated Data to nlmixr2 Format
+
+The uploaded dataset contains observation rows only. For an oral `nlmixr2` model, each subject also needs a dose row at time zero.
+
+Set the oral dose amount below to match the dose used in the simulation.
+
+```{r define-dose}
+oral_dose_mg <- 100
+```
+
+Create observation rows:
+
+```{r create-observation-rows}
+obs_data <- sim_data_raw %>%
+  transmute(
+    ID = ID,
+    TIME = time,
+    DV = DV,
+    AMT = 0,
+    EVID = 0,
+    CMT = "centr",
+
+    # Keep covariates for later covariate modeling
+    AGE = AGE,
+    SEX = SEX,
+    WT = WT,
+    CRCL = CRCL,
+    ECOG = ECOG,
+    PRIOR_IO = PRIOR_IO,
+    PRIOR_DOCETAXEL = PRIOR_DOCETAXEL,
+    SMOKING_HISTORY = SMOKING_HISTORY,
+    LIVER_METS = LIVER_METS,
+    ALB = ALB,
+    ALT = ALT,
+    AST = AST,
+    HGB = HGB,
+    TARGET_LESION_SUM = TARGET_LESION_SUM,
+
+    # Keep simulation truth for later diagnostics only
+    TRUE_CL = CL,
+    TRUE_Vc = Vc,
+    TRUE_Q = Q,
+    TRUE_Vp = Vp,
+    TRUE_CP = cp
+  )
+```
+
+Create oral dose rows:
+
+```{r create-dose-rows}
+dose_data <- sim_data_raw %>%
+  distinct(
+    ID, AGE, SEX, WT, CRCL, ECOG, PRIOR_IO, PRIOR_DOCETAXEL,
+    SMOKING_HISTORY, LIVER_METS, ALB, ALT, AST,
+    HGB, TARGET_LESION_SUM, CL, Vc, Q, Vp
+  ) %>%
+  transmute(
+    ID = ID,
+    TIME = 0,
+    DV = NA_real_,
+    AMT = oral_dose_mg,
+    EVID = 1,
+    CMT = "depot",
+
+    AGE = AGE,
+    SEX = SEX,
+    WT = WT,
+    CRCL = CRCL,
+    ECOG = ECOG,
+    PRIOR_IO = PRIOR_IO,
+    PRIOR_DOCETAXEL = PRIOR_DOCETAXEL,
+    SMOKING_HISTORY = SMOKING_HISTORY,
+    LIVER_METS = LIVER_METS,
+    ALB = ALB,
+    ALT = ALT,
+    AST = AST,
+    HGB = HGB,
+    TARGET_LESION_SUM = TARGET_LESION_SUM,
+
+    TRUE_CL = CL,
+    TRUE_Vc = Vc,
+    TRUE_Q = Q,
+    TRUE_Vp = Vp,
+    TRUE_CP = NA_real_
+  )
+```
+
+Combine dose and observation rows:
+
+```{r create-nlmixr-dataset}
+pk_data <- bind_rows(dose_data, obs_data) %>%
+  arrange(ID, TIME, desc(EVID))
+
+head(pk_data, 12)
+```
+
+Check event structure:
+
+```{r check-event-structure}
+pk_data %>%
+  count(EVID, CMT)
+
+pk_data %>%
+  group_by(ID) %>%
+  summarise(
+    n_dose_rows = sum(EVID == 1),
+    n_obs_rows = sum(EVID == 0),
+    .groups = "drop"
+  ) %>%
+  summarise(
+    min_dose_rows = min(n_dose_rows),
+    max_dose_rows = max(n_dose_rows),
+    min_obs_rows = min(n_obs_rows),
+    max_obs_rows = max(n_obs_rows)
+  )
+```
+
+## Define Starting Values from the Simulated Dataset
+
+Use the simulated individual parameters to define reasonable population starting values.
+
+```{r starting-values}
+pk_start_values <- sim_data_raw %>%
+  distinct(ID, CL, Vc, Q, Vp) %>%
+  summarise(
+    CL_pop = median(CL, na.rm = TRUE),
+    Vc_pop = median(Vc, na.rm = TRUE),
+    Q_pop  = median(Q, na.rm = TRUE),
+    Vp_pop = median(Vp, na.rm = TRUE)
+  )
+
+pk_start_values
+```
+
+```{r assign-starting-values}
+CL_pop <- pk_start_values$CL_pop
+Vc_pop <- pk_start_values$Vc_pop
+Q_pop  <- pk_start_values$Q_pop
+Vp_pop <- pk_start_values$Vp_pop
+
+# Ka was not included as a column in the uploaded simulated dataset.
+# Use a reasonable first-order absorption starting value.
+KA_pop <- 1.0
+```
+
+## Define the Two-Compartment Oral Model with IIV and RUV
+
+```{r define-two-compartment-oral-model}
+two_cmt_oral_iiv_ruv <- function() {
+  ini({
+    # Typical population parameters
+    # Log-transform starting values so estimated parameters stay positive
+    tka <- log(KA_pop)
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq  <- log(Q_pop)
+    tvp <- log(Vp_pop)
+
+    # Inter-individual variability
+    # Log-normal IIV on CL, Vc, Q, and Vp
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    eta.q  ~ 0.1
+    eta.vp ~ 0.1
+
+    # Residual unexplained variability
+    # Combined additive and proportional error
+    prop.sd <- 0.2
+    add.sd  <- 0.1
+  })
+
+  model({
+    # First-order oral absorption
+    KA <- exp(tka)
+
+    # Individual PK parameters with log-normal IIV
+    CL <- exp(tcl + eta.cl)
+    Vc <- exp(tvc + eta.vc)
+    Q  <- exp(tq  + eta.q)
+    Vp <- exp(tvp + eta.vp)
+
+    # Micro-rate constants
+    k10 <- CL / Vc
+    k12 <- Q  / Vc
+    k21 <- Q  / Vp
+
+    # Depot, central, and peripheral compartments
+    d/dt(depot) = -KA * depot
+    d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  =  k12 * centr - k21 * peri
+
+    # Predicted plasma concentration
+    cp = centr / Vc
+
+    # Combined additive and proportional residual error
+    cp ~ add(add.sd) + prop(prop.sd)
+  })
+}
+```
+
+## Fit the Base Stochastic Population PK Model
+
+```{r fit-base-model}
+fit_oral_base <- nlmixr2(
+  two_cmt_oral_iiv_ruv,
+  data = pk_data,
+  est = "saem",
+  control = saemControl(
+    nBurn = 300,
+    nEm = 500,
+    print = 50
+  )
+)
+```
+
+## Review Model Results
+
+The model was fit using SAEM. Instead of printing the full `nlmixr2` object directly, we extract key results from the fitted object.
+
+```{r model-summary}
+fit_oral_base$parFixedDf
+```
+
+```{r between-subject-variability}
+fit_oral_base$omega
+```
+
+```{r objective-function}
+fit_oral_base$objf
+```
+
+```{r model-aic}
+AIC(fit_oral_base)
+```
+
+## Extract Population Parameter Estimates
+
+```{r population-estimates}
+pop_estimates <- fit_oral_base$parFixedDf
+
+pop_estimates
+```
+
+## Extract Individual Random Effects
+
+```{r individual-eta-estimates}
+eta_estimates <- fit_oral_base$eta
+
+head(eta_estimates)
+```
+
+## Convert Fitted Object to a Data Frame
+
+```{r fitted-object-dataframe}
+fit_oral_base_df <- as.data.frame(fit_oral_base)
+
+names(fit_oral_base_df)
+
+head(fit_oral_base_df)
+```
+
+## Diagnostic Plots
+
+### Observed vs Population Predicted Concentrations
+
+```{r observed-vs-predicted}
+ggplot(
+  fit_oral_base_df %>% filter(!is.na(DV)),
+  aes(x = PRED, y = DV)
+) +
+  geom_point(alpha = 0.5) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Observed vs Population Predicted Concentrations",
+    x = "Population prediction, PRED",
+    y = "Observed concentration, DV"
+  )
+```
+
+### Observed vs Individual Predicted Concentrations
+
+```{r observed-vs-individual-predicted}
+ggplot(
+  fit_oral_base_df %>% filter(!is.na(DV)),
+  aes(x = IPRED, y = DV)
+) +
+  geom_point(alpha = 0.5) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Observed vs Individual Predicted Concentrations",
+    x = "Individual prediction, IPRED",
+    y = "Observed concentration, DV"
+  )
+```
+
+### Add CWRES to the Fitted Object
+
+```{r add-cwres}
+fit_oral_base <- addCwres(fit_oral_base)
+
+fit_oral_base_df <- as.data.frame(fit_oral_base)
+
+names(fit_oral_base_df)
+```
+
+### Residuals vs Time
+
+```{r residuals-vs-time}
+ggplot(
+  fit_oral_base_df %>% filter(!is.na(DV), !is.na(CWRES)),
+  aes(x = TIME, y = CWRES)
+) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Conditional Weighted Residuals vs Time",
+    x = "Time",
+    y = "CWRES"
+  )
+```
+
+### Residuals vs Population Prediction
+
+```{r residuals-vs-prediction}
+ggplot(
+  fit_oral_base_df %>% filter(!is.na(DV), !is.na(CWRES)),
+  aes(x = PRED, y = CWRES)
+) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  labs(
+    title = "Conditional Weighted Residuals vs Population Prediction",
+    x = "Population prediction, PRED",
+    y = "CWRES"
+  )
+```
+
+
+## Create XGBoost Covariate Discovery Outputs
+
+The goal of the XGBoost step is to create a subject-level dataset with one row per subject. Clinical and demographic variables will be used as predictors, while PK parameters or random effects will be used as targets.
+
+For this synthetic project, two target types are exported:
+
+1. Simulated individual PK parameters: `TRUE_CL`, `TRUE_Vc`, `TRUE_Q`, and `TRUE_Vp`
+2. Estimated individual random effects from the stochastic nlmixr2 model: `eta.cl`, `eta.vc`, `eta.q`, and `eta.vp`
+
+### Create Subject-Level Covariate Dataset
+
+```{r create-subject-level-covariates}
+subject_covariates <- sim_data_raw %>%
+  distinct(
+    ID,
+    AGE,
+    SEX,
+    WT,
+    CRCL,
+    ECOG,
+    PRIOR_IO,
+    PRIOR_DOCETAXEL,
+    SMOKING_HISTORY,
+    LIVER_METS,
+    ALB,
+    ALT,
+    AST,
+    HGB,
+    TARGET_LESION_SUM
+  )
+
+head(subject_covariates)
+
+dim(subject_covariates)
+```
+
+### Create Simulation-Truth PK Target Dataset
+
+The columns `CL`, `Vc`, `Q`, and `Vp` are the true simulated individual PK parameters. These are useful targets for XGBoost because this is synthetic data.
+
+```{r create-simulation-truth-targets}
+true_pk_targets <- sim_data_raw %>%
+  distinct(
+    ID,
+    CL,
+    Vc,
+    Q,
+    Vp
+  ) %>%
+  rename(
+    TRUE_CL = CL,
+    TRUE_Vc = Vc,
+    TRUE_Q = Q,
+    TRUE_Vp = Vp
+  )
+
+head(true_pk_targets)
+
+dim(true_pk_targets)
+```
+
+### Create XGBoost Dataset Using Simulation Truth
+
+This dataset asks:
+
+> Which clinical and demographic covariates explain the simulated individual PK parameters?
+
+```{r create-xgb-truth-dataset}
+xgb_truth_dataset <- subject_covariates %>%
+  left_join(true_pk_targets, by = "ID")
+
+head(xgb_truth_dataset)
+
+glimpse(xgb_truth_dataset)
+```
+
+### Extract Estimated ETAs from nlmixr2
+
+The individual random effects from the stochastic model represent estimated inter-individual variability. These are useful as a second set of XGBoost targets.
+
+```{r extract-eta-estimates-for-xgboost}
+eta_estimates_raw <- fit_oral_base$eta %>%
+  as.data.frame()
+
+head(eta_estimates_raw)
+
+names(eta_estimates_raw)
+```
+
+Depending on the nlmixr2 object structure, subject IDs may be stored as row names or as a column. The code below handles both cases.
+
+```{r clean-eta-estimates}
+if (!"ID" %in% names(eta_estimates_raw)) {
+  eta_estimates <- eta_estimates_raw %>%
+    tibble::rownames_to_column("ID")
+} else {
+  eta_estimates <- eta_estimates_raw
+}
+
+eta_estimates <- eta_estimates %>%
+  mutate(ID = as.numeric(ID))
+
+head(eta_estimates)
+
+names(eta_estimates)
+```
+
+### Create XGBoost Dataset Using Estimated ETAs
+
+This dataset asks:
+
+> Which clinical and demographic covariates explain the estimated inter-individual variability from the nlmixr2 model?
+
+```{r create-xgb-eta-dataset}
+xgb_eta_dataset <- subject_covariates %>%
+  left_join(eta_estimates, by = "ID")
+
+head(xgb_eta_dataset)
+
+glimpse(xgb_eta_dataset)
+```
+
+### Create Combined XGBoost Dataset
+
+This combined dataset includes both the simulation-truth PK parameters and the estimated ETAs.
+
+```{r create-xgb-combined-dataset}
+xgb_combined_dataset <- subject_covariates %>%
+  left_join(true_pk_targets, by = "ID") %>%
+  left_join(eta_estimates, by = "ID")
+
+head(xgb_combined_dataset)
+
+glimpse(xgb_combined_dataset)
+```
+
+### Define Predictor and Target Columns
+
+```{r define-xgboost-predictors-and-targets}
+xgb_predictor_cols <- c(
+  "AGE",
+  "SEX",
+  "WT",
+  "CRCL",
+  "ECOG",
+  "PRIOR_IO",
+  "PRIOR_DOCETAXEL",
+  "SMOKING_HISTORY",
+  "LIVER_METS",
+  "ALB",
+  "ALT",
+  "AST",
+  "HGB",
+  "TARGET_LESION_SUM"
+)
+
+xgb_truth_target_cols <- c(
+  "TRUE_CL",
+  "TRUE_Vc",
+  "TRUE_Q",
+  "TRUE_Vp"
+)
+
+xgb_eta_target_cols <- names(eta_estimates)[names(eta_estimates) != "ID"]
+
+xgb_predictor_cols
+xgb_truth_target_cols
+xgb_eta_target_cols
+```
+
+### Check Missingness Before Export
+
+```{r check-xgboost-missingness}
+xgb_combined_dataset %>%
+  summarise(
+    across(
+      everything(),
+      ~ sum(is.na(.x))
+    )
+  )
+```
+
+### Export XGBoost-Ready Datasets
+
+```{r export-xgboost-datasets}
+write_csv(
+  xgb_truth_dataset,
+  "xgb_covariate_dataset_simulation_truth.csv"
+)
+
+write_csv(
+  xgb_eta_dataset,
+  "xgb_covariate_dataset_eta_estimates.csv"
+)
+
+write_csv(
+  xgb_combined_dataset,
+  "xgb_covariate_dataset_combined.csv"
+)
+```
+
+### Confirm Exported Files
+
+```{r confirm-xgboost-exports}
+list.files(pattern = "xgb_covariate_dataset.*\\.csv")
+```
+
+## XGBoost Output Summary
+
+The following files were created for downstream XGBoost covariate discovery:
+
+```{r xgboost-output-summary}
+tibble::tibble(
+  file = c(
+    "xgb_covariate_dataset_simulation_truth.csv",
+    "xgb_covariate_dataset_eta_estimates.csv",
+    "xgb_covariate_dataset_combined.csv"
+  ),
+  purpose = c(
+    "Covariates plus true simulated individual PK parameters",
+    "Covariates plus estimated nlmixr2 ETAs",
+    "Covariates plus both simulation truth and estimated ETAs"
+  )
+)
+```
+
+## Export Neural Network Covariate Selection Dataset
+
+```{r export-nn-covariate-selection-dataset}
+nn_covariate_selection_dataset <- subject_covariates %>%
+  left_join(true_pk_targets, by = "ID") %>%
+  left_join(eta_estimates, by = "ID") %>%
+  left_join(
+    sim_data_raw %>%
+      distinct(ID) %>%
+      left_join(
+        read_csv("updated_pk_subject_summary.csv") %>%
+          select(ID, Cmax, AUClast),
+        by = "ID"
+      ),
+    by = "ID"
+  )
+
+write_csv(
+  nn_covariate_selection_dataset,
+  "nn_covariate_selection_dataset.csv"
+)
+
+glimpse(nn_covariate_selection_dataset)
+
+nn_covariate_selection_dataset %>%
+  summarise(across(everything(), ~ sum(is.na(.x))))
+
+```

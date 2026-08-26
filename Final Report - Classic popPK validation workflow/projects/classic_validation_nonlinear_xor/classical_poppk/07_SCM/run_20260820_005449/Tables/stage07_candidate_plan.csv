@@ -1,0 +1,15 @@
+"candidate_id","parameter","covariate","project_source_covariate","covariate_model_column","covariate_transform","configured_in_project","data_available","test_candidate"
+"AGE_on_cl","cl","AGE","AGE","COV_AGE","(AGE - median AGE) / 10",TRUE,TRUE,TRUE
+"SEX_MALE_on_cl","cl","SEX_MALE","SEX","COV_SEX_MALE","SEX_MALE as 0/1",TRUE,TRUE,TRUE
+"WT_on_cl","cl","WT","WT","COV_WT","log(WT / median WT)",TRUE,TRUE,TRUE
+"CRCL_on_cl","cl","CRCL","CRCL","COV_CRCL","log(CRCL / median CRCL)",TRUE,TRUE,TRUE
+"ECOG1_on_cl","cl","ECOG1","ECOG","COV_ECOG1","ECOG1 as 0/1",TRUE,TRUE,TRUE
+"ALB_on_cl","cl","ALB","ALB","COV_ALB","log(ALB / median ALB)",TRUE,TRUE,TRUE
+"HGB_on_cl","cl","HGB","HGB","COV_HGB","log(HGB / median HGB)",TRUE,TRUE,TRUE
+"AGE_on_vc","vc","AGE","AGE","COV_AGE","(AGE - median AGE) / 10",TRUE,TRUE,TRUE
+"SEX_MALE_on_vc","vc","SEX_MALE","SEX","COV_SEX_MALE","SEX_MALE as 0/1",TRUE,TRUE,TRUE
+"WT_on_vc","vc","WT","WT","COV_WT","log(WT / median WT)",TRUE,TRUE,TRUE
+"CRCL_on_vc","vc","CRCL","CRCL","COV_CRCL","log(CRCL / median CRCL)",TRUE,TRUE,TRUE
+"ECOG1_on_vc","vc","ECOG1","ECOG","COV_ECOG1","ECOG1 as 0/1",TRUE,TRUE,TRUE
+"ALB_on_vc","vc","ALB","ALB","COV_ALB","log(ALB / median ALB)",TRUE,TRUE,TRUE
+"HGB_on_vc","vc","HGB","HGB","COV_HGB","log(HGB / median HGB)",TRUE,TRUE,TRUE

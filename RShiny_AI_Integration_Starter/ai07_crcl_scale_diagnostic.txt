@@ -1,0 +1,134 @@
+
+============================================================
+AI07 CRCL -> CL FOCEI SCALING DIAGNOSTIC
+============================================================
+
+nlmixr2est version: 6.0.1
+rxode2 version:     5.1.2
+
+AI07 dry_run: TRUE
+
+Candidate ID:   ETA_CL__CL__CRCL
+Theta name:     theta_crcl_cl
+AI06 theta:     0
+Effect:         theta_crcl_cl * log(CRCL / 95.5575363246)
+
+REFERENCE CL EQUATION
+---------------------
+CL <- exp(tcl + eta_cl) 
+
+CANDIDATE CL EQUATION
+---------------------
+CL <- (exp(tcl + eta_cl)) * exp(theta_crcl_cl * log(CRCL / 95.5575363246)) 
+
+→ significant model change detected
+→ removed from model: '$control'
+ℹ promote `theta_crcl_cl` to population parameter with initial estimate 0
+ℹ change initial estimate of `theta_crcl_cl` to `0`
+============================================================
+CANDIDATE UI AT SCIENTIFIC INITIAL VALUE
+============================================================
+
+          name ntheta lower         est upper   fix  err
+           tka      1  -Inf -0.17298763   Inf FALSE <NA>
+           tcl      2  -Inf  1.65195728   Inf FALSE <NA>
+           tvc      3  -Inf  2.93654896   Inf FALSE <NA>
+            tq      4  -Inf  1.17649600   Inf FALSE <NA>
+           tvp      5  -Inf  3.38057969   Inf FALSE <NA>
+       prop.sd      6     0  0.16116431   Inf FALSE prop
+ theta_crcl_cl      7  -Inf  0.00000000   Inf FALSE <NA>
+        eta_cl     NA  -Inf  0.05302932   Inf FALSE <NA>
+        eta_vc     NA  -Inf  0.06604560   Inf FALSE <NA>
+
+CURRENT AI07 ESTIMATION-START UPDATE
+------------------------------------
+theta_crcl_cl <- 0.001 
+
+ℹ change initial estimate of `theta_crcl_cl` to `0.001`
+============================================================
+NUDGED CANDIDATE iniDf
+============================================================
+
+          name ntheta lower         est upper   fix  err
+           tka      1  -Inf -0.17298763   Inf FALSE <NA>
+           tcl      2  -Inf  1.65195728   Inf FALSE <NA>
+           tvc      3  -Inf  2.93654896   Inf FALSE <NA>
+            tq      4  -Inf  1.17649600   Inf FALSE <NA>
+           tvp      5  -Inf  3.38057969   Inf FALSE <NA>
+       prop.sd      6     0  0.16116431   Inf FALSE prop
+ theta_crcl_cl      7  -Inf  0.00100000   Inf FALSE <NA>
+        eta_cl     NA  -Inf  0.05302932   Inf FALSE <NA>
+        eta_vc     NA  -Inf  0.06604560   Inf FALSE <NA>
+
+============================================================
+POPULATION PARAMETER / NTHETA ORDER
+============================================================
+
+          name ntheta lower        est upper   fix  err
+           tka      1  -Inf -0.1729876   Inf FALSE <NA>
+           tcl      2  -Inf  1.6519573   Inf FALSE <NA>
+           tvc      3  -Inf  2.9365490   Inf FALSE <NA>
+            tq      4  -Inf  1.1764960   Inf FALSE <NA>
+           tvp      5  -Inf  3.3805797   Inf FALSE <NA>
+       prop.sd      6     0  0.1611643   Inf FALSE prop
+ theta_crcl_cl      7  -Inf  0.0010000   Inf FALSE <NA>
+
+============================================================
+nlmixr2est 6.0.1 ui$scaleCtheta
+============================================================
+
+[1] 1.00000000 1.00000000 1.00000000 1.00000000 1.00000000 0.08058216         NA
+[8]         NA         NA
+
+scaleCtheta length: 9
+Estimated ntheta rows: 7
+
+NOTE: scaleCtheta length does not equal the simple  estimated-ntheta row count.
+Do not construct an explicit scaleC vector yet.
+
+============================================================
+QUALIFIED REFERENCE fit$scaleInfo
+============================================================
+
+         est    scaleC Initial Gradient Forward aEps Forward rEps Central aEps
+1 -0.1729876 1.0000000             Good 0.0001028365 0.0001028365 0.0001028365
+2  1.6519573 1.0000000             Good 0.0002091505 0.0002091505 0.0002091505
+3  2.9365490 1.0000000  High Grad Error 0.0001262789 0.0001262789 0.0001262789
+4  1.1764960 1.0000000  High Grad Error 0.0001386156 0.0001386156 0.0001386156
+5  3.3805797 1.0000000             Good 0.0001560187 0.0001560187 0.0001560187
+6  0.1611643 0.0750000  High Grad Error 0.0002059563 0.0002059563 0.0002059563
+7  2.0838717 0.5623413  High Grad Error 0.0008990237 0.0008990237 0.0008990237
+8  1.9726000 0.5623413  High Grad Error 0.0009038554 0.0009038554 0.0009038554
+  Central rEps Covariance Gradient Covariance aEps Covariance rEps
+1 0.0001028365     High Grad Error    0.0034963433    0.0034963433
+2 0.0002091505     High Grad Error    0.0012297266    0.0012297266
+3 0.0001262789     High Grad Error    0.0009782481    0.0009782481
+4 0.0001386156     High Grad Error    0.0019472237    0.0019472237
+5 0.0001560187     High Grad Error    0.0010915966    0.0010915966
+6 0.0002059563        Not Assessed              NA              NA
+7 0.0008990237        Not Assessed              NA              NA
+8 0.0009038554        Not Assessed              NA              NA
+
+============================================================
+AI THETA FALLBACK-SCALE CHECK
+============================================================
+
+Theta:              theta_crcl_cl
+Estimation start:   0.001
+scaleCmin:          1e-05
+1/max(|theta|, scaleCmin) = 1000
+
+============================================================
+CURRENT FOCEI CONTROL SCALING SETTINGS
+============================================================
+
+scaleType = [1] 2
+scaleTo = [1] 1
+scaleC = NULL
+scaleCmin = [1] 1e-05
+scaleCmax = [1] 1e+05
+scaleC0 = [1] 1e+05
+
+============================================================
+DIAGNOSTIC COMPLETE -- NO MODEL WAS FIT
+============================================================

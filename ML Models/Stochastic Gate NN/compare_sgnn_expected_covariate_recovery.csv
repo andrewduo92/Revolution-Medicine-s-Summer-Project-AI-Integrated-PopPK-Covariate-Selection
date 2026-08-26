@@ -1,0 +1,17 @@
+workflow,target,expected_covariates,top_covariates,n_expected_recovered_top2,pct_expected_recovered_top2,recovered_top2,n_expected_recovered_top3,pct_expected_recovered_top3,recovered_top3,n_expected_recovered_top5,pct_expected_recovered_top5,recovered_top5
+Original_SGNN,eta.cl,"WT, CRCL","CRCL, WT, AGE, ALB, PRIOR_IO",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL"
+Original_SGNN,TRUE_CL,"WT, CRCL","WT, CRCL, LIVER_METS, AGE, AST",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL"
+Original_SGNN,eta.vc,WT,"WT, SEX_Male, AST, CRCL, LIVER_METS",1,1.0,WT,1,1.0,WT,1,1.0,WT
+Original_SGNN,TRUE_Vc,WT,"WT, ECOG, SEX_Male, ALB, AST",1,1.0,WT,1,1.0,WT,1,1.0,WT
+Original_SGNN,eta.vp,WT,"CRCL, WT, PRIOR_IO, HGB, AST",1,1.0,WT,1,1.0,WT,1,1.0,WT
+Original_SGNN,TRUE_Vp,WT,"WT, ALT, HGB, ECOG, LIVER_METS",1,1.0,WT,1,1.0,WT,1,1.0,WT
+Original_SGNN,AUClast,"WT, CRCL","CRCL, WT, AGE, PRIOR_IO, AST",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL"
+Original_SGNN,Cmax,WT,"WT, PRIOR_DOCETAXEL, SEX_Male, PRIOR_IO, CRCL",1,1.0,WT,1,1.0,WT,1,1.0,WT
+Updated_SGNN,eta.cl,"WT, CRCL","CRCL, WT, AGE, PRIOR_IO, LIVER_METS",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL"
+Updated_SGNN,TRUE_CL,"WT, CRCL","WT, CRCL, LIVER_METS, PRIOR_IO, HGB",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL"
+Updated_SGNN,eta.vc,WT,"WT, SEX_Male, PRIOR_DOCETAXEL, LIVER_METS, CRCL",1,1.0,WT,1,1.0,WT,1,1.0,WT
+Updated_SGNN,TRUE_Vc,WT,"WT, SEX_Male, ECOG, PRIOR_DOCETAXEL, LIVER_METS",1,1.0,WT,1,1.0,WT,1,1.0,WT
+Updated_SGNN,eta.vp,WT,"WT, CRCL, PRIOR_IO, HGB, SEX_Male",1,1.0,WT,1,1.0,WT,1,1.0,WT
+Updated_SGNN,TRUE_Vp,WT,"PRIOR_DOCETAXEL, WT, HGB, ALT, ECOG",1,1.0,WT,1,1.0,WT,1,1.0,WT
+Updated_SGNN,AUClast,"WT, CRCL","CRCL, WT, LIVER_METS, SEX_Male, PRIOR_IO",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL",2,1.0,"WT, CRCL"
+Updated_SGNN,Cmax,WT,"WT, PRIOR_DOCETAXEL, SEX_Male, PRIOR_IO, LIVER_METS",1,1.0,WT,1,1.0,WT,1,1.0,WT

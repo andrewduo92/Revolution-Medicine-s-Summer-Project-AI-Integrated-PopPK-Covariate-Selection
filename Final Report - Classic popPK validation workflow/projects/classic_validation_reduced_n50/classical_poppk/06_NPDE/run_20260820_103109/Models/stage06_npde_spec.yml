@@ -1,0 +1,30 @@
+stage: 06 NPDE
+project: classic_validation_reduced_n50
+dataset: poppk_dataset_clinical.csv
+structural_model: Oral 2CMT first-order absorption
+selected_stage02_candidate: FOCEi__proportional__CL_Vc
+selected_stage02_run: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic
+  popPK validation workflow/projects/classic_validation_reduced_n50/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_005458
+selected_stage02_fit: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic
+  popPK validation workflow/projects/classic_validation_reduced_n50/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_005458/Fits/stage02_selected_fit.rds
+selected_stage02_model_input: /home/aduong/AI-integrated-PopPK-model/Final Report
+  - Classic popPK validation workflow/projects/classic_validation_reduced_n50/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_005458/Tables/stage02_model_input.csv
+simulation:
+  n_simulations: 200
+  seed: 20260816
+  iiv:
+  - ETA_CL
+  - ETA_VC
+  residual_error: proportional
+npde:
+  primary_ties: no
+  sensitivity_ties: yes
+  decorrelation: cholesky
+project_interpretation_rules:
+  absolute_mean_review: 0.1
+  variance_lower_review: 0.8
+  variance_upper_review: 1.25
+  global_p_review: 0.01
+  absolute_npde_gt3_percent_review: 1.0
+  absolute_spearman_review: 0.2
+overall_status: REVIEW

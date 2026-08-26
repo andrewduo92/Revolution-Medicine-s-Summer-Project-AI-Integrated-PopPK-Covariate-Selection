@@ -1,0 +1,10 @@
+item,value
+Model,IV bolus two-compartment model
+Dose input,Direct input into central compartment
+Absorption,None; no depot compartment and no KA
+Structural parameters,"CL, Vc, Q, Vp"
+Residual error,Proportional residual error
+IIV,CL and Vc
+Estimation method,FOCEi
+Covariates retained,None retained by SCM
+Final model status,Qualified final model

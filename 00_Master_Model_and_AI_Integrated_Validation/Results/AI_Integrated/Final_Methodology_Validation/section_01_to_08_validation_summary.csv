@@ -1,0 +1,9 @@
+SECTION,SECTION_NAME,N_DECISION_FILES_FOUND,DECISION_FILE_FOUND,DUPLICATE_DECISION_FILES,DECISION_FILE,SCHEMA_VALID,N_CHECKS,N_PASSED,ALL_CHECKS_PASSED,OVERALL_CHECK_PRESENT,OVERALL_CHECK_PASSED,SECTION_VALIDATION_PASSED
+1,Input discovery and data integrity,1,True,False,00_Master_Model_and_AI_Integrated_Validation/Results/AI_Integrated/Tables/Input_Validation/section_01_input_data_integrity_decision.csv,True,9,9,True,True,True,True
+2,Oral-versus-IV separability,1,True,False,00_Master_Model_and_AI_Integrated_Validation/Results/AI_Integrated/Tables/Route_Separability/section_02_route_separability_decision.csv,True,5,5,True,True,True,True
+3,Workflow registry and configuration,1,True,False,00_Master_Model_and_AI_Integrated_Validation/Results/AI_Integrated/Tables/Workflow_Audit/section_03_workflow_configuration_decision.csv,True,8,8,True,True,True,True
+4,XGBoost validation,1,True,False,00_Master_Model_and_AI_Integrated_Validation/Results/AI_Integrated/Tables/XGBoost_Validation/section_04_xgboost_validation_decision.csv,True,6,6,True,True,True,True
+5,SHAP CV-stability validation,1,True,False,00_Master_Model_and_AI_Integrated_Validation/Results/AI_Integrated/Tables/SHAP_Validation/section_05_shap_validation_decision.csv,True,6,6,True,True,True,True
+6,SGNN CV-stability validation,1,True,False,00_Master_Model_and_AI_Integrated_Validation/Results/AI_Integrated/Tables/SGNN_Validation/section_06_sgnn_validation_decision.csv,True,8,8,True,True,True,True
+7,Revised consensus validation,1,True,False,00_Master_Model_and_AI_Integrated_Validation/Results/AI_Integrated/Tables/Consensus_Validation/section_07_consensus_validation_decision.csv,True,7,7,True,True,True,True
+8,AI-informed PopPK and sensitivity validation,1,True,False,00_Master_Model_and_AI_Integrated_Validation/Results/AI_Integrated/Tables/Stage06_PopPK_Validation/section_08_stage06_validation_decision.csv,True,5,5,True,True,True,True

@@ -1,0 +1,2 @@
+base_OBJF,repeat_OBJF,abs_delta_OBJF,base_fit_valid,repeat_fit_valid,note
+-1488.6059452550135,-1488.6059452550135,0,TRUE,TRUE,Base model repeatability appears acceptable by OFV difference <= 3.84.

@@ -1,0 +1,17 @@
+rank,feature,stg_gate_score,selected
+1,AGE,1.0,True
+2,BWT,1.0,True
+3,COPD,1.0,True
+4,SMK,1.0,True
+5,BALB,0.0,False
+6,BALT,0.0,False
+7,BAST,0.0,False
+8,BBILI,0.0,False
+9,BBSA,0.0,False
+10,BCRCL,0.0,False
+11,BEGFR,0.0,False
+12,BHT,0.0,False
+13,BSCR,0.0,False
+14,CKD,0.0,False
+15,CLD,0.0,False
+16,SEX,0.0,False

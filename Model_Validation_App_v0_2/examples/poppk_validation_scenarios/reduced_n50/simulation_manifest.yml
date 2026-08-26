@@ -1,0 +1,23 @@
+scenario_id: reduced_n50
+created: 2026-08-13 13:22:59 PDT
+source_subject_csv: /home/aduong/AI-integrated-PopPK-model/Model_Validation_App_v0_2/examples/validation_cohorts/reduced_n50/dataset.csv
+config_yml: /home/aduong/AI-integrated-PopPK-model/Model_Validation_App_v0_2/config/poppk_simulation.yml
+n_subjects: 50
+n_total_records: 400
+n_dose_records: 50
+n_observation_records: 350
+model:
+  route: oral
+  compartments: 2
+  absorption: first_order
+  eta_mapping:
+    CL: ETA_CL
+    VC: ETA_VC
+outputs:
+  fitting_dataset: poppk_dataset.csv
+  subject_truth: subject_truth.csv
+  record_truth: record_truth.csv
+safeguards:
+  true_etas_excluded_from_fitting_dataset: yes
+  eta_source_excluded_from_fitting_dataset: yes
+  scenario_stress_reapplied: no

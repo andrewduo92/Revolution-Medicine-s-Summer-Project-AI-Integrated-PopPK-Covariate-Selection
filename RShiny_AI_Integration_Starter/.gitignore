@@ -1,0 +1,8 @@
+.venv/
+projects/
+__pycache__/
+*.py[cod]
+.Rhistory
+.Rproj.user/
+*.pyc
+.ipynb_checkpoints/

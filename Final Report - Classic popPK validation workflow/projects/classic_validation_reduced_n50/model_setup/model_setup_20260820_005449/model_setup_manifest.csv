@@ -1,0 +1,7 @@
+"file","role"
+"model_setup.yml","Model setup specification"
+"dataset_summary.csv","Dataset summary"
+"model_readiness.csv","Model readiness checks"
+"model_setup_summary.txt","NONMEM-style setup summary"
+"nonmem_base_model.ctl","NONMEM control-stream template"
+"nonmem_data.csv","NONMEM numeric input data"

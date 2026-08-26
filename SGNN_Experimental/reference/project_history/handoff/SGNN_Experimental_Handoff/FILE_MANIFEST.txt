@@ -1,0 +1,15 @@
+SGNN EXPERIMENTAL HANDOFF FILE MANIFEST
+Generated: Sat Aug 22 06:56:34 PM PDT 2026
+
+Relative path | SHA256
+------------------------------------------------------------
+AI_Integration/Notebooks/04_SGNN/04A_Oral_SGNN_CV_Stability.ipynb | b6fce3327a8e7e06e1583ffb928fef8250846dc4dbbeb464e6bf4b5822014153
+AI_Integration/Notebooks/04_SGNN/04A_Oral_SGNN.ipynb | 4598b11edea9b1b37604a6c7ea1055a38d3fd8eb2da7be0d01756d0d82785ef1
+HANDOFF_METADATA.txt | 1a8fa654c82403fe7d113538506b6e22d25842068dd0975bb45401553920c04c
+Model_Validation_App_v0_2/examples/validation_cohorts/reference/dataset.csv | 898cd45ec8668f919212bbeba81df1b1bb2ad706c062545cb63b3b00dc5425f8
+SGNN_V3_1_Integrated/README.md | eb503531f7d6227abc77989da941966d2a3de4585089655428e7aed24e2ee722
+SGNN_V3_1_Integrated/requirements.txt | a0e065b9b45ad1fb8b12677b8061ad54c0106f2be0dce83eb927d13c0ab02ece
+SGNN_V3_1_Integrated/sgnn_v3.py | e77b12c3b4ebd0b2eb0d3eb1c93846917f3789571175c7533314db8fc66280d2
+SGNN_V3_Integrated/README.md | eb503531f7d6227abc77989da941966d2a3de4585089655428e7aed24e2ee722
+SGNN_V3_Integrated/requirements.txt | a0e065b9b45ad1fb8b12677b8061ad54c0106f2be0dce83eb927d13c0ab02ece
+SGNN_V3_Integrated/sgnn_v3.py | cc0b6a138ea7dfbf73fdc65195f11874d9ba38297da86e5f95ee97d41ed302b6

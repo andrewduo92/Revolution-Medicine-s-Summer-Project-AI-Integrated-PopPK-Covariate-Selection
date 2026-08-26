@@ -1,0 +1,12 @@
+reference_oral:
+  label: "Reference oral model"
+  description: "Baseline oral PopPK validation scenario."
+high_iiv:
+  label: "High IIV"
+  description: "Stress-test scenario with increased interindividual variability."
+nonlinear_xor:
+  label: "Nonlinear XOR"
+  description: "Stress-test scenario containing a nonlinear XOR covariate signal."
+reduced_n50:
+  label: "Reduced N = 50"
+  description: "Small-sample stress-test scenario with approximately 50 subjects."

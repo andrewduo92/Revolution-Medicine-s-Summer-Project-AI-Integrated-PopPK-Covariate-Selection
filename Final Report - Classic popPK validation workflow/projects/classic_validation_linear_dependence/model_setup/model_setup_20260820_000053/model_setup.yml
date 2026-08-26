@@ -1,0 +1,48 @@
+project_name: classic_validation_linear_dependence
+generated_at: 2026-08-20 00:00:53 PDT
+dataset:
+  name: poppk_dataset_clinical.csv
+  source_path: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK
+    validation workflow/projects/classic_validation_linear_dependence/input/original_dataset.csv
+  summary:
+    Dataset: poppk_dataset_clinical.csv
+    Subjects: '100'
+    Total records: '800'
+    Dose records: '100'
+    Observations: '700'
+    Time range: 0 - 24 h
+    Route: PO
+    Dose levels: '100'
+model:
+  structure: oral_2cmt_first_order
+  route: oral
+  absorption: first_order
+  elimination: linear
+  active_engine: nlmixr2
+  estimation: FOCEI
+  nonmem_interoperability:
+    advan: 4.0
+    trans: 4.0
+initial:
+  KA: 1.0
+  CL: 5.0
+  VC: 20.0
+  Q: 3.0
+  VP: 30.0
+iiv_candidates:
+- CL_VC
+- CL_VC_Q_VP
+- CL_VC_Q_VP_KA
+ruv_candidates:
+- proportional
+- additive
+- combined
+candidate_initials:
+  omega_sd: 0.2
+  proportional_ruv_sd: 0.15
+  additive_ruv_sd: 0.1
+selection:
+  criterion: BIC
+nonmem_template:
+  iiv_candidate: CL_VC
+  ruv: proportional

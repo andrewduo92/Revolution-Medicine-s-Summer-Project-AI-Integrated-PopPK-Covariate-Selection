@@ -1,0 +1,2 @@
+n_subjects,n_rows,n_dose_records,n_observation_records,dose_amount,dose_cmt,observation_cmt,missing_DV_observations
+100,800,100,700,100,1,1,0

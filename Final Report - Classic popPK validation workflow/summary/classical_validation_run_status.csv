@@ -1,0 +1,7 @@
+"scenario","status","stages_completed","n_stages_completed","started_at","completed_at","error"
+"reference","COMPLETE","Stage_01; Stage_02; Stage_03; Stage_04; Stage_05; Stage_06; Stage_07; Stage_05_refresh; Stage_08",9,"2026-08-19 23:17:13 PDT","2026-08-20 10:58:50 PDT",""
+"high_iiv","COMPLETE","Stage_01; Stage_02; Stage_03; Stage_04; Stage_05; Stage_06; Stage_07; Stage_05_refresh; Stage_08",9,"2026-08-19 23:17:15 PDT","2026-08-20 10:58:51 PDT",""
+"linear_dependence","COMPLETE","Stage_01; Stage_02; Stage_03; Stage_04; Stage_05; Stage_06; Stage_07; Stage_08",8,"2026-08-19 23:17:15 PDT","2026-08-20 00:21:48 PDT",""
+"low_frequency","COMPLETE","Stage_01; Stage_02; Stage_03; Stage_04; Stage_05; Stage_06; Stage_07; Stage_05_refresh; Stage_08",9,"2026-08-19 23:17:15 PDT","2026-08-20 10:58:51 PDT",""
+"nonlinear_xor","COMPLETE","Stage_01; Stage_02; Stage_03; Stage_04; Stage_05; Stage_06; Stage_07; Stage_05_refresh; Stage_08",9,"2026-08-19 23:17:15 PDT","2026-08-20 10:58:51 PDT",""
+"reduced_n50","COMPLETE","Stage_01; Stage_02; Stage_03; Stage_04; Stage_05; Stage_06; Stage_07; Stage_05_refresh; Stage_08",9,"2026-08-19 23:17:15 PDT","2026-08-20 10:58:51 PDT",""

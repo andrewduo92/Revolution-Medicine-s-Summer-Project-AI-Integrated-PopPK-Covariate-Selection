@@ -1,0 +1,26 @@
+project:
+  name: oral_validation_smoke_test
+  root: /home/aduong/AI-integrated-PopPK-model/Model_Validation_App/projects/oral_validation_smoke_test
+  created_at: 2026-08-12 15:10:15 PDT
+scenario: reference_oral
+input:
+  dataset_file: /home/aduong/AI-integrated-PopPK-model/Model_Validation_App/projects/oral_validation_smoke_test/input/original_dataset.csv
+mapping:
+  id: ID
+  time: time
+  dv: DV
+  amt: ''
+  evid: ''
+validation:
+  current_stage: 00_Smoke_Test
+  future_stages:
+  - 01_Data_Setup
+  - 02_Base_Model
+  - 03_IIV_RUV
+  - 04_Parameter_Evaluation
+  - 05_GOF
+  - 06_ETA_Shrinkage
+  - 07_VPC
+  - 08_Bootstrap
+  - 09_SCM
+  - 10_Model_Qualification

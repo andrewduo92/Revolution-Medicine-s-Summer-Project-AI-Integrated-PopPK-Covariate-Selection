@@ -1,0 +1,88 @@
+{
+  "method": "SGNN V3 integrated production runner",
+  "version": "3.0.0",
+  "run_mode": "full",
+  "device": "cpu",
+  "config": {
+    "base_seed": 20260704,
+    "population_resample_seed_base": 20263200,
+    "population_network_seed_base": 20263300,
+    "n_splits": 5,
+    "n_repeats": 5,
+    "network_seeds_per_fold": 3,
+    "lambda_grid": [
+      0.01,
+      0.025,
+      0.05,
+      0.1
+    ],
+    "main_config": {
+      "hidden_dim": 24,
+      "dropout": 0.2,
+      "gate_noise_sd": 0.2,
+      "gate_init_probability": 0.88,
+      "learning_rate": 0.005,
+      "predictor_max_epochs": 1200,
+      "predictor_patience": 120,
+      "min_delta": 1e-06,
+      "inner_validation_fraction": 0.2,
+      "pruning_ramp_epochs": 100,
+      "pruning_constant_epochs": 400,
+      "total_pruning_epochs": 500
+    },
+    "interaction_config_base": {
+      "hidden_dim": 24,
+      "dropout": 0.2,
+      "gate_noise_sd": 0.2,
+      "gate_init_probability": 0.88,
+      "interaction_gate_init_probability": 0.88,
+      "interaction_penalty_weight": 1.0,
+      "learning_rate": 0.005,
+      "predictor_max_epochs": 1200,
+      "predictor_patience": 120,
+      "min_delta": 1e-06,
+      "inner_validation_fraction": 0.2,
+      "pruning_ramp_epochs": 100,
+      "pruning_constant_epochs": 400
+    },
+    "conditional_config": {
+      "hidden_dim": 24,
+      "dropout": 0.2,
+      "gate_noise_sd": 0.2,
+      "gate_init_probability": 0.88,
+      "learning_rate": 0.005,
+      "predictor_max_epochs": 1200,
+      "predictor_patience": 120,
+      "min_delta": 1e-06,
+      "inner_validation_fraction": 0.2,
+      "pruning_ramp_epochs": 100,
+      "pruning_constant_epochs": 400,
+      "total_pruning_epochs": 500
+    },
+    "n_resamples": 20,
+    "subject_fraction": 0.8,
+    "population_n_folds": 5,
+    "fixed_lambda": 0.05,
+    "resample_stability_min": 0.7,
+    "within_main_top5_min": 0.6,
+    "within_main_null_exceed_min": 0.6,
+    "within_interaction_top5_min": 0.6,
+    "within_interaction_null_exceed_min": 0.6,
+    "within_interaction_positive_fold_fraction_min": 0.8,
+    "median_rank_max": 5.0,
+    "min_interaction_cell_count": 2
+  },
+  "scientific_lineage": [
+    "V2.2 main baseline",
+    "V2.3.1 interaction ablation/conditional refit",
+    "V2.3.2 population interaction stability",
+    "V2.4 conditional population evidence"
+  ],
+  "v3_generalizations_requiring_revalidation": [
+    "generic K-1 categorical encoding",
+    "explicit eligible binary interaction-pair whitelist",
+    "generic optional population stratification instead of historical fixed scenario strata",
+    "single integrated orchestration rather than scenario notebooks"
+  ],
+  "final_evidence_file": "/home/aduong/AI-integrated-PopPK-model/SGNN_V3_Integrated/validation_results/Linearly_Dependent/sgnn_v3_final_evidence.csv"
+}

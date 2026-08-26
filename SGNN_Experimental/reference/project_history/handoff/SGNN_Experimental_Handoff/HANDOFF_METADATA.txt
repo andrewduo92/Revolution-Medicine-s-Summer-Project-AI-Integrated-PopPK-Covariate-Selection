@@ -1,0 +1,181 @@
+SGNN EXPERIMENTAL HANDOFF
+Generated: Sat Aug 22 06:56:32 PM PDT 2026
+
+Repository:
+/home/aduong/AI-integrated-PopPK-model
+
+============================================================
+GIT STATUS
+============================================================
+ M Cohort_Covariate_Oral_SGNN_Validation/docs/SGNN_Oracle_Validation_V1_to_V2.4_Report.md
+?? AI_Assisted_PopPK_Platform_v0_6.zip
+?? AI_Assisted_PopPK_Showcase_v0_5.zip
+?? AI_Assisted_PopPK_Showcase_v0_5/
+?? Classical_PopPK_Validation_Results_Review.ipynb
+?? Classical_PopPK_Validation_Results_Review_v2.ipynb
+?? Classical_PopPK_Validation_Results_Review_v3_fixed.ipynb
+?? Cohort_Covariate_Oral_SGNN_Validation/docs/SGNN_Oracle_Validation_V1_to_V2.4_Report.log
+?? Cohort_Covariate_Oral_SGNN_Validation/docs/SGNN_Oracle_Validation_V1_to_V2.4_Report.tex
+?? "Final Report - Classic popPK validation workflow/"
+?? Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI/Oral_2CMT_IIV_RUV_FOCEI_extracted.R
+?? Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/Fits/
+?? Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/oral_2cmt_qualified_final_event_data.csv
+?? Model_Validation/Oral_2CMT/07_Final_Model_Qualification/Results/oral_2cmt_qualified_final_event_data_full_covariates.csv
+?? Model_Validation/Oral_2CMT/08_Classical_NPDE/Logs/
+?? Model_Validation/Oral_2CMT/08_Classical_NPDE/Results/Logs/
+?? Model_Validation_App/
+?? Model_Validation_App_v0_2.zip
+?? Model_Validation_App_v0_2/
+?? Model_Validation_App_v0_3.zip
+?? Model_Validation_App_v0_3/
+?? Model_Validation_App_v0_4.zip
+?? Model_Validation_App_v0_4/
+?? Model_Validation_App_v0_4_1.zip
+?? Model_Validation_App_v0_4_1/
+?? Model_Validation_App_v0_5.zip
+?? Model_Validation_App_v0_5/scripts/run_ai02_ai03_validation.R
+?? Model_Validation_App_v0_5/scripts/run_ai02_ai03_validation.r
+?? Model_Validation_App_v0_5_1.zip
+?? RShiny_AI_Integration_Starter.zip
+?? RShiny_AI_Integration_Starter/.gitignore
+?? RShiny_AI_Integration_Starter/R/
+?? RShiny_AI_Integration_Starter/README.md
+?? RShiny_AI_Integration_Starter/ai07_all_automatic_candidates_unit_scalec.log
+?? RShiny_AI_Integration_Starter/ai07_crcl_scale_diagnostic.txt
+?? RShiny_AI_Integration_Starter/ai07_crcl_unit_scalec_real_fit.log
+?? RShiny_AI_Integration_Starter/ai07_crcl_unit_scalec_real_fit_v2.log
+?? RShiny_AI_Integration_Starter/ai07_nlme_refit_CURRENT_2026-08-14.R
+?? RShiny_AI_Integration_Starter/ai08_bootstrap_500.log
+?? RShiny_AI_Integration_Starter/ai09_final_comparison.log
+?? RShiny_AI_Integration_Starter/ai09_source_schema_audit.log
+?? RShiny_AI_Integration_Starter/app.R
+?? RShiny_AI_Integration_Starter/app.R.pre_sgnn_v3_ui
+?? RShiny_AI_Integration_Starter/config/
+?? RShiny_AI_Integration_Starter/nlmixr2est_6.0.1_scaling_functions.txt
+?? RShiny_AI_Integration_Starter/run_app.R
+?? RShiny_AI_Integration_Starter/scripts/ai08_bootstrap_qualification_pre_parameter_index_fix.R
+?? RShiny_AI_Integration_Starter/scripts/ai08_bootstrap_smoke_pre_parameter_index_fix.R
+?? RShiny_AI_Integration_Starter/scripts/ai08_npde_qualification_pre_calc_npd_fix.R
+?? RShiny_AI_Integration_Starter/scripts/ai08_npde_qualification_pre_pvalue_name_fix.R
+?? RShiny_AI_Integration_Starter/scripts/ai08_npde_qualification_pre_result_column_fix.R
+?? RShiny_AI_Integration_Starter/scripts/install_python_env.sh
+?? RShiny_AI_Integration_Starter/scripts/run_app.sh
+?? RShiny_AI_Integration_Starter/scripts/run_pipeline.sh
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_AI07_VALIDATED_2026-08-16.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_post_unit_scalec_pre_single_filter.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_dryrun_status_fix.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_fixef_theta_diagnostics.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_focei_namespace_fix.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_full_numeric_scalec_fix.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_ini_expression_fix.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_ini_string_final_fix.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_nlmixr_namespace_fix.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_smoke_interlock.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_theta_order_fix.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_unit_scalec_fix.R
+?? RShiny_AI_Integration_Starter/src/R/ai07_nlme_refit_pre_zero_theta_compat_fix.R
+?? RShiny_AI_Integration_Starter/src/R/candidate_spec.R
+?? RShiny_AI_Integration_Starter/src/R/nlmixr_adapter_interface.R
+?? RShiny_AI_Integration_Starter/src/R/sensitivity_adapter_interface.R
+?? RShiny_AI_Integration_Starter/src/python/
+?? RShiny_AI_Integration_Starter/tests/
+?? RShiny_AI_Integration_Starter/vendor/
+?? RShiny_AI_Integration_Starter_nested_backup/
+?? RShiny_Model_Validation_SmokeTest.zip
+?? SGNN_V3_1_Integrated/
+?? SGNN_V3_Integrated/threshold_sensitivity_analysis/
+?? SGNN_V3_Integrated/validation_configs/high_iiv.yml
+?? SGNN_V3_Integrated/validation_configs/reference.yml
+?? SGNN_V3_Integrated/validation_results/
+?? SGNN_V3_Integrated_v3.0.0.zip
+?? SGNN_V3_Integrated_v3.0.0_backup/
+?? SGNN_V3_Integrated_v3.0.1.zip
+?? ai02_ai03_validation.log
+?? ai04_full_launcher.log
+?? ai08_formal_launcher.log
+?? app_v05.log
+?? archive/
+?? classical_poppk_v1_patch.zip
+?? classical_poppk_v1_patch/
+?? custom_cohort_v2_1_patch.zip
+?? custom_cohort_v2_1_patch/
+?? custom_cohort_v2_2_patch.zip
+?? custom_cohort_v2_2_patch/
+?? custom_cohort_v2_patch.zip
+?? custom_cohort_v2_patch/
+?? data_checkout_v1_1_patch.zip
+?? data_checkout_v1_1_patch/
+?? data_checkout_v1_patch.zip
+?? data_checkout_v1_patch/
+?? model_setup_v1_patch.zip
+?? model_setup_v1_patch/
+
+============================================================
+CURRENT BRANCH / COMMIT
+============================================================
+feature/classical-poppk-stage03
+71c48a78d13700202c7e70603bba1c6e5ee72c5d
+
+============================================================
+SGNN DIRECTORIES
+============================================================
+./AI_Assisted_PopPK_Platform_v0_6/vendor/SGNN_V3_Integrated
+./AI_Integration/Notebooks/04_SGNN
+./AI_Integration/Results/04_SGNN
+./Cohort_Covariate_Oral_SGNN_Validation
+./Cohort_Covariate_Oral_SGNN_Validation/development_history/SGNN_V2.3.1_Validation
+./Cohort_Covariate_Oral_SGNN_Validation/development_history/SGNN_V2.3.2_Validation
+./Cohort_Covariate_Oral_SGNN_Validation/development_history/SGNN_V2.3_Validation
+./Cohort_Covariate_Oral_SGNN_Validation/SGNN_V2.2_Validation
+./Cohort_Covariate_Oral_SGNN_Validation/SGNN_V2.4_Frozen_Validation
+./Cohort_Covariate_Oral_SGNN_Validation/SGNN_V2.4_Validation
+./SGNN_V3_1_Integrated
+./SGNN_V3_Integrated
+./SGNN_V3_Integrated_v3.0.0_backup
+
+============================================================
+V3 VERSION
+============================================================
+39:VERSION = "3.0.1"
+
+============================================================
+V3.1 VERSION
+============================================================
+41:VERSION = "3.1.0-dev"
+
+============================================================
+V3.1 THRESHOLDS / WORKERS
+============================================================
+84:    population_workers: int
+86:    main_resample_stability_min: float
+87:    interaction_resample_stability_min: float
+151:            population_workers=1,
+153:            main_resample_stability_min=0.70,
+154:            interaction_resample_stability_min=0.70,
+217:        population_workers=1,
+219:        main_resample_stability_min=0.50,
+220:        interaction_resample_stability_min=0.50,
+1574:        run_cfg.population_workers,
+1708:                    >= run_cfg.interaction_resample_stability_min
+1714:                    >= run_cfg.interaction_resample_stability_min
+1772:        run_cfg.population_workers,
+1893:                    >= run_cfg.main_resample_stability_min
+2048:    population_workers = int(
+2049:        sgnn_cfg.get("population_workers", run_cfg.population_workers)
+2052:    if population_workers < 1:
+2053:        raise ValueError("sgnn.population_workers must be >= 1")
+2055:    if population_workers > 1 and device != "cpu":
+2062:        population_workers=population_workers,
+
+============================================================
+PYTHON
+============================================================
+Python 3.12.12
+
+============================================================
+PYTORCH
+============================================================
+torch version: 2.12.1+cu130
+CUDA available: False
+torch threads: 8
+torch interop threads: 8

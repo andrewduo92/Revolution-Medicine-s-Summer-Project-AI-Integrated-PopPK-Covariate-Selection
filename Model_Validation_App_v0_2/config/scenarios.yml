@@ -1,0 +1,54 @@
+examples:
+  reference:
+    label: "Reference, N=100"
+    n_subjects: 100
+    category: "Main-effect benchmark"
+    statistic: "N = 100"
+    interpretation: "Main-effect benchmark passed"
+    description: "Baseline synthetic validation cohort with known PopPK and covariate structure."
+
+  high_iiv:
+    label: "High IIV"
+    n_subjects: 100
+    category: "Variability stress test"
+    statistic: "N = 100; increased IIV"
+    interpretation: "Correctly abstained when predictive signal was not stable"
+    description: "Reference-derived stress cohort with increased interindividual variability. Exact frozen IIV settings should be taken from the validated generator."
+
+  linear_dependence:
+    label: "Linearly dependent"
+    n_subjects: 100
+    category: "Collinearity stress test"
+    statistic: "N = 100; dependent predictor structure"
+    interpretation: "Recovered the identifiable signal subspace"
+    description: "Stress cohort containing linearly dependent or overlapping predictor information."
+
+  low_frequency:
+    label: "Low-frequency categorical"
+    n_subjects: 100
+    category: "Rare-category stress test"
+    statistic: "N = 100; categorical prevalence approximately 5%"
+    interpretation: "Recovered strong continuous effects but missed 5%-prevalence categorical effects"
+    description: "Stress cohort designed to test information limitations for rare categorical covariates."
+
+  nonlinear_xor:
+    label: "Nonlinear XOR"
+    n_subjects: 100
+    category: "Nonlinear interaction stress test"
+    statistic: "N = 100; SMOKING_HISTORY x LIVER_METS XOR"
+    interpretation: "Exactly recovered the true nonlinear interaction structure"
+    description: "Stress cohort with a nonlinear XOR interaction between SMOKING_HISTORY and LIVER_METS."
+
+  reduced_n50:
+    label: "Reduced N=50"
+    n_subjects: 50
+    category: "Small-sample stress test"
+    statistic: "N = 50"
+    interpretation: "Preserved high specificity but could not uniquely resolve all weaker effects"
+    description: "Deterministic reduced-sample cohort derived from the reference validation cohort."
+
+negative_control:
+  label: "ETA_VC negative control"
+  statistic: "Evaluated across validation scenarios"
+  interpretation: "No final covariates selected across scenarios"
+  description: "ETA_VC is a negative-control target, not a separate validation cohort."

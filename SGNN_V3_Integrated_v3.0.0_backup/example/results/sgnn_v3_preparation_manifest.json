@@ -1,0 +1,43 @@
+{
+  "method": "SGNN V3 integrated production runner",
+  "version": "3.0.0",
+  "input_file": "/home/aduong/AI-integrated-PopPK-model/SGNN_V3_Integrated/example/subject_level_demo.csv",
+  "n_subjects": 80,
+  "targets": [
+    "ETA_CL",
+    "ETA_VC"
+  ],
+  "real_features": [
+    "AGE",
+    "WT",
+    "CRCL",
+    "ALB",
+    "SMOKING__Yes",
+    "LIVER_METS__Yes",
+    "SEX__Male"
+  ],
+  "continuous_encoded_features": [
+    "AGE",
+    "WT",
+    "CRCL",
+    "ALB"
+  ],
+  "binary_encoded_features": [
+    "SMOKING__Yes",
+    "LIVER_METS__Yes",
+    "SEX__Male"
+  ],
+  "null_features": [
+    "NULL_NORMAL_1",
+    "NULL_NORMAL_2",
+    "NULL_BINARY_1",
+    "NULL_PERMUTED_REFERENCE"
+  ],
+  "n_real_interaction_pairs": 3,
+  "n_null_calibration_pairs": 3,
+  "population_stratify_by": [
+    "SMOKING",
+    "LIVER_METS"
+  ],
+  "method_status": "V3 integrates validated V2.2-V2.4 rules with generic application plumbing; revalidation against the frozen oracle suite is required before claiming V3 validation."
+}

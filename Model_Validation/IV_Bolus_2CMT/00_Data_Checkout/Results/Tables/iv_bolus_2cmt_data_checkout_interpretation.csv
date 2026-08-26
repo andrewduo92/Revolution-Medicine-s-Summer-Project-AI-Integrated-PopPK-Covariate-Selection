@@ -1,0 +1,6 @@
+item,value
+Dataset status,Dataset is available and passed required column checks.
+Structural model implied by data,Two-compartment IV bolus disposition model.
+Dose input assumption,Dose should enter the central compartment directly; no depot or KA parameter is expected.
+Required columns,All required columns present.
+Recommended next step,Proceed to IV bolus 2CMT base model development.

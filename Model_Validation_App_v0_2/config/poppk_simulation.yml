@@ -1,0 +1,39 @@
+model:
+  route: oral
+  compartments: 2
+  absorption: first_order
+
+  typical:
+    KA: 1.0
+    CL: 5.0
+    VC: 20.0
+    Q: 3.0
+    VP: 30.0
+
+iiv_truth:
+  CL_source: ETA_CL
+  VC_source: ETA_VC
+
+dosing:
+  times_h:
+    - 0
+  amounts_mg:
+    - 100
+
+sampling:
+  times_h:
+    - 0.5
+    - 1
+    - 2
+    - 4
+    - 8
+    - 12
+    - 24
+
+residual_error:
+  type: proportional
+  prop_sd: 0.15
+  add_sd: 0
+
+simulation:
+  seed: 20260805

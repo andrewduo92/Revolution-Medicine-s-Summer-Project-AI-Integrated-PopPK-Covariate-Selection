@@ -1,0 +1,8 @@
+K00 Kekic Reference CV
+======================
+lambda=0.1
+mean_validation_mse=0.4209046006
+sd_validation_mse=0.0278652943
+mean_validation_r2=0.5779007316
+mean_S=4.0000000000
+good_fit_n=5

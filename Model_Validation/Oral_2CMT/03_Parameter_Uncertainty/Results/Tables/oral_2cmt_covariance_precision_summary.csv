@@ -1,0 +1,190 @@
+parameter,Var1,Var2,Freq
+1,,      ID,1      :  7  
+2,,      ID,2      :  7  
+3,,      ID,3      :  7  
+4,,      ID,4      :  7  
+5,,      ID,5      :  7  
+6,,      ID,6      :  7  
+7,,      ID,(Other):658  
+8,,     TIME,Min.   : 0.500  
+9,,     TIME,1st Qu.: 1.000  
+10,,     TIME,Median : 4.000  
+11,,     TIME,Mean   : 7.357  
+12,,     TIME,3rd Qu.:12.000  
+13,,     TIME,Max.   :24.000  
+14,,     TIME,NA
+15,,      DV,Min.   :0.05803  
+16,,      DV,1st Qu.:0.37819  
+17,,      DV,Median :1.32251  
+18,,      DV,Mean   :1.34928  
+19,,      DV,3rd Qu.:2.06574  
+20,,      DV,Max.   :5.09655  
+21,,      DV,NA
+22,,     PRED,Min.   :0.1474  
+23,,     PRED,1st Qu.:0.3365  
+24,,     PRED,Median :1.6201  
+25,,     PRED,Mean   :1.3266  
+26,,     PRED,3rd Qu.:2.3652  
+27,,     PRED,Max.   :2.5665  
+28,,     PRED,NA
+29,,     RES,Min.   :-1.24782  
+30,,     RES,1st Qu.:-0.16295  
+31,,     RES,Median :-0.01261  
+32,,     RES,Mean   : 0.02269  
+33,,     RES,3rd Qu.: 0.16319  
+34,,     RES,Max.   : 2.53008  
+35,,     RES,NA
+36,,     WRES,Min.   :-2.25407  
+37,,     WRES,1st Qu.:-0.60437  
+38,,     WRES,Median :-0.06362  
+39,,     WRES,Mean   : 0.08113  
+40,,     WRES,3rd Qu.: 0.62933  
+41,,     WRES,Max.   : 4.80687  
+42,,     WRES,NA
+43,,    IPRED,Min.   :0.05634  
+44,,    IPRED,1st Qu.:0.38394  
+45,,    IPRED,Median :1.43346  
+46,,    IPRED,Mean   :1.33074  
+47,,    IPRED,3rd Qu.:2.09297  
+48,,    IPRED,Max.   :4.11277  
+49,,    IPRED,NA
+50,,     IRES,Min.   :-0.982147  
+51,,     IRES,1st Qu.:-0.060881  
+52,,     IRES,Median : 0.004818  
+53,,     IRES,Mean   : 0.018534  
+54,,     IRES,3rd Qu.: 0.089233  
+55,,     IRES,Max.   : 1.498307  
+56,,     IRES,NA
+57,,    IWRES,Min.   :-2.60317  
+58,,    IWRES,1st Qu.:-0.45886  
+59,,    IWRES,Median : 0.06543  
+60,,    IWRES,Mean   : 0.04669  
+61,,    IWRES,3rd Qu.: 0.60909  
+62,,    IWRES,Max.   : 2.65239  
+63,,    IWRES,NA
+64,,    CPRED,Min.   :0.06161  
+65,,    CPRED,1st Qu.:0.33318  
+66,,    CPRED,Median :1.60787  
+67,,    CPRED,Mean   :1.32026  
+68,,    CPRED,3rd Qu.:2.33257  
+69,,    CPRED,Max.   :3.34138  
+70,,    CPRED,NA
+71,,     CRES,Min.   :-1.22303  
+72,,     CRES,1st Qu.:-0.16446  
+73,,     CRES,Median :-0.01109  
+74,,     CRES,Mean   : 0.02902  
+75,,     CRES,3rd Qu.: 0.16212  
+76,,     CRES,Max.   : 2.64877  
+77,,     CRES,NA
+78,,    CWRES,Min.   :-2.95534  
+79,,    CWRES,1st Qu.:-0.67540  
+80,,    CWRES,Median :-0.06778  
+81,,    CWRES,Mean   :-0.02868  
+82,,    CWRES,3rd Qu.: 0.56574  
+83,,    CWRES,Max.   : 3.48421  
+84,,    CWRES,NA
+85,,    eta_cl,Min.   :-0.626378  
+86,,    eta_cl,1st Qu.:-0.138095  
+87,,    eta_cl,Median : 0.017592  
+88,,    eta_cl,Mean   : 0.003349  
+89,,    eta_cl,3rd Qu.: 0.140992  
+90,,    eta_cl,Max.   : 0.513681  
+91,,    eta_cl,NA
+92,,    eta_vc,Min.   :-0.77134  
+93,,    eta_vc,1st Qu.:-0.14571  
+94,,    eta_vc,Median : 0.01719  
+95,,    eta_vc,Mean   : 0.00146  
+96,,    eta_vc,3rd Qu.: 0.16130  
+97,,    eta_vc,Max.   : 0.56852  
+98,,    eta_vc,NA
+99,,    depot,Min.   : 0.000000  
+100,,    depot,1st Qu.: 0.004134  
+101,,    depot,Median : 3.457605  
+102,,    depot,Mean   :18.709205  
+103,,    depot,3rd Qu.:43.121528  
+104,,    depot,Max.   :65.666982  
+105,,    depot,NA
+106,,    centr,Min.   : 0.5694  
+107,,    centr,1st Qu.: 7.1088  
+108,,    centr,Median :29.3292  
+109,,    centr,Mean   :25.0945  
+110,,    centr,3rd Qu.:42.0900  
+111,,    centr,Max.   :60.3406  
+112,,    centr,NA
+113,,     peri,Min.   : 0.8411  
+114,,     peri,1st Qu.: 5.2119  
+115,,     peri,Median :12.7831  
+116,,     peri,Mean   :13.4650  
+117,,     peri,3rd Qu.:21.1379  
+118,,     peri,Max.   :36.7036  
+119,,     peri,NA
+120,,      KA,Min.   :0.8411  
+121,,      KA,1st Qu.:0.8411  
+122,,      KA,Median :0.8411  
+123,,      KA,Mean   :0.8411  
+124,,      KA,3rd Qu.:0.8411  
+125,,      KA,Max.   :0.8411  
+126,,      KA,NA
+127,,      CL,Min.   :2.789  
+128,,      CL,1st Qu.:4.544  
+129,,      CL,Median :5.310  
+130,,      CL,Mean   :5.361  
+131,,      CL,3rd Qu.:6.007  
+132,,      CL,Max.   :8.720  
+133,,      CL,NA
+134,,      Vc,Min.   : 8.716  
+135,,      Vc,1st Qu.:16.295  
+136,,      Vc,Median :19.178  
+137,,      Vc,Mean   :19.380  
+138,,      Vc,3rd Qu.:22.150  
+139,,      Vc,Max.   :33.284  
+140,,      Vc,NA
+141,,      Q,Min.   :3.243  
+142,,      Q,1st Qu.:3.243  
+143,,      Q,Median :3.243  
+144,,      Q,Mean   :3.243  
+145,,      Q,3rd Qu.:3.243  
+146,,      Q,Max.   :3.243  
+147,,      Q,NA
+148,,      Vp,Min.   :29.39  
+149,,      Vp,1st Qu.:29.39  
+150,,      Vp,Median :29.39  
+151,,      Vp,Mean   :29.39  
+152,,      Vp,3rd Qu.:29.39  
+153,,      Vp,Max.   :29.39  
+154,,      Vp,NA
+155,,     k10,Min.   :0.1456  
+156,,     k10,1st Qu.:0.2319  
+157,,     k10,Median :0.2835  
+158,,     k10,Mean   :0.2890  
+159,,     k10,3rd Qu.:0.3355  
+160,,     k10,Max.   :0.8384  
+161,,     k10,NA
+162,,     k12,Min.   :0.09744  
+163,,     k12,1st Qu.:0.14641  
+164,,     k12,Median :0.16910  
+165,,     k12,Mean   :0.17668  
+166,,     k12,3rd Qu.:0.19902  
+167,,     k12,Max.   :0.37205  
+168,,     k12,NA
+169,,     k21,Min.   :0.1104  
+170,,     k21,1st Qu.:0.1104  
+171,,     k21,Median :0.1104  
+172,,     k21,Mean   :0.1104  
+173,,     k21,3rd Qu.:0.1104  
+174,,     k21,Max.   :0.1104  
+175,,     k21,NA
+176,,     tad,Min.   : 0.500  
+177,,     tad,1st Qu.: 1.000  
+178,,     tad,Median : 4.000  
+179,,     tad,Mean   : 7.357  
+180,,     tad,3rd Qu.:12.000  
+181,,     tad,Max.   :24.000  
+182,,     tad,NA
+183,,   dosenum,Min.   :1  
+184,,   dosenum,1st Qu.:1  
+185,,   dosenum,Median :1  
+186,,   dosenum,Mean   :1  
+187,,   dosenum,3rd Qu.:1  
+188,,   dosenum,Max.   :1  
+189,,   dosenum,NA

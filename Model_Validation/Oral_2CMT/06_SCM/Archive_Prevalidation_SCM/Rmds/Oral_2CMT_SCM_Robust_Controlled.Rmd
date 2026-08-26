@@ -1,0 +1,422 @@
+---
+title: "Oral 2CMT SCM: Robust Controlled Screen"
+author: "AI-integrated PopPK-model"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    theme: readable
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = TRUE, warning = FALSE)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(readr)
+  library(knitr)
+  library(nlmixr2)
+})
+
+results_dir <- "Results"
+tables_dir <- file.path(results_dir, "Tables")
+fits_dir <- file.path(results_dir, "Fits")
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(fits_dir, showWarnings = FALSE, recursive = TRUE)
+
+base_fit_path <- "../01_Base_Model_Development/Results/Fits/selected_focei_base_model_oral_2cmt.rds"
+```
+
+# Purpose
+
+`nlmixr2extra::covarSearchAuto()` failed during its internal model-rewriting step for this model. This Rmd replaces that fragile automatic rewrite with an explicit controlled covariate screen.
+
+This is not a full final SCM yet. It is a robust first-pass forward screen restricted to CL and Vc, the two parameters with IIV in the validated base model.
+
+# SCM Design
+
+```{r scm-design}
+forward_p_value <- 0.05
+forward_cutoff <- qchisq(1 - forward_p_value, df = 1)
+
+candidate_table <- tibble::tribble(
+  ~candidate_id,       ~parameter, ~covariate,  ~covariate_model_column, ~covariate_transform,
+  "AGE_on_cl",        "cl",       "AGE",       "COV_AGE",       "(AGE - median AGE) / 10",
+  "SEX_MALE_on_cl",   "cl",       "SEX_MALE",  "COV_SEX_MALE",  "SEX_MALE as 0/1",
+  "WT_on_cl",         "cl",       "WT",        "COV_WT",        "log(WT / median WT)",
+  "CRCL_on_cl",       "cl",       "CRCL",      "COV_CRCL",      "log(CRCL / median CRCL)",
+  "ECOG1_on_cl",      "cl",       "ECOG1",     "COV_ECOG1",     "ECOG1 as 0/1",
+  "ALB_on_cl",        "cl",       "ALB",       "COV_ALB",       "log(ALB / median ALB)",
+  "HGB_on_cl",        "cl",       "HGB",       "COV_HGB",       "log(HGB / median HGB)",
+  "AGE_on_vc",        "vc",       "AGE",       "COV_AGE",       "(AGE - median AGE) / 10",
+  "SEX_MALE_on_vc",   "vc",       "SEX_MALE",  "COV_SEX_MALE",  "SEX_MALE as 0/1",
+  "WT_on_vc",         "vc",       "WT",        "COV_WT",        "log(WT / median WT)",
+  "CRCL_on_vc",       "vc",       "CRCL",      "COV_CRCL",      "log(CRCL / median CRCL)",
+  "ECOG1_on_vc",      "vc",       "ECOG1",     "COV_ECOG1",     "ECOG1 as 0/1",
+  "ALB_on_vc",        "vc",       "ALB",       "COV_ALB",       "log(ALB / median ALB)",
+  "HGB_on_vc",        "vc",       "HGB",       "COV_HGB",       "log(HGB / median HGB)"
+)
+
+scm_design <- tibble(
+  item = c(
+    "Method",
+    "Search type",
+    "Parameters tested",
+    "Forward inclusion p-value",
+    "Forward chi-square cutoff",
+    "Number of candidate terms"
+  ),
+  value = c(
+    "Explicit nlmixr2 model refits",
+    "First-pass single-covariate forward screen",
+    "cl, vc",
+    as.character(forward_p_value),
+    as.character(forward_cutoff),
+    as.character(nrow(candidate_table))
+  )
+)
+
+write_csv(scm_design, file.path(tables_dir, "oral_2cmt_robust_scm_design.csv"))
+write_csv(candidate_table, file.path(tables_dir, "oral_2cmt_robust_scm_candidate_table.csv"))
+
+kable(scm_design, caption = "SCM Design")
+kable(candidate_table, caption = "Candidate Covariate Terms")
+```
+
+# Load Base Fit Data
+
+```{r load-data}
+if (!file.exists(base_fit_path)) {
+  stop("Base fit not found at: ", base_fit_path)
+}
+
+validated_base_fit <- readRDS(base_fit_path)
+validated_base_data <- nlme::getData(validated_base_fit)
+
+required_columns <- c(
+  "ID", "TIME", "DV", "AMT", "EVID", "CMT", "MDV",
+  "AGE", "SEX_MALE", "WT", "CRCL", "ECOG1", "ALB", "HGB"
+)
+
+missing_columns <- setdiff(required_columns, names(validated_base_data))
+if (length(missing_columns) > 0) {
+  stop("Missing required columns: ", paste(missing_columns, collapse = ", "))
+}
+
+scm_data <- validated_base_data %>%
+  select(all_of(required_columns)) %>%
+  mutate(
+    COV_AGE = (AGE - median(AGE, na.rm = TRUE)) / 10,
+    COV_SEX_MALE = SEX_MALE,
+    COV_WT = log(WT / median(WT, na.rm = TRUE)),
+    COV_CRCL = log(CRCL / median(CRCL, na.rm = TRUE)),
+    COV_ECOG1 = ECOG1,
+    COV_ALB = log(ALB / median(ALB, na.rm = TRUE)),
+    COV_HGB = log(HGB / median(HGB, na.rm = TRUE))
+  )
+
+scm_data_summary <- tibble(
+  n_records = nrow(scm_data),
+  n_subjects = n_distinct(scm_data$ID),
+  n_observations = sum(scm_data$EVID == 0 & scm_data$MDV == 0),
+  n_doses = sum(scm_data$EVID == 1)
+)
+
+write_csv(scm_data_summary, file.path(tables_dir, "oral_2cmt_robust_scm_data_summary.csv"))
+kable(scm_data_summary, caption = "SCM Dataset Summary")
+```
+
+# Model Builder and Fit Helpers
+
+```{r helpers}
+focei_control <- foceiControl(print = 0)
+
+build_model <- function(parameter = NULL, covariate_model_column = NULL) {
+  cl_cov_text <- ""
+  vc_cov_text <- ""
+  theta_text <- ""
+
+  if (!is.null(parameter) && !is.null(covariate_model_column)) {
+    theta_text <- "    theta_cov <- 0\n"
+
+    if (parameter == "cl") {
+      cl_cov_text <- paste0(" + theta_cov * ", covariate_model_column)
+    }
+
+    if (parameter == "vc") {
+      vc_cov_text <- paste0(" + theta_cov * ", covariate_model_column)
+    }
+  }
+
+  model_text <- paste0(
+'function() {
+  ini({
+    tka <- log(0.841)
+    tcl <- log(5.217)
+    tvc <- log(18.851)
+    tq  <- log(3.243)
+    tvp <- log(29.388)
+
+    eta.cl ~ 0.053
+    eta.vc ~ 0.257
+
+', theta_text,
+'    prop.sd <- 0.161
+  })
+
+  model({
+    ka <- exp(tka)
+    cl <- exp(tcl + eta.cl', cl_cov_text, ')
+    vc <- exp(tvc + eta.vc', vc_cov_text, ')
+    q  <- exp(tq)
+    vp <- exp(tvp)
+
+    k10 <- cl / vc
+    k12 <- q / vc
+    k21 <- q / vp
+
+    d/dt(depot) = -ka * depot
+    d/dt(centr) = ka * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  = k12 * centr - k21 * peri
+
+    cp = centr / vc
+    cp ~ prop(prop.sd)
+  })
+}'
+  )
+
+  eval(parse(text = model_text))
+}
+
+safe_fit <- function(model_function) {
+  tryCatch(
+    nlmixr2(model_function, scm_data, est = "focei", control = focei_control),
+    error = function(e) e
+  )
+}
+
+safe_objf <- function(fit_object) {
+  tryCatch(as.numeric(fit_object$objf), error = function(e) NA_real_)
+}
+
+safe_aic <- function(fit_object) {
+  tryCatch(as.numeric(AIC(fit_object)), error = function(e) NA_real_)
+}
+
+safe_bic <- function(fit_object) {
+  tryCatch(as.numeric(BIC(fit_object)), error = function(e) NA_real_)
+}
+
+safe_loglik <- function(fit_object) {
+  tryCatch(as.numeric(logLik(fit_object)), error = function(e) NA_real_)
+}
+
+safe_fixed <- function(fit_object, parameter_name) {
+  tryCatch(as.numeric(fit_object$parFixedDf[parameter_name, "Estimate"]), error = function(e) NA_real_)
+}
+
+fit_candidate <- function(row, base_fit) {
+  candidate_model <- build_model(
+    parameter = row$parameter,
+    covariate_model_column = row$covariate_model_column
+  )
+
+  candidate_fit <- safe_fit(candidate_model)
+  base_objf <- safe_objf(base_fit)
+
+  if (!inherits(candidate_fit, "nlmixr2FitCore")) {
+    return(tibble(
+      candidate_id = row$candidate_id,
+      parameter = row$parameter,
+      covariate = row$covariate,
+      covariate_model_column = row$covariate_model_column,
+      fit_success = FALSE,
+      fit_valid = FALSE,
+      fit_validity_notes = paste("fit failed:", candidate_fit$message),
+      base_objf = base_objf,
+      candidate_objf = NA_real_,
+      delta_objf_nlmixr2extra = NA_real_,
+      p_value = NA_real_,
+      forward_candidate = FALSE,
+      theta_cov = NA_real_,
+      AIC = NA_real_,
+      BIC = NA_real_,
+      logLik = NA_real_
+    ))
+  }
+
+  candidate_objf <- safe_objf(candidate_fit)
+  delta_objf <- reference_objf - candidate_objf
+  p_value <- if (is.finite(delta_objf) && delta_objf > 0) {
+    1 - pchisq(delta_objf, df = 1)
+  } else {
+    1
+  }
+
+  theta_cov <- safe_fixed(candidate_fit, "theta_cov")
+  prop_sd <- safe_fixed(candidate_fit, "prop.sd")
+
+  fit_valid <- is.finite(candidate_objf) &&
+    is.finite(theta_cov) &&
+    abs(theta_cov) <= 3 &&
+    is.finite(prop_sd) &&
+    prop_sd > 0 &&
+    prop_sd < 1
+
+  validity_notes <- if (fit_valid) {
+    "valid"
+  } else if (!is.finite(candidate_objf)) {
+    "objective function not finite"
+  } else if (!is.finite(theta_cov)) {
+    "theta_cov not finite"
+  } else if (abs(theta_cov) > 3) {
+    "absolute theta_cov greater than 3"
+  } else if (!is.finite(prop_sd) || prop_sd <= 0 || prop_sd >= 1) {
+    "implausible residual error"
+  } else {
+    "invalid"
+  }
+
+  forward_candidate <- fit_valid && is.finite(delta_objf) && delta_objf > forward_cutoff
+
+  tibble(
+    candidate_id = row$candidate_id,
+    parameter = row$parameter,
+    covariate = row$covariate,
+    covariate_model_column = row$covariate_model_column,
+    fit_success = TRUE,
+    fit_valid = fit_valid,
+    fit_validity_notes = validity_notes,
+    base_objf = base_objf,
+    candidate_objf = candidate_objf,
+    delta_objf_nlmixr2extra = delta_objf,
+    p_value = p_value,
+    forward_candidate = forward_candidate,
+    theta_cov = theta_cov,
+    AIC = safe_aic(candidate_fit),
+    BIC = safe_bic(candidate_fit),
+    logLik = safe_loglik(candidate_fit)
+  )
+}
+```
+
+# Fit Base Model
+
+```{r fit-base-model}
+base_model <- build_model()
+base_fit <- safe_fit(base_model)
+
+if (!inherits(base_fit, "nlmixr2FitCore")) {
+  stop("SCM-compatible base model failed: ", base_fit$message)
+}
+
+saveRDS(base_fit, file.path(fits_dir, "oral_2cmt_robust_scm_base_fit.rds"))
+
+base_diagnostics <- tibble(
+  metric = c("AIC", "BIC", "logLik", "minus2_logLik", "objf", "estimation_method"),
+  value = c(
+    as.character(safe_aic(base_fit)),
+    as.character(safe_bic(base_fit)),
+    as.character(safe_loglik(base_fit)),
+    as.character(-2 * safe_loglik(base_fit)),
+    as.character(safe_objf(base_fit)),
+    as.character(base_fit$est)
+  )
+)
+
+write_csv(base_diagnostics, file.path(tables_dir, "oral_2cmt_robust_scm_base_fit_diagnostics.csv"))
+kable(base_diagnostics, caption = "SCM-Compatible Base Fit Diagnostics")
+```
+
+# Run Controlled Covariate Screen
+
+```{r run-controlled-screen}
+scm_results <- lapply(seq_len(nrow(candidate_table)), function(i) {
+  fit_candidate(candidate_table[i, ], base_fit)
+}) %>%
+  bind_rows() %>%
+  arrange(p_value, desc(delta_objf_nlmixr2extra))
+
+ranked_valid_covariates <- scm_results %>%
+  filter(fit_valid) %>%
+  arrange(p_value, desc(delta_objf_nlmixr2extra))
+
+forward_candidates <- ranked_valid_covariates %>%
+  filter(forward_candidate)
+
+invalid_or_failed_candidates <- scm_results %>%
+  filter(!fit_valid | !fit_success)
+
+write_csv(scm_results, file.path(tables_dir, "oral_2cmt_robust_scm_all_results.csv"))
+write_csv(ranked_valid_covariates, file.path(tables_dir, "oral_2cmt_robust_scm_ranked_valid_covariates.csv"))
+write_csv(forward_candidates, file.path(tables_dir, "oral_2cmt_robust_scm_forward_candidates.csv"))
+write_csv(invalid_or_failed_candidates, file.path(tables_dir, "oral_2cmt_robust_scm_invalid_or_failed_candidates.csv"))
+
+kable(scm_results, caption = "All Controlled SCM Candidate Results")
+kable(forward_candidates, caption = "Forward Inclusion Candidates")
+```
+
+# Final Interpretation
+
+```{r final-interpretation}
+top_candidate <- if (nrow(ranked_valid_covariates) > 0) ranked_valid_covariates[1, ] else NULL
+
+top_candidate_label <- if (!is.null(top_candidate)) top_candidate$candidate_id else "None"
+top_candidate_delta <- if (!is.null(top_candidate)) as.character(top_candidate$delta_objf_nlmixr2extra) else "NA"
+
+selected_candidates <- if (nrow(forward_candidates) > 0) {
+  paste(forward_candidates$candidate_id, collapse = "; ")
+} else {
+  "None"
+}
+
+overall_interpretation <- if (nrow(forward_candidates) > 0) {
+  paste0(
+    "At least one candidate met the first-pass forward inclusion threshold: ",
+    selected_candidates,
+    ". The next step is to refit a multivariable forward model and perform backward elimination."
+  )
+} else {
+  "No candidate met the first-pass forward inclusion threshold in this controlled CL/Vc covariate screen."
+}
+
+summary_table <- tibble(
+  item = c(
+    "Number of candidate terms tested",
+    "Successful fits",
+    "Valid fits",
+    "Forward inclusion candidates",
+    "Top ranked valid candidate",
+    "Top ranked valid candidate delta_objf_nlmixr2extra",
+    "Selected candidates",
+    "Overall interpretation"
+  ),
+  value = c(
+    as.character(nrow(scm_results)),
+    as.character(sum(scm_results$fit_success)),
+    as.character(sum(scm_results$fit_valid)),
+    as.character(nrow(forward_candidates)),
+    top_candidate_label,
+    top_candidate_delta,
+    selected_candidates,
+    overall_interpretation
+  )
+)
+
+write_csv(summary_table, file.path(tables_dir, "oral_2cmt_robust_scm_summary.csv"))
+write_csv(
+  tibble(item = c("Overall interpretation", "Recommended next step"),
+         value = c(overall_interpretation,
+                   "Review the controlled screen outputs. If candidates were selected, run multivariable forward/backward SCM next; if none were selected, document no reliable CL/Vc covariate signal.")),
+  file.path(tables_dir, "oral_2cmt_robust_scm_final_interpretation.csv")
+)
+
+kable(summary_table, caption = "Controlled SCM Summary")
+```
+
+# Session Info
+
+```{r session-info}
+sessionInfo()
+```

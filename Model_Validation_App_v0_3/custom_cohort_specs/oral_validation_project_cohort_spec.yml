@@ -1,0 +1,15 @@
+project_name: oral_validation_project
+created_at: 2026-08-13 13:41:13 PDT
+route: Oral
+n_subjects: 100
+iiv:
+  CL: 0.2
+  Vc: 0.2
+ruv: 0.15
+stress_features:
+  high_iiv: yes
+  linear_dependence: no
+  low_frequency_categorical: yes
+  nonlinear_xor: no
+  reduced_n: no
+generator_status: NOT_YET_CONNECTED

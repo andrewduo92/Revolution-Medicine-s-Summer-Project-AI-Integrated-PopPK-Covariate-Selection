@@ -1,0 +1,512 @@
+---
+title: "Oral 2CMT SCM: nlmixr2extra covarSearchAuto"
+author: "AI-integrated PopPK-model"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    theme: readable
+params:
+  run_scm: true
+  restart_scm: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = TRUE,
+  warning = FALSE
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(readr)
+  library(knitr)
+  library(nlmixr2)
+  library(nlmixr2extra)
+})
+
+results_dir <- "Results"
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+fits_dir <- file.path(results_dir, "Fits")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(fits_dir, showWarnings = FALSE, recursive = TRUE)
+
+base_fit_path <- "../01_Base_Model_Development/Results/Fits/selected_focei_base_model_oral_2cmt.rds"
+scm_fit_path <- file.path(fits_dir, "oral_2cmt_covarSearchAuto_CL_Vc.rds")
+final_scm_fit_path <- file.path(fits_dir, "oral_2cmt_covarSearchAuto_final_fit_CL_Vc.rds")
+```
+
+# Purpose
+
+This document performs a structured covariate model search for the validated oral two-compartment PopPK model using `nlmixr2extra::covarSearchAuto()`.
+
+This replaces the earlier hand-built SCM workflow because the manual workflow produced unstable and non-comparable objective-function behavior for several candidate models.
+
+# SCM Strategy
+
+The validated base model is:
+
+- Oral two-compartment model
+- First-order absorption
+- Proportional residual error
+- IIV on CL and Vc
+- FOCEi estimation
+
+For this first official SCM run, covariate testing is restricted to parameters with IIV in the selected base model:
+
+```{r scm-design}
+candidate_parameters <- c("cl", "vc")
+
+candidate_covariates <- c(
+  "AGE",
+  "SEX_MALE",
+  "WT",
+  "CRCL",
+  "ECOG1",
+  "ALB",
+  "HGB"
+)
+
+forward_p_value <- 0.05
+backward_p_value <- 0.01
+
+scm_design <- tibble(
+  setting = c(
+    "SCM function",
+    "Search type",
+    "Forward inclusion p-value",
+    "Backward elimination p-value",
+    "Parameters tested",
+    "Covariates tested",
+    "Categorical handling"
+  ),
+  value = c(
+    "nlmixr2extra::covarSearchAuto",
+    "scm",
+    as.character(forward_p_value),
+    as.character(backward_p_value),
+    paste(candidate_parameters, collapse = ", "),
+    paste(candidate_covariates, collapse = ", "),
+    "SEX_MALE and ECOG1 are already numeric 0/1 indicators; catvarsVec set to NULL"
+  )
+)
+
+write_csv(
+  scm_design,
+  file.path(tables_dir, "oral_2cmt_covarSearchAuto_scm_design.csv")
+)
+
+kable(scm_design, caption = "SCM Design")
+```
+
+# Load Validated Base Model
+
+```{r load-base-fit}
+if (!file.exists(base_fit_path)) {
+  stop(
+    "Base fit RDS was not found at: ",
+    base_fit_path,
+    "\nRun this Rmd from Model_Validation/Oral_2CMT/06_SCM."
+  )
+}
+
+validated_base_fit <- readRDS(base_fit_path)
+
+if (!inherits(validated_base_fit, "nlmixr2FitCore")) {
+  stop("The loaded object is not an nlmixr2 fit object.")
+}
+
+validated_base_data <- nlme::getData(validated_base_fit)
+
+scm_data <- validated_base_data %>%
+  select(
+    ID, TIME, DV, AMT, EVID, CMT, MDV,
+    AGE, SEX_MALE, WT, CRCL, ECOG1, ALB, HGB
+  )
+
+oral_2cmt_scm_base <- function() {
+  ini({
+    tka <- log(0.841)
+    tcl <- log(5.217)
+    tvc <- log(18.851)
+    tq  <- log(3.243)
+    tvp <- log(29.388)
+
+    eta.cl ~ 0.053
+    eta.vc ~ 0.257
+
+    prop.sd <- 0.161
+  })
+
+  model({
+    ka <- exp(tka)
+    cl <- exp(tcl + eta.cl)
+    vc <- exp(tvc + eta.vc)
+    q  <- exp(tq)
+    vp <- exp(tvp)
+
+    k10 <- cl / vc
+    k12 <- q / vc
+    k21 <- q / vp
+
+    d/dt(depot) = -ka * depot
+    d/dt(centr) = ka * depot - k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri)  = k12 * centr - k21 * peri
+
+    cp = centr / vc
+    cp ~ prop(prop.sd)
+  })
+}
+
+focei_control <- foceiControl(print = 0)
+
+base_fit <- nlmixr2(
+  oral_2cmt_scm_base,
+  scm_data,
+  est = "focei",
+  control = focei_control
+)
+
+# covarSearchAuto has some internal assumptions that behave better
+# when the fit object is literally named `fit`.
+fit <- base_fit
+
+base_data <- nlme::getData(fit)
+
+base_fit_diagnostics <- tibble(
+  metric = c(
+    "fit_class",
+    "n_records",
+    "n_subjects",
+    "AIC",
+    "BIC",
+    "logLik",
+    "minus2_logLik",
+    "objf",
+    "estimation_method"
+  ),
+  value = c(
+    paste(class(fit), collapse = "; "),
+    as.character(nrow(base_data)),
+    as.character(length(unique(base_data$ID))),
+    as.character(AIC(fit)),
+    as.character(BIC(fit)),
+    as.character(as.numeric(logLik(fit))),
+    as.character(-2 * as.numeric(logLik(fit))),
+    as.character(fit$objf),
+    as.character(fit$est)
+  )
+)
+
+write_csv(
+  base_fit_diagnostics,
+  file.path(tables_dir, "oral_2cmt_covarSearchAuto_base_fit_diagnostics.csv")
+)
+
+kable(base_fit_diagnostics, caption = "SCM-Compatible Base Fit Diagnostics")
+```
+
+# Check Available Covariates
+
+```{r check-data-columns}
+available_columns <- names(base_data)
+
+missing_covariates <- setdiff(candidate_covariates, available_columns)
+
+data_column_check <- tibble(
+  column = candidate_covariates,
+  available_in_fit_data = candidate_covariates %in% available_columns
+)
+
+write_csv(
+  data_column_check,
+  file.path(tables_dir, "oral_2cmt_covarSearchAuto_data_column_check.csv")
+)
+
+kable(data_column_check, caption = "Covariate Availability Check")
+
+if (length(missing_covariates) > 0) {
+  stop(
+    "The following candidate covariates are missing from the fit data: ",
+    paste(missing_covariates, collapse = ", ")
+  )
+}
+
+base_data_preview <- base_data %>%
+  select(any_of(c(
+    "ID", "TIME", "DV", "AMT", "EVID", "CMT", "MDV",
+    candidate_covariates
+  ))) %>%
+  head(12)
+
+kable(base_data_preview, caption = "Base Fit Data Preview")
+```
+
+# Run SCM
+
+This chunk runs `nlmixr2extra::covarSearchAuto()`.
+
+The function uses the `nlmixr2` objective-function field accessed by `fit$objf`. This is important because the validated base model has a direct `objf` value available through the `nlmixr2` fit object.
+
+```{r run-covarSearchAuto}
+# Clear old covarSearchAuto cache folders before rerunning.
+if (isTRUE(params$restart_scm)) {
+  old_cache_dirs <- list.files(
+    path = ".",
+    pattern = "^nlmixr2CovariateSearchCache_",
+    full.names = TRUE
+  )
+
+  if (length(old_cache_dirs) > 0) {
+    unlink(old_cache_dirs, recursive = TRUE, force = TRUE)
+  }
+}
+
+if (isTRUE(params$run_scm)) {
+  scm_auto <- nlmixr2extra::covarSearchAuto(
+    fit = fit,
+    varsVec = candidate_parameters,
+    covarsVec = candidate_covariates,
+    catvarsVec = NULL,
+    pVal = list(
+      fwd = forward_p_value,
+      bck = backward_p_value
+    ),
+    searchType = "scm",
+    restart = TRUE
+  )
+
+  saveRDS(scm_auto, scm_fit_path)
+} else {
+  if (!file.exists(scm_fit_path)) {
+    stop("params$run_scm is FALSE, but no saved SCM fit was found at: ", scm_fit_path)
+  }
+
+  scm_auto <- readRDS(scm_fit_path)
+}
+```
+
+# SCM Summary Table
+
+```{r scm-summary-table}
+summary_table <- as_tibble(scm_auto$summaryTable)
+
+write_csv(
+  summary_table,
+  file.path(tables_dir, "oral_2cmt_covarSearchAuto_summaryTable.csv")
+)
+
+kable(summary_table, caption = "covarSearchAuto Summary Table")
+```
+
+# Forward and Backward Search Results
+
+```{r scm-forward-backward-results}
+forward_results <- tryCatch(
+  {
+    as_tibble(scm_auto$resFwd[[2]])
+  },
+  error = function(e) {
+    tibble()
+  }
+)
+
+backward_results <- tryCatch(
+  {
+    as_tibble(scm_auto$resBck[[2]])
+  },
+  error = function(e) {
+    tibble()
+  }
+)
+
+write_csv(
+  forward_results,
+  file.path(tables_dir, "oral_2cmt_covarSearchAuto_forward_results.csv")
+)
+
+write_csv(
+  backward_results,
+  file.path(tables_dir, "oral_2cmt_covarSearchAuto_backward_results.csv")
+)
+
+if (nrow(forward_results) > 0) {
+  kable(forward_results, caption = "Forward Search Results")
+} else {
+  cat("No forward search results were returned.\n")
+}
+
+if (nrow(backward_results) > 0) {
+  kable(backward_results, caption = "Backward Search Results")
+} else {
+  cat("No backward search results were returned.\n")
+}
+```
+
+# Save Final SCM Fit
+
+```{r save-final-fit}
+final_scm_fit <- tryCatch(
+  {
+    scm_auto$resBck[[1]]
+  },
+  error = function(e) {
+    tryCatch(
+      scm_auto$resFwd[[1]],
+      error = function(e2) {
+        NULL
+      }
+    )
+  }
+)
+
+if (!is.null(final_scm_fit)) {
+  saveRDS(final_scm_fit, final_scm_fit_path)
+
+  final_fit_diagnostics <- tibble(
+    metric = c("AIC", "BIC", "logLik", "minus2_logLik", "objf"),
+    value = c(
+      as.character(AIC(final_scm_fit)),
+      as.character(BIC(final_scm_fit)),
+      as.character(as.numeric(logLik(final_scm_fit))),
+      as.character(-2 * as.numeric(logLik(final_scm_fit))),
+      as.character(final_scm_fit$objf)
+    )
+  )
+} else {
+  final_fit_diagnostics <- tibble(
+    metric = c("final_fit_status"),
+    value = c("No final SCM fit object was available.")
+  )
+}
+
+write_csv(
+  final_fit_diagnostics,
+  file.path(tables_dir, "oral_2cmt_covarSearchAuto_final_fit_diagnostics.csv")
+)
+
+kable(final_fit_diagnostics, caption = "Final SCM Fit Diagnostics")
+```
+
+# Final SCM Interpretation
+
+```{r final-interpretation}
+safe_char <- function(x) {
+  if (is.null(x)) {
+    return(character(0))
+  }
+  as.character(x)
+}
+
+if (nrow(summary_table) > 0 && "included" %in% names(summary_table)) {
+  included_rows <- summary_table %>%
+    mutate(
+      included_chr = tolower(safe_char(included)),
+      searchType_chr = if ("searchType" %in% names(.)) safe_char(searchType) else NA_character_
+    ) %>%
+    filter(included_chr == "yes")
+} else {
+  included_rows <- tibble()
+}
+
+forward_included <- included_rows %>%
+  filter(searchType_chr == "forward")
+
+backward_included <- included_rows %>%
+  filter(searchType_chr == "backward")
+
+selected_covariates <- if (
+  nrow(forward_included) > 0 &&
+  all(c("covar", "var") %in% names(forward_included))
+) {
+  paste(
+    paste0(forward_included$covar, "_on_", forward_included$var),
+    collapse = "; "
+  )
+} else {
+  "None"
+}
+
+overall_interpretation <- if (selected_covariates == "None") {
+  "No covariate met the forward inclusion and backward retention criteria in this covarSearchAuto SCM run."
+} else {
+  paste0(
+    "At least one covariate was selected by covarSearchAuto. Selected forward-inclusion term(s): ",
+    selected_covariates,
+    ". Review backward elimination results and post-SCM diagnostics before finalizing the covariate model."
+  )
+}
+
+final_interpretation <- tibble(
+  item = c(
+    "SCM method",
+    "Base model",
+    "Parameters tested",
+    "Covariates tested",
+    "Forward inclusion p-value",
+    "Backward elimination p-value",
+    "Number of summary rows",
+    "Number of included forward terms",
+    "Number of included backward terms",
+    "Selected forward terms",
+    "Overall interpretation",
+    "Recommended next step"
+  ),
+  value = c(
+    "nlmixr2extra::covarSearchAuto",
+    "Validated oral 2CMT FOCEi base model with IIV on CL and Vc",
+    paste(candidate_parameters, collapse = ", "),
+    paste(candidate_covariates, collapse = ", "),
+    as.character(forward_p_value),
+    as.character(backward_p_value),
+    as.character(nrow(summary_table)),
+    as.character(nrow(forward_included)),
+    as.character(nrow(backward_included)),
+    selected_covariates,
+    overall_interpretation,
+    "Review selected covariates, confirm clinical plausibility, then run GOF/VPC on the final covariate model if a covariate is retained."
+  )
+)
+
+write_csv(
+  final_interpretation,
+  file.path(tables_dir, "oral_2cmt_covarSearchAuto_final_interpretation.csv")
+)
+
+kable(final_interpretation, caption = "Final SCM Interpretation")
+```
+
+# Notes for Repository Use
+
+Recommended files to commit after review:
+
+```text
+Model_Validation/Oral_2CMT/06_SCM/Oral_2CMT_SCM_CovarSearchAuto.Rmd
+Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_covarSearchAuto_scm_design.csv
+Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_covarSearchAuto_base_fit_diagnostics.csv
+Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_covarSearchAuto_data_column_check.csv
+Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_covarSearchAuto_summaryTable.csv
+Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_covarSearchAuto_forward_results.csv
+Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_covarSearchAuto_backward_results.csv
+Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_covarSearchAuto_final_fit_diagnostics.csv
+Model_Validation/Oral_2CMT/06_SCM/Results/Tables/oral_2cmt_covarSearchAuto_final_interpretation.csv
+```
+
+Large cache and fit objects should generally stay untracked unless intentionally archived:
+
+```text
+Model_Validation/Oral_2CMT/06_SCM/Results/Fits/
+Model_Validation/Oral_2CMT/06_SCM/nlmixr2CovariateSearchCache_*/
+```
+
+# Session Info
+
+```{r session-info}
+sessionInfo()
+```

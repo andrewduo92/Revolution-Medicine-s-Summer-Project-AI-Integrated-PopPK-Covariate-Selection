@@ -1,0 +1,1281 @@
+---
+title: "SCM: IV Bolus Two-Compartment PopPK Model"
+author: "AI-integrated PopPK Model Project"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+params:
+  max_forward_steps: 3
+  forward_alpha: 0.05
+  backward_alpha: 0.01
+  forward_delta_objf: 3.84
+  backward_delta_objf: 6.63
+  max_abs_theta: 5
+  min_relative_effect: 0.20
+  max_relative_effect: 5.00
+  seed: 20260706
+---
+
+# Overview
+
+This workflow performs controlled stepwise covariate modeling (SCM) for the selected IV bolus two-compartment PopPK base model.
+
+The selected base model is:
+
+```text
+IV bolus two-compartment model
+Dose input directly into the central compartment
+No depot compartment
+No absorption rate constant KA
+Proportional residual error
+IIV on CL and Vc
+FOCEi estimation
+```
+
+The SCM objective is to evaluate whether baseline covariates explain remaining interindividual variability in the selected IV bolus base model.
+
+# SCM strategy
+
+This workflow uses a conservative SCM-style approach:
+
+1. Start from the selected IV bolus 2CMT base model.
+2. Restrict covariate testing to parameters with IIV in the selected base model: `CL` and `Vc`.
+3. Test prespecified, clinically plausible covariates.
+4. Use log-linear relationships for continuous covariates and exponential shift relationships for binary covariates.
+5. Use objective function improvement as the primary statistical screen.
+6. Apply fit validity, plausibility, and AIC sanity checks before retaining any term.
+7. Use forward inclusion followed by backward elimination if any covariate terms are selected.
+
+Because this is a synthetic dataset and a controlled validation workflow, the emphasis is on reproducibility, interpretability, and stability rather than exhaustive exploratory covariate mining.
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(nlmixr2)
+library(rxode2)
+library(knitr)
+```
+
+# Directory setup
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate repository root containing Synthetic_Cohort and Model_Validation.")
+    }
+
+    current <- parent
+  }
+}
+
+locate_iv_data_file <- function(repo_root) {
+  iv_cohort_dir <- file.path(
+    repo_root,
+    "Synthetic_Cohort",
+    "Updated_Scaled_Syn_Cohort_2_Cmpt_IV_Bolus"
+  )
+
+  preferred_file <- file.path(iv_cohort_dir, "updated_sim_data.csv")
+
+  if (file.exists(preferred_file)) {
+    return(preferred_file)
+  }
+
+  if (!dir.exists(iv_cohort_dir)) {
+    stop("Could not find IV bolus cohort directory: ", iv_cohort_dir)
+  }
+
+  csv_files <- list.files(
+    iv_cohort_dir,
+    pattern = "\\.csv$",
+    full.names = TRUE,
+    recursive = TRUE
+  )
+
+  if (length(csv_files) == 0) {
+    stop("No CSV files found in IV bolus cohort directory: ", iv_cohort_dir)
+  }
+
+  csv_files[1]
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "06_SCM"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+fits_dir <- file.path(results_dir, "Fits")
+
+for (dir in c(results_dir, tables_dir, figures_dir, fits_dir)) {
+  dir.create(dir, showWarnings = FALSE, recursive = TRUE)
+}
+
+selected_fit_file <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "01_Base_Model_Development",
+  "Results",
+  "Fits",
+  "selected_focei_base_model_iv_bolus_2cmt.rds"
+)
+
+selected_summary_file <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "01_Base_Model_Development",
+  "Results",
+  "Tables",
+  "selected_focei_base_model_summary_iv_bolus_2cmt.csv"
+)
+
+vpc_interpretation_file <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "05_VPC",
+  "Results",
+  "Tables",
+  "iv_bolus_2cmt_vpc_final_interpretation.csv"
+)
+
+iv_data_file <- locate_iv_data_file(repo_root)
+
+if (!file.exists(selected_fit_file)) {
+  stop("Could not find selected IV bolus base model fit: ", selected_fit_file)
+}
+
+cat("Repository root:", repo_root, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("Selected base fit:", selected_fit_file, "\n")
+cat("IV bolus data file:", iv_data_file, "\n")
+```
+
+# SCM settings
+
+```{r scm-settings}
+set.seed(params$seed)
+
+scm_settings <- tibble(
+  setting = c(
+    "max_forward_steps",
+    "forward_alpha",
+    "backward_alpha",
+    "forward_delta_objf",
+    "backward_delta_objf",
+    "max_abs_theta",
+    "min_relative_effect",
+    "max_relative_effect",
+    "seed"
+  ),
+  value = c(
+    params$max_forward_steps,
+    params$forward_alpha,
+    params$backward_alpha,
+    params$forward_delta_objf,
+    params$backward_delta_objf,
+    params$max_abs_theta,
+    params$min_relative_effect,
+    params$max_relative_effect,
+    params$seed
+  )
+)
+
+write_csv(
+  scm_settings,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_settings.csv")
+)
+
+kable(scm_settings, caption = "SCM Settings")
+```
+
+# Load selected model and prior validation context
+
+```{r load-selected-model, message=FALSE, warning=FALSE}
+base_fit <- readRDS(selected_fit_file)
+
+if (!inherits(base_fit, "nlmixr2FitCore")) {
+  stop("Selected base model is not an nlmixr2 fit object.")
+}
+
+selected_summary <- if (file.exists(selected_summary_file)) {
+  read_csv(selected_summary_file, show_col_types = FALSE)
+} else {
+  tibble()
+}
+
+vpc_interpretation <- if (file.exists(vpc_interpretation_file)) {
+  read_csv(vpc_interpretation_file, show_col_types = FALSE)
+} else {
+  tibble()
+}
+
+base_reference <- tibble(
+  selected_fit_file = selected_fit_file,
+  selected_summary_file = ifelse(file.exists(selected_summary_file), selected_summary_file, NA_character_),
+  vpc_interpretation_file = ifelse(file.exists(vpc_interpretation_file), vpc_interpretation_file, NA_character_),
+  base_OBJF = tryCatch(as.numeric(base_fit$objf), error = function(e) NA_real_),
+  base_AIC = tryCatch(AIC(base_fit), error = function(e) NA_real_),
+  base_BIC = tryCatch(BIC(base_fit), error = function(e) NA_real_)
+)
+
+write_csv(
+  base_reference,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_base_model_reference.csv")
+)
+
+kable(base_reference, digits = 3, caption = "Selected Base Model Reference")
+
+if (nrow(vpc_interpretation) > 0) {
+  kable(vpc_interpretation, caption = "Prior VPC Interpretation")
+}
+```
+
+# Load and prepare IV bolus dataset
+
+```{r load-and-prepare-data, message=FALSE, warning=FALSE}
+sim_data_raw <- read_csv(iv_data_file, show_col_types = FALSE)
+
+required_columns <- c(
+  "ID", "time", "DV", "AGE", "SEX", "WT", "CRCL", "ECOG",
+  "ALB", "HGB", "CL", "Vc", "Q", "Vp"
+)
+
+missing_columns <- setdiff(required_columns, names(sim_data_raw))
+
+if (length(missing_columns) > 0) {
+  stop("Missing required columns: ", paste(missing_columns, collapse = ", "))
+}
+
+optional_covariates <- c(
+  "ALT", "AST", "PRIOR_IO", "PRIOR_DOCETAXEL",
+  "SMOKING_HISTORY", "LIVER_METS", "TARGET_LESION_SUM"
+)
+
+for (col in setdiff(optional_covariates, names(sim_data_raw))) {
+  sim_data_raw[[col]] <- NA_real_
+}
+
+subject_covariates <- sim_data_raw %>%
+  arrange(ID, time) %>%
+  group_by(ID) %>%
+  slice(1) %>%
+  ungroup() %>%
+  transmute(
+    ID,
+    AGE = as.numeric(AGE),
+    SEX,
+    WT = as.numeric(WT),
+    CRCL = as.numeric(CRCL),
+    ECOG,
+    ALB = as.numeric(ALB),
+    HGB = as.numeric(HGB),
+    ALT = as.numeric(ALT),
+    AST = as.numeric(AST),
+    PRIOR_IO = as.numeric(PRIOR_IO),
+    PRIOR_DOCETAXEL = as.numeric(PRIOR_DOCETAXEL),
+    SMOKING_HISTORY = as.numeric(SMOKING_HISTORY),
+    LIVER_METS = as.numeric(LIVER_METS),
+    TARGET_LESION_SUM = as.numeric(TARGET_LESION_SUM),
+    CL = as.numeric(CL),
+    Vc = as.numeric(Vc),
+    Q = as.numeric(Q),
+    Vp = as.numeric(Vp)
+  ) %>%
+  mutate(
+    SEX_MALE = case_when(
+      as.character(SEX) %in% c("Male", "M", "1", "male", "MALE") ~ 1,
+      as.character(SEX) %in% c("Female", "F", "0", "female", "FEMALE") ~ 0,
+      TRUE ~ NA_real_
+    ),
+    ECOG1 = case_when(
+      as.character(ECOG) %in% c("1", "ECOG1", "PS1") ~ 1,
+      as.character(ECOG) %in% c("0", "ECOG0", "PS0") ~ 0,
+      TRUE ~ suppressWarnings(as.numeric(ECOG))
+    )
+  )
+
+cov_reference_values <- subject_covariates %>%
+  summarise(
+    AGE_ref = median(AGE, na.rm = TRUE),
+    WT_ref = median(WT, na.rm = TRUE),
+    CRCL_ref = median(CRCL, na.rm = TRUE),
+    ALB_ref = median(ALB, na.rm = TRUE),
+    HGB_ref = median(HGB, na.rm = TRUE),
+    SEX_MALE_ref = median(SEX_MALE, na.rm = TRUE),
+    ECOG1_ref = median(ECOG1, na.rm = TRUE)
+  )
+
+clean_positive <- function(x, ref) {
+  ifelse(is.finite(x) & x > 0, x, ref)
+}
+
+clean_binary <- function(x, ref = 0) {
+  ifelse(is.finite(x), x, ref)
+}
+
+AGE_ref <- cov_reference_values$AGE_ref[1]
+WT_ref <- cov_reference_values$WT_ref[1]
+CRCL_ref <- cov_reference_values$CRCL_ref[1]
+ALB_ref <- cov_reference_values$ALB_ref[1]
+HGB_ref <- cov_reference_values$HGB_ref[1]
+
+subject_covariates <- subject_covariates %>%
+  mutate(
+    AGE_LOG = log(clean_positive(AGE, AGE_ref) / AGE_ref),
+    WT_LOG = log(clean_positive(WT, WT_ref) / WT_ref),
+    CRCL_LOG = log(clean_positive(CRCL, CRCL_ref) / CRCL_ref),
+    ALB_LOG = log(clean_positive(ALB, ALB_ref) / ALB_ref),
+    HGB_LOG = log(clean_positive(HGB, HGB_ref) / HGB_ref),
+    SEX_MALE = clean_binary(SEX_MALE, 0),
+    ECOG1 = clean_binary(ECOG1, 0)
+  )
+
+covariate_reference_long <- tibble(
+  covariate = c("AGE", "WT", "CRCL", "ALB", "HGB", "SEX_MALE", "ECOG1"),
+  reference_value = c(
+    AGE_ref,
+    WT_ref,
+    CRCL_ref,
+    ALB_ref,
+    HGB_ref,
+    cov_reference_values$SEX_MALE_ref[1],
+    cov_reference_values$ECOG1_ref[1]
+  ),
+  relationship = c(
+    "log-linear power model centered on median",
+    "log-linear power model centered on median",
+    "log-linear power model centered on median",
+    "log-linear power model centered on median",
+    "log-linear power model centered on median",
+    "binary exponential shift",
+    "binary exponential shift"
+  )
+)
+
+write_csv(
+  covariate_reference_long,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_covariate_reference_values.csv")
+)
+
+# Use the same IV bolus event structure as base model development.
+dose_amount <- 100
+
+dose_records <- subject_covariates %>%
+  transmute(
+    ID,
+    TIME = 0,
+    DV = NA_real_,
+    AMT = dose_amount,
+    EVID = 1,
+    CMT = 1,
+    MDV = 1,
+    AGE_LOG,
+    WT_LOG,
+    CRCL_LOG,
+    ALB_LOG,
+    HGB_LOG,
+    SEX_MALE,
+    ECOG1
+  )
+
+obs_records <- sim_data_raw %>%
+  transmute(
+    ID,
+    TIME = as.numeric(time),
+    DV = as.numeric(DV),
+    AMT = 0,
+    EVID = 0,
+    CMT = 1,
+    MDV = 0
+  ) %>%
+  left_join(
+    subject_covariates %>%
+      select(ID, AGE_LOG, WT_LOG, CRCL_LOG, ALB_LOG, HGB_LOG, SEX_MALE, ECOG1),
+    by = "ID"
+  )
+
+pk_data <- bind_rows(dose_records, obs_records) %>%
+  arrange(ID, TIME, desc(EVID)) %>%
+  mutate(
+    ID = as.integer(ID),
+    TIME = as.numeric(TIME),
+    DV = as.numeric(DV),
+    AMT = as.numeric(AMT),
+    EVID = as.integer(EVID),
+    CMT = as.integer(CMT),
+    MDV = as.integer(MDV)
+  )
+
+scm_dataset_check <- tibble(
+  n_subjects = n_distinct(pk_data$ID),
+  n_rows = nrow(pk_data),
+  n_dose_records = sum(pk_data$EVID == 1),
+  n_observation_records = sum(pk_data$EVID == 0),
+  dose_amount = dose_amount,
+  dose_cmt = 1,
+  observation_cmt = 1,
+  missing_DV_observations = sum(is.na(pk_data$DV[pk_data$EVID == 0])),
+  missing_covariate_values_after_processing = sum(is.na(pk_data %>% select(AGE_LOG, WT_LOG, CRCL_LOG, ALB_LOG, HGB_LOG, SEX_MALE, ECOG1)))
+)
+
+write_csv(
+  scm_dataset_check,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_dataset_check.csv")
+)
+
+kable(scm_dataset_check, caption = "SCM Dataset Check")
+kable(covariate_reference_long, digits = 3, caption = "Covariate Reference Values")
+```
+
+# Candidate covariate plan
+
+```{r candidate-covariate-plan}
+covariate_info <- tribble(
+  ~covariate, ~covariate_label, ~covariate_column, ~covariate_type, ~clinical_rationale,
+  "AGE", "Age", "AGE_LOG", "continuous", "Demographic covariate commonly evaluated in PopPK analyses",
+  "SEX_MALE", "Male sex", "SEX_MALE", "binary", "Demographic covariate potentially related to body size or physiology",
+  "WT", "Body weight", "WT_LOG", "continuous", "Standard body-size covariate for clearance and volume",
+  "CRCL", "Creatinine clearance", "CRCL_LOG", "continuous", "Renal function marker commonly evaluated for clearance",
+  "ECOG1", "ECOG performance status 1", "ECOG1", "binary", "Baseline performance status and disease-fitness covariate",
+  "ALB", "Albumin", "ALB_LOG", "continuous", "Nutritional and hepatic function marker",
+  "HGB", "Hemoglobin", "HGB_LOG", "continuous", "Baseline hematology marker"
+)
+
+candidate_plan <- tidyr::expand_grid(
+  parameter = c("CL", "Vc"),
+  covariate_info
+) %>%
+  mutate(
+    theta_name = paste0("theta_", tolower(parameter), "_", tolower(covariate)),
+    candidate_id = paste0(covariate, "_on_", tolower(parameter)),
+    relationship = case_when(
+      covariate_type == "continuous" ~ paste0(parameter, " multiplied by exp(theta * log(", covariate, " / reference))"),
+      covariate_type == "binary" ~ paste0(parameter, " multiplied by exp(theta * ", covariate, ")"),
+      TRUE ~ NA_character_
+    )
+  ) %>%
+  select(candidate_id, parameter, covariate, covariate_label, covariate_column, covariate_type, theta_name, relationship, clinical_rationale)
+
+write_csv(
+  candidate_plan,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_candidate_plan.csv")
+)
+
+kable(candidate_plan, caption = "IV Bolus 2CMT SCM Candidate Plan")
+```
+
+# Helper functions
+
+```{r helper-functions}
+focei_control <- foceiControl(
+  print = 0,
+  maxOuterIterations = 5000,
+  maxInnerIterations = 1000,
+  seed = params$seed
+)
+
+make_file_safe <- function(x) {
+  x %>%
+    stringr::str_replace_all("[^A-Za-z0-9_]+", "_") %>%
+    stringr::str_replace_all("_+", "_") %>%
+    stringr::str_replace_all("^_|_$", "")
+}
+
+safe_fixef <- function(fit) {
+  tryCatch(fixef(fit), error = function(e) NULL)
+}
+
+safe_fit_stat <- function(fit, stat = c("objf", "aic", "bic")) {
+  stat <- match.arg(stat)
+
+  if (inherits(fit, "failed_fit")) {
+    return(NA_real_)
+  }
+
+  out <- tryCatch(
+    {
+      if (stat == "objf") {
+        if (!is.null(fit$objf)) {
+          fit$objf
+        } else if (!is.null(fit$objective)) {
+          fit$objective
+        } else {
+          NA_real_
+        }
+      } else if (stat == "aic") {
+        AIC(fit)
+      } else if (stat == "bic") {
+        BIC(fit)
+      }
+    },
+    error = function(e) NA_real_
+  )
+
+  as.numeric(out)
+}
+
+safe_omega_diag <- function(fit, eta_name, fallback = 0.05) {
+  omega_matrix <- tryCatch(as.matrix(omega(fit)), error = function(e) NULL)
+
+  if (
+    !is.null(omega_matrix) &&
+    eta_name %in% rownames(omega_matrix) &&
+    eta_name %in% colnames(omega_matrix)
+  ) {
+    value <- as.numeric(omega_matrix[eta_name, eta_name])
+    if (is.finite(value) && value > 0) {
+      return(value)
+    }
+  }
+
+  varcorr_matrix <- tryCatch(as.matrix(VarCorr(fit)), error = function(e) NULL)
+
+  if (
+    !is.null(varcorr_matrix) &&
+    eta_name %in% rownames(varcorr_matrix)
+  ) {
+    possible_cols <- colnames(varcorr_matrix)[grepl("var|variance|omega", colnames(varcorr_matrix), ignore.case = TRUE)]
+
+    if (length(possible_cols) > 0) {
+      value <- as.numeric(varcorr_matrix[eta_name, possible_cols[1]])
+      if (is.finite(value) && value > 0) {
+        return(value)
+      }
+    }
+  }
+
+  fallback
+}
+
+base_theta <- safe_fixef(base_fit)
+
+get_theta <- function(name, fallback) {
+  if (!is.null(base_theta) && name %in% names(base_theta) && is.finite(base_theta[[name]])) {
+    as.numeric(base_theta[[name]])
+  } else {
+    fallback
+  }
+}
+
+selected_tcl <- get_theta("tcl", log(5.2))
+selected_tvc <- get_theta("tvc", log(22.0))
+selected_tq <- get_theta("tq", log(3.0))
+selected_tvp <- get_theta("tvp", log(30.0))
+selected_prop_sd <- get_theta("prop.sd", 0.165)
+selected_eta_cl_var <- pmax(safe_omega_diag(base_fit, "eta.cl", fallback = 0.05), 1e-8)
+selected_eta_vc_var <- pmax(safe_omega_diag(base_fit, "eta.vc", fallback = 0.05), 1e-8)
+
+selected_parameter_reference <- tibble(
+  parameter = c("CL", "Vc", "Q", "Vp", "prop.sd", "omega_eta_cl_var", "omega_eta_vc_var"),
+  estimate = c(
+    exp(selected_tcl),
+    exp(selected_tvc),
+    exp(selected_tq),
+    exp(selected_tvp),
+    selected_prop_sd,
+    selected_eta_cl_var,
+    selected_eta_vc_var
+  )
+)
+
+write_csv(
+  selected_parameter_reference,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_selected_parameter_reference.csv")
+)
+
+extract_fixed_parameters <- function(fit) {
+  if (inherits(fit, "failed_fit")) {
+    return(tibble(CL_est = NA_real_, Vc_est = NA_real_, Q_est = NA_real_, Vp_est = NA_real_, prop_sd_est = NA_real_))
+  }
+
+  fx <- safe_fixef(fit)
+
+  get_exp_param <- function(name) {
+    if (!is.null(fx) && name %in% names(fx) && is.finite(fx[[name]])) {
+      exp(as.numeric(fx[[name]]))
+    } else {
+      NA_real_
+    }
+  }
+
+  get_param <- function(name) {
+    if (!is.null(fx) && name %in% names(fx) && is.finite(fx[[name]])) {
+      as.numeric(fx[[name]])
+    } else {
+      NA_real_
+    }
+  }
+
+  tibble(
+    CL_est = get_exp_param("tcl"),
+    Vc_est = get_exp_param("tvc"),
+    Q_est = get_exp_param("tq"),
+    Vp_est = get_exp_param("tvp"),
+    prop_sd_est = get_param("prop.sd")
+  )
+}
+
+get_theta_from_fit <- function(fit, theta_name) {
+  if (inherits(fit, "failed_fit")) {
+    return(NA_real_)
+  }
+
+  fx <- safe_fixef(fit)
+
+  if (!is.null(fx) && theta_name %in% names(fx) && is.finite(fx[[theta_name]])) {
+    as.numeric(fx[[theta_name]])
+  } else {
+    NA_real_
+  }
+}
+
+covariate_expression_quantiles <- function(covariate_column) {
+  x <- subject_covariates[[covariate_column]]
+
+  tibble(
+    expression_q05 = as.numeric(quantile(x, 0.05, na.rm = TRUE)),
+    expression_q50 = as.numeric(quantile(x, 0.50, na.rm = TRUE)),
+    expression_q95 = as.numeric(quantile(x, 0.95, na.rm = TRUE))
+  )
+}
+
+summarize_relative_effect <- function(theta_value, covariate_column, covariate_type) {
+  if (!is.finite(theta_value)) {
+    return(tibble(relative_effect_low = NA_real_, relative_effect_high = NA_real_))
+  }
+
+  if (covariate_type == "binary") {
+    effects <- c(1, exp(theta_value))
+  } else {
+    q <- covariate_expression_quantiles(covariate_column)
+    effects <- exp(theta_value * c(q$expression_q05, q$expression_q95))
+  }
+
+  tibble(
+    relative_effect_low = min(effects, na.rm = TRUE),
+    relative_effect_high = max(effects, na.rm = TRUE)
+  )
+}
+
+build_iv_bolus_2cmt_covariate_model <- function(terms_tbl = tibble()) {
+  if (nrow(terms_tbl) > 0) {
+    terms_tbl <- terms_tbl %>% distinct(candidate_id, .keep_all = TRUE)
+  }
+
+  theta_lines <- character(0)
+
+  if (nrow(terms_tbl) > 0) {
+    theta_lines <- paste0(terms_tbl$theta_name, " <- 0")
+  }
+
+  cl_cov_terms <- character(0)
+  vc_cov_terms <- character(0)
+
+  if (nrow(terms_tbl) > 0) {
+    cl_cov_terms <- terms_tbl %>%
+      filter(parameter == "CL") %>%
+      transmute(expr = paste0(theta_name, " * ", covariate_column)) %>%
+      pull(expr)
+
+    vc_cov_terms <- terms_tbl %>%
+      filter(parameter == "Vc") %>%
+      transmute(expr = paste0(theta_name, " * ", covariate_column)) %>%
+      pull(expr)
+  }
+
+  cl_expr <- paste(c("tcl", "eta.cl", cl_cov_terms), collapse = " + ")
+  vc_expr <- paste(c("tvc", "eta.vc", vc_cov_terms), collapse = " + ")
+
+  ini_lines <- c(
+    "tcl <- selected_tcl",
+    "tvc <- selected_tvc",
+    "tq  <- selected_tq",
+    "tvp <- selected_tvp",
+    "eta.cl ~ selected_eta_cl_var",
+    "eta.vc ~ selected_eta_vc_var",
+    "prop.sd <- selected_prop_sd",
+    theta_lines
+  )
+
+  model_lines <- c(
+    paste0("CL <- exp(", cl_expr, ")"),
+    paste0("Vc <- exp(", vc_expr, ")"),
+    "Q  <- exp(tq)",
+    "Vp <- exp(tvp)",
+    "k10 <- CL / Vc",
+    "k12 <- Q  / Vc",
+    "k21 <- Q  / Vp",
+    "d/dt(centr) = -k10 * centr - k12 * centr + k21 * peri",
+    "d/dt(peri)  =  k12 * centr - k21 * peri",
+    "cp = centr / Vc",
+    "cp ~ prop(prop.sd)"
+  )
+
+  model_text <- paste0(
+    "function() {\n",
+    "  ini({\n",
+    paste0("    ", ini_lines, collapse = "\n"),
+    "\n  })\n",
+    "  model({\n",
+    paste0("    ", model_lines, collapse = "\n"),
+    "\n  })\n",
+    "}"
+  )
+
+  eval(parse(text = model_text))
+}
+
+fit_covariate_model <- function(terms_tbl, model_label) {
+  model_fun <- build_iv_bolus_2cmt_covariate_model(terms_tbl)
+
+  cat("\n============================================================\n")
+  cat("IV BOLUS 2CMT SCM FIT\n")
+  cat("Model label:", model_label, "\n")
+  cat("Number of covariate terms:", nrow(terms_tbl), "\n")
+  cat("Started:", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n")
+  cat("============================================================\n")
+
+  start_time <- Sys.time()
+
+  fit <- tryCatch(
+    {
+      nlmixr2(
+        model_fun,
+        data = pk_data,
+        est = "focei",
+        control = focei_control
+      )
+    },
+    error = function(e) {
+      structure(
+        list(error = conditionMessage(e)),
+        class = "failed_fit"
+      )
+    }
+  )
+
+  finish_time <- Sys.time()
+  runtime_min <- as.numeric(difftime(finish_time, start_time, units = "mins"))
+
+  fit_file <- file.path(fits_dir, paste0(make_file_safe(model_label), ".rds"))
+  saveRDS(fit, fit_file)
+
+  list(
+    fit = fit,
+    fit_file = fit_file,
+    runtime_min = runtime_min
+  )
+}
+
+summarize_candidate_fit <- function(fit_result, candidate_row, reference_objf, reference_aic, step_number, model_label) {
+  fit <- fit_result$fit
+  theta_value <- get_theta_from_fit(fit, candidate_row$theta_name)
+  relative_effect <- summarize_relative_effect(theta_value, candidate_row$covariate_column, candidate_row$covariate_type)
+  fixed_params <- extract_fixed_parameters(fit)
+
+  objf <- safe_fit_stat(fit, "objf")
+  aic <- safe_fit_stat(fit, "aic")
+  bic <- safe_fit_stat(fit, "bic")
+  delta_objf <- reference_objf - objf
+  p_value <- ifelse(is.finite(delta_objf) && delta_objf >= 0, pchisq(delta_objf, df = 1, lower.tail = FALSE), 1)
+
+  fit_success <- !inherits(fit, "failed_fit")
+  error_message <- ifelse(inherits(fit, "failed_fit"), fit$error, NA_character_)
+
+  theta_plausible <- is.finite(theta_value) && abs(theta_value) <= params$max_abs_theta
+  effect_plausible <- is.finite(relative_effect$relative_effect_low) &&
+    is.finite(relative_effect$relative_effect_high) &&
+    relative_effect$relative_effect_low >= params$min_relative_effect &&
+    relative_effect$relative_effect_high <= params$max_relative_effect
+  objf_valid <- is.finite(objf)
+  aic_sanity_check <- is.finite(aic) && is.finite(reference_aic) && aic <= reference_aic
+
+  validity_notes <- c()
+
+  if (!fit_success) validity_notes <- c(validity_notes, "fit_failed")
+  if (!objf_valid) validity_notes <- c(validity_notes, "nonfinite_OBJF")
+  if (!is.finite(theta_value)) validity_notes <- c(validity_notes, "nonfinite_theta")
+  if (is.finite(theta_value) && !theta_plausible) validity_notes <- c(validity_notes, "theta_outside_plausibility_limit")
+  if (!effect_plausible) validity_notes <- c(validity_notes, "relative_effect_outside_plausibility_limit")
+  if (!aic_sanity_check) validity_notes <- c(validity_notes, "AIC_not_improved_vs_reference")
+
+  fit_valid <- fit_success && objf_valid && theta_plausible && effect_plausible
+
+  eligible_forward <- fit_valid &&
+    is.finite(delta_objf) &&
+    delta_objf >= params$forward_delta_objf &&
+    p_value < params$forward_alpha &&
+    aic_sanity_check
+
+  tibble(
+    step_number = step_number,
+    model_label = model_label,
+    candidate_id = candidate_row$candidate_id,
+    parameter = candidate_row$parameter,
+    covariate = candidate_row$covariate,
+    covariate_type = candidate_row$covariate_type,
+    theta_name = candidate_row$theta_name,
+    theta_estimate = theta_value,
+    relative_effect_low = relative_effect$relative_effect_low,
+    relative_effect_high = relative_effect$relative_effect_high,
+    fit_success = fit_success,
+    fit_valid = fit_valid,
+    fit_validity_notes = ifelse(length(validity_notes) == 0, "valid", paste(validity_notes, collapse = "; ")),
+    error_message = error_message,
+    reference_OBJF = reference_objf,
+    OBJF = objf,
+    delta_objf_corrected = delta_objf,
+    p_value = p_value,
+    reference_AIC = reference_aic,
+    AIC = aic,
+    BIC = bic,
+    AIC_sanity_check = aic_sanity_check,
+    eligible_forward = eligible_forward,
+    runtime_min = fit_result$runtime_min,
+    fit_file = fit_result$fit_file
+  ) %>%
+    bind_cols(fixed_params)
+}
+```
+
+# Forward inclusion
+
+```{r forward-inclusion, message=FALSE, warning=FALSE}
+current_terms <- candidate_plan[0, ]
+remaining_candidates <- candidate_plan
+current_objf <- base_reference$base_OBJF[1]
+current_aic <- base_reference$base_AIC[1]
+current_fit_file <- selected_fit_file
+
+forward_results_list <- list()
+forward_selected_list <- list()
+
+if (!is.finite(current_objf)) {
+  stop("Base model objective function is not finite. Cannot perform SCM.")
+}
+
+for (step in seq_len(params$max_forward_steps)) {
+  if (nrow(remaining_candidates) == 0) {
+    break
+  }
+
+  cat("\nFORWARD STEP", step, "\n")
+
+  step_results <- vector("list", nrow(remaining_candidates))
+
+  for (i in seq_len(nrow(remaining_candidates))) {
+    candidate_row <- remaining_candidates[i, ]
+    terms_to_fit <- bind_rows(current_terms, candidate_row)
+    model_label <- paste0("forward_step_", step, "_", candidate_row$candidate_id)
+
+    fit_result <- fit_covariate_model(
+      terms_tbl = terms_to_fit,
+      model_label = model_label
+    )
+
+    step_results[[i]] <- summarize_candidate_fit(
+      fit_result = fit_result,
+      candidate_row = candidate_row,
+      reference_objf = current_objf,
+      reference_aic = current_aic,
+      step_number = step,
+      model_label = model_label
+    )
+  }
+
+  step_results_tbl <- bind_rows(step_results) %>%
+    arrange(desc(eligible_forward), desc(delta_objf_corrected), p_value)
+
+  forward_results_list[[step]] <- step_results_tbl
+
+  write_csv(
+    step_results_tbl,
+    file.path(tables_dir, paste0("iv_bolus_2cmt_scm_forward_step_", step, "_results.csv"))
+  )
+
+  eligible_terms <- step_results_tbl %>%
+    filter(eligible_forward) %>%
+    arrange(desc(delta_objf_corrected), p_value, AIC)
+
+  if (nrow(eligible_terms) == 0) {
+    cat("No eligible forward inclusion term identified at step", step, "\n")
+    break
+  }
+
+  selected_step_term <- eligible_terms %>% slice(1)
+  selected_candidate <- remaining_candidates %>%
+    filter(candidate_id == selected_step_term$candidate_id[1]) %>%
+    slice(1)
+
+  current_terms <- bind_rows(current_terms, selected_candidate)
+  current_objf <- selected_step_term$OBJF[1]
+  current_aic <- selected_step_term$AIC[1]
+  current_fit_file <- selected_step_term$fit_file[1]
+
+  forward_selected_list[[step]] <- selected_step_term %>%
+    mutate(selection_step = step)
+
+  remaining_candidates <- remaining_candidates %>%
+    filter(candidate_id != selected_step_term$candidate_id[1])
+
+  cat("Selected forward term:", selected_step_term$candidate_id[1], "\n")
+}
+
+forward_results <- bind_rows(forward_results_list)
+forward_selected_terms <- bind_rows(forward_selected_list)
+
+if (nrow(forward_results) == 0) {
+  forward_results <- tibble()
+}
+
+if (nrow(forward_selected_terms) == 0) {
+  forward_selected_terms <- tibble()
+}
+
+write_csv(
+  forward_results,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_forward_inclusion_results.csv")
+)
+
+write_csv(
+  forward_selected_terms,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_forward_selected_terms.csv")
+)
+
+if (nrow(forward_results) > 0) {
+  ranked_valid_covariates <- forward_results %>%
+    filter(fit_success, fit_valid, is.finite(delta_objf_corrected)) %>%
+    arrange(desc(delta_objf_corrected), p_value)
+
+  invalid_or_failed_candidates <- forward_results %>%
+    filter(!fit_success | !fit_valid) %>%
+    arrange(candidate_id)
+} else {
+  ranked_valid_covariates <- tibble()
+  invalid_or_failed_candidates <- tibble()
+}
+
+write_csv(
+  ranked_valid_covariates,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_ranked_valid_covariates.csv")
+)
+
+write_csv(
+  invalid_or_failed_candidates,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_invalid_or_failed_candidates.csv")
+)
+
+kable(
+  forward_results %>%
+    select(step_number, candidate_id, fit_success, fit_valid, delta_objf_corrected, p_value, AIC_sanity_check, eligible_forward, theta_estimate, relative_effect_low, relative_effect_high),
+  digits = 4,
+  caption = "SCM Forward Inclusion Results"
+)
+
+if (nrow(forward_selected_terms) > 0) {
+  kable(forward_selected_terms, digits = 4, caption = "Selected Forward Inclusion Terms")
+} else {
+  cat("No covariate terms met forward inclusion criteria.\n")
+}
+```
+
+# Backward elimination
+
+```{r backward-elimination, message=FALSE, warning=FALSE}
+backward_results <- tibble()
+final_terms <- current_terms
+final_fit_file <- current_fit_file
+final_objf <- current_objf
+final_aic <- current_aic
+
+if (nrow(current_terms) > 0) {
+  full_terms <- current_terms
+  full_objf <- current_objf
+  full_aic <- current_aic
+
+  backward_results_list <- vector("list", nrow(full_terms))
+
+  for (i in seq_len(nrow(full_terms))) {
+    term_to_test <- full_terms[i, ]
+    reduced_terms <- full_terms %>%
+      filter(candidate_id != term_to_test$candidate_id[1])
+
+    model_label <- paste0("backward_remove_", term_to_test$candidate_id[1])
+
+    fit_result <- fit_covariate_model(
+      terms_tbl = reduced_terms,
+      model_label = model_label
+    )
+
+    reduced_objf <- safe_fit_stat(fit_result$fit, "objf")
+    reduced_aic <- safe_fit_stat(fit_result$fit, "aic")
+    reduced_bic <- safe_fit_stat(fit_result$fit, "bic")
+    delta_objf_removal <- reduced_objf - full_objf
+    p_value_removal <- ifelse(
+      is.finite(delta_objf_removal) && delta_objf_removal >= 0,
+      pchisq(delta_objf_removal, df = 1, lower.tail = FALSE),
+      1
+    )
+
+    retained_by_backward <- is.finite(delta_objf_removal) &&
+      delta_objf_removal >= params$backward_delta_objf &&
+      p_value_removal < params$backward_alpha
+
+    backward_results_list[[i]] <- tibble(
+      candidate_id = term_to_test$candidate_id[1],
+      parameter = term_to_test$parameter[1],
+      covariate = term_to_test$covariate[1],
+      full_model_OBJF = full_objf,
+      reduced_model_OBJF = reduced_objf,
+      delta_objf_removal = delta_objf_removal,
+      p_value_removal = p_value_removal,
+      full_model_AIC = full_aic,
+      reduced_model_AIC = reduced_aic,
+      reduced_model_BIC = reduced_bic,
+      retained_by_backward = retained_by_backward,
+      reduced_fit_file = fit_result$fit_file
+    )
+  }
+
+  backward_results <- bind_rows(backward_results_list)
+
+  final_terms <- full_terms %>%
+    semi_join(
+      backward_results %>% filter(retained_by_backward),
+      by = "candidate_id"
+    )
+
+  if (nrow(final_terms) == nrow(full_terms)) {
+    final_fit_file <- current_fit_file
+    final_objf <- full_objf
+    final_aic <- full_aic
+  } else if (nrow(final_terms) == 0) {
+    final_fit_file <- selected_fit_file
+    final_objf <- base_reference$base_OBJF[1]
+    final_aic <- base_reference$base_AIC[1]
+  } else {
+    final_fit_result <- fit_covariate_model(
+      terms_tbl = final_terms,
+      model_label = "final_iv_bolus_2cmt_scm_model"
+    )
+    final_fit_file <- final_fit_result$fit_file
+    final_objf <- safe_fit_stat(final_fit_result$fit, "objf")
+    final_aic <- safe_fit_stat(final_fit_result$fit, "aic")
+  }
+} else {
+  cat("No forward covariate terms were selected; backward elimination not performed.\n")
+}
+
+write_csv(
+  backward_results,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_backward_elimination_results.csv")
+)
+
+write_csv(
+  final_terms,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_final_model_terms.csv")
+)
+
+if (nrow(backward_results) > 0) {
+  kable(backward_results, digits = 4, caption = "SCM Backward Elimination Results")
+}
+
+if (nrow(final_terms) > 0) {
+  kable(final_terms, caption = "Final Retained SCM Terms")
+} else {
+  cat("No covariates retained in the final SCM model.\n")
+}
+```
+
+# SCM diagnostic plots
+
+```{r scm-diagnostic-plots, message=FALSE, warning=FALSE, fig.width=8, fig.height=5}
+if (nrow(forward_results) > 0) {
+  plot_data <- forward_results %>%
+    filter(fit_success, is.finite(delta_objf_corrected)) %>%
+    mutate(candidate_id = fct_reorder(candidate_id, delta_objf_corrected))
+
+  if (nrow(plot_data) > 0) {
+    p_delta <- ggplot(plot_data, aes(x = candidate_id, y = delta_objf_corrected)) +
+      geom_col() +
+      geom_hline(yintercept = params$forward_delta_objf, linetype = "dashed") +
+      coord_flip() +
+      labs(
+        title = "IV Bolus 2CMT SCM: Objective Function Improvement",
+        subtitle = "Dashed line = forward inclusion threshold",
+        x = "Candidate covariate term",
+        y = "Corrected delta OBJF"
+      ) +
+      theme_bw()
+
+    ggsave(
+      file.path(figures_dir, "iv_bolus_2cmt_scm_delta_objf.png"),
+      p_delta,
+      width = 8,
+      height = 5,
+      dpi = 300
+    )
+
+    print(p_delta)
+  }
+
+  theta_plot_data <- forward_results %>%
+    filter(fit_success, is.finite(theta_estimate)) %>%
+    mutate(candidate_id = fct_reorder(candidate_id, theta_estimate))
+
+  if (nrow(theta_plot_data) > 0) {
+    p_theta <- ggplot(theta_plot_data, aes(x = candidate_id, y = theta_estimate)) +
+      geom_col() +
+      geom_hline(yintercept = 0, linetype = "dashed") +
+      coord_flip() +
+      labs(
+        title = "IV Bolus 2CMT SCM: Covariate Theta Estimates",
+        x = "Candidate covariate term",
+        y = "Theta estimate"
+      ) +
+      theme_bw()
+
+    ggsave(
+      file.path(figures_dir, "iv_bolus_2cmt_scm_theta_estimates.png"),
+      p_theta,
+      width = 8,
+      height = 5,
+      dpi = 300
+    )
+
+    print(p_theta)
+  }
+}
+```
+
+# Final SCM interpretation
+
+```{r final-interpretation}
+n_forward_candidates <- if (nrow(forward_results) > 0) {
+  sum(forward_results$eligible_forward, na.rm = TRUE)
+} else {
+  0
+}
+
+n_successful_fits <- if (nrow(forward_results) > 0) {
+  sum(forward_results$fit_success, na.rm = TRUE)
+} else {
+  0
+}
+
+n_valid_fits <- if (nrow(forward_results) > 0) {
+  sum(forward_results$fit_valid, na.rm = TRUE)
+} else {
+  0
+}
+
+final_scm_status <- if (nrow(final_terms) == 0) {
+  "No covariates retained; selected IV bolus base model remains the final model."
+} else {
+  paste0(
+    "Covariates retained: ",
+    paste(final_terms$candidate_id, collapse = ", ")
+  )
+}
+
+scm_final_interpretation <- tibble(
+  diagnostic_item = c(
+    "Candidate parameter-covariate terms planned",
+    "Forward candidate fits completed successfully",
+    "Valid forward candidate fits",
+    "Forward inclusion candidates meeting all criteria",
+    "Terms selected after forward inclusion",
+    "Terms retained after backward elimination",
+    "Final SCM status",
+    "Recommended next step"
+  ),
+  value = c(
+    as.character(nrow(candidate_plan)),
+    as.character(n_successful_fits),
+    as.character(n_valid_fits),
+    as.character(n_forward_candidates),
+    as.character(nrow(current_terms)),
+    as.character(nrow(final_terms)),
+    final_scm_status,
+    "Proceed to final model qualification."
+  )
+)
+
+write_csv(
+  scm_final_interpretation,
+  file.path(tables_dir, "iv_bolus_2cmt_scm_final_interpretation.csv")
+)
+
+kable(scm_final_interpretation, caption = "Final IV Bolus 2CMT SCM Interpretation")
+```
+
+# Output files
+
+This workflow creates SCM outputs in:
+
+```text
+Model_Validation/IV_Bolus_2CMT/06_SCM/Results/
+```
+
+Main tables:
+
+```text
+Results/Tables/iv_bolus_2cmt_scm_settings.csv
+Results/Tables/iv_bolus_2cmt_scm_base_model_reference.csv
+Results/Tables/iv_bolus_2cmt_scm_dataset_check.csv
+Results/Tables/iv_bolus_2cmt_scm_covariate_reference_values.csv
+Results/Tables/iv_bolus_2cmt_scm_candidate_plan.csv
+Results/Tables/iv_bolus_2cmt_scm_forward_inclusion_results.csv
+Results/Tables/iv_bolus_2cmt_scm_forward_selected_terms.csv
+Results/Tables/iv_bolus_2cmt_scm_ranked_valid_covariates.csv
+Results/Tables/iv_bolus_2cmt_scm_invalid_or_failed_candidates.csv
+Results/Tables/iv_bolus_2cmt_scm_backward_elimination_results.csv
+Results/Tables/iv_bolus_2cmt_scm_final_model_terms.csv
+Results/Tables/iv_bolus_2cmt_scm_final_interpretation.csv
+```
+
+Main figures:
+
+```text
+Results/Figures/iv_bolus_2cmt_scm_delta_objf.png
+Results/Figures/iv_bolus_2cmt_scm_theta_estimates.png
+```
+
+Main fit files:
+
+```text
+Results/Fits/*.rds
+```
+
+Large individual SCM fit objects may be kept untracked unless intentionally archived.
+
+# Session info
+
+```{r session-info}
+sessionInfo()
+```

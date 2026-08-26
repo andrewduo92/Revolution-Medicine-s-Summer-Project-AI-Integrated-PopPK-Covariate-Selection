@@ -1,0 +1,6 @@
+"artifact","path"
+"candidate_plan","/home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK validation workflow/projects/classic_validation_reference/classical_poppk/02_IIV_RUV_FOCEI/run_20260819_232812/Tables/stage02_candidate_plan.csv"
+"candidate_comparison","/home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK validation workflow/projects/classic_validation_reference/classical_poppk/02_IIV_RUV_FOCEI/run_20260819_232812/Tables/stage02_candidate_comparison.csv"
+"selected_model","/home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK validation workflow/projects/classic_validation_reference/classical_poppk/02_IIV_RUV_FOCEI/run_20260819_232812/Tables/stage02_selected_model.csv"
+"selected_fit","/home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK validation workflow/projects/classic_validation_reference/classical_poppk/02_IIV_RUV_FOCEI/run_20260819_232812/Fits/stage02_selected_fit.rds"
+"model_spec","/home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK validation workflow/projects/classic_validation_reference/classical_poppk/02_IIV_RUV_FOCEI/run_20260819_232812/Models/stage02_model_spec.yml"

@@ -1,0 +1,11 @@
+test_id,label,parameter,covariate,priority
+WT_on_CL,WT on CL,CL,WT,Core
+CRCL_on_CL,CRCL on CL,CL,CRCL,Core
+ALB_on_CL,ALB on CL,CL,ALB,Core
+AGE_on_CL,AGE on CL,CL,AGE,Core
+SEX_on_CL,SEX on CL,CL,SEX_MALE,Core
+ECOG_on_CL,ECOG on CL,CL,ECOG1,Core
+WT_on_Vc,WT on Vc,Vc,WT,Core
+SEX_on_Vc,SEX on Vc,Vc,SEX_MALE,Core
+WT_on_Vp,WT on Vp,Vp,WT,Core
+HGB_on_CL,HGB on CL,CL,HGB,Exploratory

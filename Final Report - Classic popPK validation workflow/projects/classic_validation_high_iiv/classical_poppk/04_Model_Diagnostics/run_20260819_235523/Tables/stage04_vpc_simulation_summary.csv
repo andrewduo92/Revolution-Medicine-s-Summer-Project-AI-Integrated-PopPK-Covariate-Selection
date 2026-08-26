@@ -1,0 +1,2 @@
+"n_sim_replicates","n_subjects_per_replicate","n_rows","min_time","max_time","min_DV_SIM","max_DV_SIM","time_grouping"
+200,100,140000,0.5,24,0.00146655875309936,5.48902652379372,"exact"

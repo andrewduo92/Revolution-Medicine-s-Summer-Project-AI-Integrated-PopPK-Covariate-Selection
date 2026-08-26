@@ -1,0 +1,16 @@
+item,value
+model,Oral_2CMT
+stage,08_Classical_NPDE
+run_timestamp,2026-08-17 13:56:19 PDT
+n_simulations,200
+seed,20260817
+decorrelation,cholesky
+ties_primary,FALSE
+ties_sensitivity,TRUE
+R_version,R version 4.5.1 (2025-06-13)
+nlmixr2_version,5.0.0
+nlmixr2est_version,6.0.1
+rxode2_version,5.1.2
+npde_version,3.5
+source_event_data,../07_Final_Model_Qualification/Results/oral_2cmt_qualified_final_event_data_full_covariates.csv
+qualified_fit_path,../07_Final_Model_Qualification/Results/Fits/oral_2cmt_qualified_final_fit.rds

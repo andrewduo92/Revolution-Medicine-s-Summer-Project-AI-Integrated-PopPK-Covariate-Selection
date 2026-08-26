@@ -1,0 +1,21 @@
+stage: 02 IIV / RUV / FOCEI
+project: classic_validation_reference
+dataset: poppk_dataset_clinical.csv
+model_setup: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK validation
+  workflow/projects/classic_validation_reference/model_setup/model_setup_20260819_232755/model_setup.yml
+structural_model: Oral 2CMT first-order absorption
+estimator: FOCEI
+selected_iiv_candidates:
+- CL_Vc
+- CL_Vc_Q_Vp
+- CL_Vc_Q_Vp_KA
+selected_ruv_candidates:
+- proportional
+- additive
+- combined
+initial_eta_sd: 0.2
+initial_eta_variance: 0.04
+initial_prop_sd: 0.15
+initial_add_sd: 0.1
+selection_rule: Lowest BIC among valid FOCEI candidates
+selected_candidate: FOCEi__proportional__CL_Vc

@@ -1,0 +1,14 @@
+item,result
+stage_status,COMPLETE
+model,Oral_2CMT
+qualified_model_source,../07_Final_Model_Qualification/Results/Fits/oral_2cmt_qualified_final_fit.rds
+n_simulations,200
+primary_ties_handling,FALSE
+sensitivity_ties_handling,TRUE
+decorrelation,cholesky
+n_observations,700
+n_subjects,100
+n_npde_primary,700
+n_diagnostic_flags,0
+overall_classical_npde_status,PASS
+recommended_downstream_action,Proceed to classical-vs-AI comparison/reporting integration.

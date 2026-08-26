@@ -1,0 +1,3 @@
+ROUTE,FILE,N_ROWS,N_SUBJECTS,MIN_TIME,MAX_TIME,MIN_DV,MAX_DV
+ORAL,/home/aduong/AI-integrated-PopPK-model/Synthetic_Cohort/Upd_Scaled_Syn_Cohort_2_Cmpt_oral/updated_sim_data.csv,700,100,0.5,24.0,0.058033150962897,5.0965461385993
+IV,/home/aduong/AI-integrated-PopPK-model/Synthetic_Cohort/Updated_Scaled_Syn_Cohort_2_Cmpt_IV_Bolus/updated_sim_data.csv,700,100,0.5,24.0,0.0548366167041689,7.92864788760665

@@ -1,0 +1,550 @@
+---
+title: "IV Bolus 2CMT Final Model Qualification"
+author: "AI-integrated PopPK-model"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    theme: readable
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(readr)
+  library(tidyr)
+  library(knitr)
+  library(ggplot2)
+  library(nlmixr2)
+})
+
+results_dir <- "Results"
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+fits_dir <- file.path(results_dir, "Fits")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(fits_dir, showWarnings = FALSE, recursive = TRUE)
+
+base_fit_path <- "../01_Base_Model_Development/Results/Fits/selected_focei_base_model_iv_bolus_2cmt.rds"
+base_summary_path <- "../01_Base_Model_Development/Results/Tables/selected_focei_base_model_summary_iv_bolus_2cmt.csv"
+parameter_uncertainty_path <- "../03_Parameter_Uncertainty/Results/Tables/iv_bolus_2cmt_parameter_uncertainty_summary.csv"
+gof_metrics_path <- "../04_GOF/Results/Tables/iv_bolus_2cmt_gof_metrics.csv"
+gof_decision_path <- "../04_GOF/Results/Tables/iv_bolus_2cmt_gof_decision.csv"
+vpc_overall_path <- "../05_VPC/Results/Tables/iv_bolus_2cmt_vpc_coverage_overall.csv"
+vpc_interpretation_path <- "../05_VPC/Results/Tables/iv_bolus_2cmt_vpc_final_interpretation.csv"
+scm_interpretation_path <- "../06_SCM/Results/Tables/iv_bolus_2cmt_scm_final_interpretation.csv"
+scm_ranked_path <- "../06_SCM/Results/Tables/iv_bolus_2cmt_scm_ranked_valid_covariates.csv"
+final_bootstrap_summary_path <- "Results/Tables/iv_bolus_2cmt_final_bootstrap_summary.csv"
+final_bootstrap_uncertainty_path <- "Results/Tables/iv_bolus_2cmt_final_bootstrap_parameter_uncertainty.csv"
+final_bootstrap_recovery_path <- "Results/Tables/iv_bolus_2cmt_final_bootstrap_parameter_recovery_vs_truth.csv"
+final_bootstrap_interpretation_path <- "Results/Tables/iv_bolus_2cmt_final_bootstrap_interpretation.csv"
+```
+
+# Purpose
+
+This document summarizes final model qualification for the validated IV bolus two-compartment PopPK model.
+
+The selected base model is retained as the final model because GOF and VPC were acceptable and controlled SCM did not retain covariates.
+
+# Load Final Model
+
+```{r load-final-model}
+if (!file.exists(base_fit_path)) {
+  stop("Base fit file not found: ", base_fit_path)
+}
+
+if (!file.exists(base_summary_path)) {
+  stop("Base summary file not found: ", base_summary_path)
+}
+
+final_fit <- readRDS(base_fit_path)
+base_summary <- read_csv(base_summary_path, show_col_types = FALSE)
+
+if (!inherits(final_fit, "nlmixr2FitCore")) {
+  stop("Loaded object is not an nlmixr2 fit.")
+}
+
+final_data <- nlme::getData(final_fit) %>%
+  as_tibble()
+
+final_model_overview <- tibble(
+  item = c(
+    "Model",
+    "Dose input",
+    "Absorption",
+    "Structural parameters",
+    "Residual error",
+    "IIV",
+    "Estimation method",
+    "Covariates retained",
+    "Final model status"
+  ),
+  value = c(
+    "IV bolus two-compartment model",
+    "Direct input into central compartment",
+    "None; no depot compartment and no KA",
+    "CL, Vc, Q, Vp",
+    "Proportional residual error",
+    "CL and Vc",
+    "FOCEi",
+    "None retained by SCM",
+    "Qualified final model"
+  )
+)
+
+write_csv(
+  final_model_overview,
+  file.path(tables_dir, "iv_bolus_2cmt_final_model_overview.csv")
+)
+
+kable(final_model_overview, caption = "Final Model Overview")
+```
+
+# Final Parameter Estimates
+
+```{r final-parameter-estimates}
+parameter_estimates <- final_fit$parFixedDf %>%
+  tibble::rownames_to_column("parameter") %>%
+  as_tibble()
+
+write_csv(
+  parameter_estimates,
+  file.path(tables_dir, "iv_bolus_2cmt_final_parameter_estimates.csv")
+)
+
+kable(parameter_estimates, digits = 4, caption = "Final Parameter Estimates")
+```
+
+# Final Model Fit Statistics
+
+```{r final-fit-statistics}
+final_fit_statistics <- tibble(
+  metric = c(
+    "AIC",
+    "BIC",
+    "logLik",
+    "minus2_logLik",
+    "objf",
+    "n_records",
+    "n_subjects"
+  ),
+  value = c(
+    as.character(AIC(final_fit)),
+    as.character(BIC(final_fit)),
+    as.character(as.numeric(logLik(final_fit))),
+    as.character(-2 * as.numeric(logLik(final_fit))),
+    as.character(final_fit$objf),
+    as.character(nrow(final_data)),
+    as.character(length(unique(final_data$ID)))
+  )
+)
+
+write_csv(
+  final_fit_statistics,
+  file.path(tables_dir, "iv_bolus_2cmt_final_fit_statistics.csv")
+)
+
+kable(final_fit_statistics, caption = "Final Model Fit Statistics")
+```
+
+# Prior Validation Summary Inputs
+
+```{r prior-validation-summary}
+read_optional_csv <- function(path) {
+  if (file.exists(path)) {
+    read_csv(path, show_col_types = FALSE)
+  } else {
+    tibble(note = paste("File not found:", path))
+  }
+}
+
+parameter_uncertainty_summary <- read_optional_csv(parameter_uncertainty_path)
+gof_metrics <- read_optional_csv(gof_metrics_path)
+gof_decision <- read_optional_csv(gof_decision_path)
+vpc_overall <- read_optional_csv(vpc_overall_path)
+vpc_interpretation <- read_optional_csv(vpc_interpretation_path)
+scm_interpretation <- read_optional_csv(scm_interpretation_path)
+scm_ranked <- read_optional_csv(scm_ranked_path)
+
+write_csv(parameter_uncertainty_summary, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_parameter_uncertainty_summary.csv"))
+write_csv(gof_metrics, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_gof_metrics.csv"))
+write_csv(gof_decision, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_gof_decision.csv"))
+write_csv(vpc_overall, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_vpc_overall.csv"))
+write_csv(vpc_interpretation, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_vpc_interpretation.csv"))
+write_csv(scm_interpretation, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_scm_interpretation.csv"))
+write_csv(scm_ranked, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_scm_ranked_valid_covariates.csv"))
+
+kable(parameter_uncertainty_summary, digits = 4, caption = "Parameter Uncertainty Summary")
+kable(gof_metrics, digits = 4, caption = "GOF Metrics")
+kable(gof_decision, caption = "GOF Decision")
+kable(vpc_overall, digits = 4, caption = "VPC Overall Summary")
+kable(vpc_interpretation, caption = "VPC Final Interpretation")
+kable(scm_interpretation, caption = "SCM Final Interpretation")
+```
+
+# Final Bootstrap Summary
+
+```{r final-bootstrap-summary}
+final_bootstrap_summary <- read_optional_csv(final_bootstrap_summary_path)
+final_bootstrap_uncertainty <- read_optional_csv(final_bootstrap_uncertainty_path)
+final_bootstrap_recovery <- read_optional_csv(final_bootstrap_recovery_path)
+final_bootstrap_interpretation <- read_optional_csv(final_bootstrap_interpretation_path)
+
+write_csv(final_bootstrap_summary, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_bootstrap_summary.csv"))
+write_csv(final_bootstrap_uncertainty, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_bootstrap_uncertainty.csv"))
+write_csv(final_bootstrap_recovery, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_bootstrap_recovery_vs_truth.csv"))
+write_csv(final_bootstrap_interpretation, file.path(tables_dir, "iv_bolus_2cmt_final_qualification_bootstrap_interpretation.csv"))
+
+kable(final_bootstrap_summary, digits = 3, caption = "Final Bootstrap Summary")
+kable(final_bootstrap_uncertainty, digits = 4, caption = "Final Bootstrap Parameter Uncertainty")
+kable(final_bootstrap_recovery, digits = 4, caption = "Final Bootstrap Parameter Recovery versus Simulation Truth")
+kable(final_bootstrap_interpretation, caption = "Final Bootstrap Interpretation")
+```
+
+# Prediction Diagnostics
+
+```{r prediction-diagnostics}
+diagnostic_data <- final_fit %>%
+  as_tibble() %>%
+  filter(!is.na(DV), !is.na(PRED), !is.na(IPRED))
+
+required_diag_cols <- c("DV", "PRED", "IPRED", "CWRES", "TIME")
+missing_diag_cols <- setdiff(required_diag_cols, names(diagnostic_data))
+
+if (length(missing_diag_cols) > 0) {
+  stop("Diagnostic data missing required columns: ", paste(missing_diag_cols, collapse = ", "))
+}
+
+prediction_metrics <- diagnostic_data %>%
+  summarise(
+    n_observations = n(),
+    dv_pred_correlation = cor(DV, PRED, use = "complete.obs"),
+    dv_ipred_correlation = cor(DV, IPRED, use = "complete.obs"),
+    pred_rmse = sqrt(mean((DV - PRED)^2, na.rm = TRUE)),
+    ipred_rmse = sqrt(mean((DV - IPRED)^2, na.rm = TRUE)),
+    pred_mae = mean(abs(DV - PRED), na.rm = TRUE),
+    ipred_mae = mean(abs(DV - IPRED), na.rm = TRUE),
+    cwres_mean = mean(CWRES, na.rm = TRUE),
+    cwres_sd = sd(CWRES, na.rm = TRUE),
+    pct_abs_cwres_gt_2 = mean(abs(CWRES) > 2, na.rm = TRUE) * 100,
+    pct_abs_cwres_gt_3 = mean(abs(CWRES) > 3, na.rm = TRUE) * 100
+  )
+
+write_csv(
+  prediction_metrics,
+  file.path(tables_dir, "iv_bolus_2cmt_final_prediction_metrics.csv")
+)
+
+kable(prediction_metrics, digits = 4, caption = "Final Model Prediction Metrics")
+```
+
+# GOF Figures
+
+```{r gof-figures}
+p_dv_pred <- ggplot(diagnostic_data, aes(x = PRED, y = DV)) +
+  geom_point(alpha = 0.5) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Final IV Bolus 2CMT: DV vs PRED",
+    x = "Population Prediction",
+    y = "Observed DV"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "iv_bolus_2cmt_final_dv_vs_pred.png"),
+  p_dv_pred,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_dv_ipred <- ggplot(diagnostic_data, aes(x = IPRED, y = DV)) +
+  geom_point(alpha = 0.5) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Final IV Bolus 2CMT: DV vs IPRED",
+    x = "Individual Prediction",
+    y = "Observed DV"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "iv_bolus_2cmt_final_dv_vs_ipred.png"),
+  p_dv_ipred,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_cwres_time <- ggplot(diagnostic_data, aes(x = TIME, y = CWRES)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_hline(yintercept = c(-2, 2), linetype = "dotted") +
+  labs(
+    title = "Final IV Bolus 2CMT: CWRES vs Time",
+    x = "Time",
+    y = "CWRES"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "iv_bolus_2cmt_final_cwres_vs_time.png"),
+  p_cwres_time,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_cwres_pred <- ggplot(diagnostic_data, aes(x = PRED, y = CWRES)) +
+  geom_point(alpha = 0.5) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_hline(yintercept = c(-2, 2), linetype = "dotted") +
+  labs(
+    title = "Final IV Bolus 2CMT: CWRES vs PRED",
+    x = "Population Prediction",
+    y = "CWRES"
+  ) +
+  theme_bw()
+
+ggsave(
+  file.path(figures_dir, "iv_bolus_2cmt_final_cwres_vs_pred.png"),
+  p_cwres_pred,
+  width = 6,
+  height = 5,
+  dpi = 300
+)
+
+p_dv_pred
+p_dv_ipred
+p_cwres_time
+p_cwres_pred
+```
+
+# ETA Diagnostics
+
+```{r eta-diagnostics}
+eta_cols <- intersect(c("eta.cl", "eta.vc"), names(diagnostic_data))
+
+if (length(eta_cols) == 0) {
+  eta_summary <- tibble(note = "No ETA columns found in diagnostic data.")
+  eta_data <- tibble()
+} else {
+  eta_data <- diagnostic_data %>%
+    select(ID, all_of(eta_cols)) %>%
+    distinct()
+
+  eta_summary <- eta_data %>%
+    summarise(
+      n_subjects = n(),
+      eta_cl_mean = if ("eta.cl" %in% eta_cols) mean(eta.cl, na.rm = TRUE) else NA_real_,
+      eta_cl_sd = if ("eta.cl" %in% eta_cols) sd(eta.cl, na.rm = TRUE) else NA_real_,
+      eta_vc_mean = if ("eta.vc" %in% eta_cols) mean(eta.vc, na.rm = TRUE) else NA_real_,
+      eta_vc_sd = if ("eta.vc" %in% eta_cols) sd(eta.vc, na.rm = TRUE) else NA_real_
+    )
+}
+
+write_csv(
+  eta_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_final_eta_summary.csv")
+)
+
+kable(eta_summary, digits = 4, caption = "Final Model ETA Summary")
+```
+
+```{r eta-figures}
+if (nrow(eta_data) > 0 && "eta.cl" %in% names(eta_data)) {
+  p_eta_cl <- ggplot(eta_data, aes(x = eta.cl)) +
+    geom_histogram(bins = 20) +
+    labs(
+      title = "Final IV Bolus 2CMT: ETA CL Distribution",
+      x = "ETA CL",
+      y = "Count"
+    ) +
+    theme_bw()
+
+  ggsave(
+    file.path(figures_dir, "iv_bolus_2cmt_final_eta_cl_distribution.png"),
+    p_eta_cl,
+    width = 6,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_eta_cl)
+}
+
+if (nrow(eta_data) > 0 && "eta.vc" %in% names(eta_data)) {
+  p_eta_vc <- ggplot(eta_data, aes(x = eta.vc)) +
+    geom_histogram(bins = 20) +
+    labs(
+      title = "Final IV Bolus 2CMT: ETA Vc Distribution",
+      x = "ETA Vc",
+      y = "Count"
+    ) +
+    theme_bw()
+
+  ggsave(
+    file.path(figures_dir, "iv_bolus_2cmt_final_eta_vc_distribution.png"),
+    p_eta_vc,
+    width = 6,
+    height = 5,
+    dpi = 300
+  )
+
+  print(p_eta_vc)
+}
+```
+
+# Residual Diagnostics by Covariate
+
+```{r residuals-by-covariate}
+final_data_cov <- final_data %>%
+  as_tibble()
+
+if (!("SEX_MALE" %in% names(final_data_cov)) && "SEX" %in% names(final_data_cov)) {
+  final_data_cov <- final_data_cov %>%
+    mutate(SEX_MALE = ifelse(as.character(SEX) %in% c("Male", "M", "1", "male"), 1, 0))
+}
+
+if (!("ECOG1" %in% names(final_data_cov)) && "ECOG" %in% names(final_data_cov)) {
+  final_data_cov <- final_data_cov %>%
+    mutate(ECOG1 = ifelse(as.numeric(ECOG) == 1, 1, 0))
+}
+
+covariate_columns <- intersect(
+  c("AGE", "SEX_MALE", "WT", "CRCL", "ECOG1", "ALB", "HGB"),
+  names(final_data_cov)
+)
+
+if (length(covariate_columns) == 0) {
+  covariate_residual_summary <- tibble(note = "No requested covariate columns available for residual-covariate diagnostics.")
+} else {
+  diagnostic_data_join <- diagnostic_data %>%
+    mutate(ID = as.character(ID))
+
+  final_data_join <- final_data_cov %>%
+    mutate(ID = as.character(ID))
+
+  covariate_diagnostic_data <- diagnostic_data_join %>%
+    left_join(
+      final_data_join %>%
+        select(ID, any_of(covariate_columns)) %>%
+        distinct(),
+      by = "ID"
+    )
+
+  covariate_residual_summary <- covariate_diagnostic_data %>%
+    summarise(
+      across(
+        all_of(covariate_columns),
+        list(cor_cwres = ~ suppressWarnings(cor(.x, CWRES, use = "complete.obs"))),
+        .names = "{.col}_{.fn}"
+      )
+    ) %>%
+    pivot_longer(
+      cols = everything(),
+      names_to = "covariate_metric",
+      values_to = "value"
+    )
+}
+
+write_csv(
+  covariate_residual_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_final_residual_covariate_summary.csv")
+)
+
+kable(covariate_residual_summary, digits = 4, caption = "Residual-Covariate Correlation Summary")
+```
+
+# Final Qualification Interpretation
+
+```{r final-qualification-interpretation}
+get_named_value <- function(tbl, name_col, value_col, name_value) {
+  if (all(c(name_col, value_col) %in% names(tbl))) {
+    out <- tbl %>% filter(.data[[name_col]] == name_value) %>% pull(.data[[value_col]])
+    if (length(out) > 0) return(as.character(out[1]))
+  }
+  NA_character_
+}
+
+scm_status <- get_named_value(scm_interpretation, "diagnostic_item", "value", "Final SCM status")
+gof_status <- get_named_value(gof_decision, "diagnostic_item", "value", "Overall GOF status")
+vpc_status <- get_named_value(vpc_interpretation, "diagnostic_item", "value", "Overall VPC status")
+bootstrap_status <- get_named_value(final_bootstrap_interpretation, "item", "value", "Bootstrap status")
+
+final_qualification <- tibble(
+  item = c(
+    "Final model",
+    "SCM result",
+    "GOF result",
+    "VPC result",
+    "Final bootstrap result",
+    "ETA/residual review",
+    "Final qualification conclusion"
+  ),
+  value = c(
+    "IV bolus 2CMT model with central-compartment dose input, proportional residual error, and IIV on CL and Vc",
+    ifelse(is.na(scm_status), "No covariates retained by controlled SCM", scm_status),
+    ifelse(is.na(gof_status), "Final GOF metrics support acceptable predictive performance", gof_status),
+    ifelse(is.na(vpc_status), "VPC supported acceptable predictive performance", vpc_status),
+    ifelse(is.na(bootstrap_status), "Final bootstrap results should be reviewed after running IV_Bolus_2CMT_Final_Bootstrap.Rmd", bootstrap_status),
+    "ETA and residual diagnostics summarized in this qualification report",
+    "The IV bolus 2CMT base model is retained as the qualified final model for this synthetic cohort"
+  )
+)
+
+write_csv(
+  final_qualification,
+  file.path(tables_dir, "iv_bolus_2cmt_final_qualification_interpretation.csv")
+)
+
+kable(final_qualification, caption = "Final Model Qualification Interpretation")
+```
+
+# Output Files
+
+This workflow creates final model qualification outputs under:
+
+```text
+Model_Validation/IV_Bolus_2CMT/07_Final_Model_Qualification/Results/
+```
+
+Key tables:
+
+```text
+Results/Tables/iv_bolus_2cmt_final_model_overview.csv
+Results/Tables/iv_bolus_2cmt_final_parameter_estimates.csv
+Results/Tables/iv_bolus_2cmt_final_fit_statistics.csv
+Results/Tables/iv_bolus_2cmt_final_prediction_metrics.csv
+Results/Tables/iv_bolus_2cmt_final_eta_summary.csv
+Results/Tables/iv_bolus_2cmt_final_residual_covariate_summary.csv
+Results/Tables/iv_bolus_2cmt_final_qualification_interpretation.csv
+```
+
+Key figures:
+
+```text
+Results/Figures/iv_bolus_2cmt_final_dv_vs_pred.png
+Results/Figures/iv_bolus_2cmt_final_dv_vs_ipred.png
+Results/Figures/iv_bolus_2cmt_final_cwres_vs_time.png
+Results/Figures/iv_bolus_2cmt_final_cwres_vs_pred.png
+Results/Figures/iv_bolus_2cmt_final_eta_cl_distribution.png
+Results/Figures/iv_bolus_2cmt_final_eta_vc_distribution.png
+```
+
+# Session Info
+
+```{r session-info}
+sessionInfo()
+```

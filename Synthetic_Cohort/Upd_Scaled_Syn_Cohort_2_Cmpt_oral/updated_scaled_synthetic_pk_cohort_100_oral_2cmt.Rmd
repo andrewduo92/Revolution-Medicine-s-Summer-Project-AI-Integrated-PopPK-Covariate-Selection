@@ -1,0 +1,637 @@
+---
+title: "Updated Scaled Synthetic PK Cohort Generation - Two-Compartment Oral Model"
+author: "Andrew D"
+date: "2026-07-04"
+output: html_document
+---
+
+###########
+### Generate an updated two-compartment oral PK data set
+###########
+
+This R Markdown generates a simplified synthetic oncology PK dataset for 100 subjects using a **two-compartment oral model with first-order absorption**. The workflow preserves the same main outputs as the prior synthetic cohort workflow, but changes the structural PK model from direct central dosing to oral/depot dosing.
+
+Key structural change:
+
+```text
+Previous model: dose -> central compartment
+Oral model:     dose -> depot compartment -> central compartment
+```
+
+```{r setup, include=FALSE}
+library(nlmixr2)
+library(rxode2)
+library(tidyverse)
+library(knitr)
+
+set.seed(1234)
+
+# -----------------------------
+# Output directory
+# -----------------------------
+# By default, outputs are saved to the folder where this Rmd is rendered.
+# If you want a specific folder, replace "." with your project path.
+
+output_dir <- "."
+dir.create(output_dir, showWarnings = FALSE, recursive = TRUE)
+
+# -----------------------------
+# Study design
+# -----------------------------
+
+n_sub <- 100
+times <- c(0.5, 1, 2, 4, 8, 12, 24)
+dose <- 100
+
+# -----------------------------
+# Updated baseline synthetic cohort
+# -----------------------------
+# Removed:
+# - Cancer type separation
+# - NSCLC / PDAC labels
+# - RAS mutation categories
+# - Brain metastasis
+# - Prior treatment count
+# - Prior platinum
+# - Bilirubin
+# - Baseline ctDNA
+# - ANC and PLT
+# - Stage IV cancer indicator
+#
+# Age is restricted to 45-85 years.
+
+covs <- tibble(
+  ID = 1:n_sub,
+
+  # Demographics
+  AGE = round(runif(n_sub, min = 45, max = 85)),
+  SEX = sample(
+    c("Male", "Female"),
+    n_sub,
+    replace = TRUE,
+    prob = c(0.50, 0.50)
+  ),
+
+  # Body size and renal function
+  WT = pmax(rnorm(n_sub, 70, 10), 40),
+  CRCL = pmax(rnorm(n_sub, 90, 20), 25),
+
+  # General oncology baseline status
+  ECOG = rbinom(n_sub, 1, 0.70),
+  PRIOR_IO = rbinom(n_sub, 1, 0.50),
+  PRIOR_DOCETAXEL = rbinom(n_sub, 1, 0.20),
+  SMOKING_HISTORY = rbinom(n_sub, 1, 0.40),
+  LIVER_METS = rbinom(n_sub, 1, 0.45),
+
+  # Baseline labs
+  ALB = pmin(pmax(rnorm(n_sub, 3.8, 0.4), 2.5), 5.0),
+  ALT = rlnorm(n_sub, log(25), 0.45),
+  AST = rlnorm(n_sub, log(28), 0.45),
+  HGB = pmin(pmax(rnorm(n_sub, 11.5, 1.5), 7.5), 16),
+
+  # Tumor burden proxy
+  TARGET_LESION_SUM = rlnorm(n_sub, log(60), 0.5)
+)
+
+# -----------------------------
+# True individual PK parameters
+# -----------------------------
+# The structural model is two-compartment oral absorption.
+# KA is fixed at 1 h^-1 and does not include covariate effects.
+# IIV is added to CL, Vc, Q, and Vp only.
+
+true_par <- function(WT, CRCL, AGE, SEX, ALB, ECOG) {
+
+  KA <- 1.0
+
+  CL <- 5 *
+    (WT / 70)^0.75 *
+    (CRCL / 90)^0.5 *
+    (ALB / 3.8)^0.2 *
+    (AGE / 65)^(-0.1) *
+    ifelse(SEX == "Male", 1.05, 1.00) *
+    ifelse(ECOG == 1, 0.95, 1.00)
+
+  Vc <- 20 *
+    (WT / 70) *
+    ifelse(SEX == "Male", 1.08, 1.00)
+
+  Q <- 3
+
+  Vp <- 30 *
+    (WT / 70)^0.5
+
+  c(KA = KA, CL = CL, Vc = Vc, Q = Q, Vp = Vp)
+}
+
+# -----------------------------
+# Two-compartment oral PK model
+# -----------------------------
+# depot: oral absorption compartment
+# centr: central compartment
+# peri: peripheral compartment
+# cp: plasma concentration in the central compartment
+
+mod <- rxode2({
+  cp = centr / Vc
+
+  d/dt(depot) = -KA * depot
+  d/dt(centr) =  KA * depot - CL * cp - Q * cp + Q * peri / Vp
+  d/dt(peri)  =  Q * cp - Q * peri / Vp
+})
+
+# -----------------------------
+# Simulate concentration-time data
+# -----------------------------
+
+sim_data <- covs |>
+  rowwise() |>
+  do({
+    this_id <- .$ID
+
+    p <- true_par(
+      WT = .$WT,
+      CRCL = .$CRCL,
+      AGE = .$AGE,
+      SEX = .$SEX,
+      ALB = .$ALB,
+      ECOG = .$ECOG
+    )
+
+    # IIV on CL, Vc, Q, and Vp only.
+    iiv <- rnorm(4, 0, c(0.2, 0.2, 0.2, 0.2))
+    p_i <- p
+    p_i[c("CL", "Vc", "Q", "Vp")] <- p[c("CL", "Vc", "Q", "Vp")] * exp(iiv)
+
+    ev <- eventTable() |>
+      add.dosing(dose = dose, start.time = 0, dosing.to = "depot") |>
+      add.sampling(times)
+
+    out <- rxSolve(
+      object = mod,
+      events = ev,
+      params = p_i,
+      inits = c(depot = 0, centr = 0, peri = 0)
+    )
+
+    out |>
+      as_tibble() |>
+      mutate(
+        ID = this_id,
+
+        AGE = .$AGE,
+        SEX = .$SEX,
+        WT = .$WT,
+        CRCL = .$CRCL,
+
+        ECOG = .$ECOG,
+        PRIOR_IO = .$PRIOR_IO,
+        PRIOR_DOCETAXEL = .$PRIOR_DOCETAXEL,
+        SMOKING_HISTORY = .$SMOKING_HISTORY,
+        LIVER_METS = .$LIVER_METS,
+        ALB = .$ALB,
+        ALT = .$ALT,
+        AST = .$AST,
+        HGB = .$HGB,
+        TARGET_LESION_SUM = .$TARGET_LESION_SUM,
+
+        KA = p_i["KA"],
+        CL = p_i["CL"],
+        Vc = p_i["Vc"],
+        Q = p_i["Q"],
+        Vp = p_i["Vp"],
+
+        DV = cp * (1 + rnorm(n(), 0, 0.15))
+      )
+  }) |>
+  ungroup()
+```
+
+```{r check-sim-data}
+dim(covs)
+glimpse(covs)
+
+dim(sim_data)
+glimpse(sim_data)
+
+summary(sim_data$DV)
+```
+
+### Analyze the updated synthetic cohort
+
+```{r check-covs}
+dim(covs)
+str(covs)
+head(covs)
+```
+
+```{r check-sim-data-detailed}
+dim(sim_data)
+glimpse(sim_data)
+head(sim_data)
+summary(sim_data$DV)
+```
+
+```{r save-updated-sim-data-csv}
+write.csv(
+  sim_data,
+  file = file.path(output_dir, "updated_sim_data.csv"),
+  row.names = FALSE
+)
+```
+
+```{r numerical-covariate-distributions, message=FALSE, warning=FALSE}
+# Subject-level numeric covariates
+numeric_covs <- covs |>
+  select(
+    AGE, WT, CRCL,
+    ALB, ALT, AST, HGB,
+    TARGET_LESION_SUM
+  ) |>
+  pivot_longer(
+    cols = everything(),
+    names_to = "Covariate",
+    values_to = "Value"
+  )
+
+ggplot(numeric_covs, aes(x = Value)) +
+  geom_histogram(bins = 30) +
+  facet_wrap(~ Covariate, scales = "free", ncol = 3) +
+  theme_bw() +
+  labs(
+    title = "Distributions of Numerical Baseline Covariates",
+    x = "Value",
+    y = "Number of Subjects"
+  )
+```
+
+```{r dv-distribution, message=FALSE, warning=FALSE}
+ggplot(sim_data, aes(x = DV)) +
+  geom_histogram(bins = 30) +
+  theme_bw() +
+  labs(
+    title = "Distribution of Observed Concentrations",
+    x = "DV",
+    y = "Number of Observations"
+  )
+
+summary(sim_data$DV)
+```
+
+### Analyze DV concentration vs time
+
+```{r concentration-time-profiles, message=FALSE, warning=FALSE}
+ggplot(sim_data, aes(x = time, y = DV, group = ID)) +
+  geom_line(alpha = 0.25) +
+  geom_point(alpha = 0.45, size = 1) +
+  theme_bw() +
+  labs(
+    title = "Observed Concentration-Time Profiles for 100 Subjects",
+    subtitle = "Two-compartment oral model with first-order absorption",
+    x = "Time",
+    y = "Observed Concentration (DV)"
+  )
+```
+
+```{r concentration-time-profiles-log, message=FALSE, warning=FALSE}
+sim_data_positive <- sim_data |>
+  filter(DV > 0)
+
+ggplot(sim_data_positive, aes(x = time, y = DV, group = ID)) +
+  geom_line(alpha = 0.25) +
+  geom_point(alpha = 0.45, size = 1) +
+  scale_y_log10() +
+  theme_bw() +
+  labs(
+    title = "Observed Concentration-Time Profiles for 100 Subjects",
+    subtitle = "Two-compartment oral model, log-scaled y-axis",
+    x = "Time",
+    y = "Observed Concentration (DV, log scale)"
+  )
+```
+
+```{r pk-summary-complete, message=FALSE, warning=FALSE}
+# Make sure sim_data exists first
+stopifnot(exists("sim_data"))
+
+# -----------------------------
+# Subject-level PK summaries
+# -----------------------------
+
+pk_subject_summary <- sim_data |>
+  arrange(ID, time) |>
+  group_by(ID) |>
+  summarise(
+    Cmax = max(DV, na.rm = TRUE),
+    Tmax = time[which.max(DV)],
+
+    AUClast = sum(
+      diff(time) * (head(DV, -1) + tail(DV, -1)) / 2,
+      na.rm = TRUE
+    ),
+
+    KA = first(KA),
+    CL = first(CL),
+    Vc = first(Vc),
+    Q = first(Q),
+    Vp = first(Vp),
+
+    AGE = first(AGE),
+    SEX = first(SEX),
+    WT = first(WT),
+    CRCL = first(CRCL),
+    ECOG = first(ECOG),
+    PRIOR_IO = first(PRIOR_IO),
+    PRIOR_DOCETAXEL = first(PRIOR_DOCETAXEL),
+    SMOKING_HISTORY = first(SMOKING_HISTORY),
+    LIVER_METS = first(LIVER_METS),
+    ALB = first(ALB),
+    ALT = first(ALT),
+    AST = first(AST),
+    HGB = first(HGB),
+    TARGET_LESION_SUM = first(TARGET_LESION_SUM),
+
+    .groups = "drop"
+  )
+
+# -----------------------------
+# Average PK summary table
+# -----------------------------
+
+pk_average_summary <- pk_subject_summary |>
+  summarise(
+    N = n(),
+
+    Mean_Cmax = mean(Cmax, na.rm = TRUE),
+    SD_Cmax = sd(Cmax, na.rm = TRUE),
+
+    Mean_Tmax = mean(Tmax, na.rm = TRUE),
+    SD_Tmax = sd(Tmax, na.rm = TRUE),
+
+    Mean_AUClast = mean(AUClast, na.rm = TRUE),
+    SD_AUClast = sd(AUClast, na.rm = TRUE),
+
+    Mean_KA = mean(KA, na.rm = TRUE),
+    SD_KA = sd(KA, na.rm = TRUE),
+
+    Mean_CL = mean(CL, na.rm = TRUE),
+    SD_CL = sd(CL, na.rm = TRUE),
+
+    Mean_Vc = mean(Vc, na.rm = TRUE),
+    SD_Vc = sd(Vc, na.rm = TRUE),
+
+    Mean_Q = mean(Q, na.rm = TRUE),
+    SD_Q = sd(Q, na.rm = TRUE),
+
+    Mean_Vp = mean(Vp, na.rm = TRUE),
+    SD_Vp = sd(Vp, na.rm = TRUE)
+  )
+
+# -----------------------------
+# Cleaner long-format summary
+# -----------------------------
+
+pk_average_summary_long <- pk_subject_summary |>
+  summarise(
+    Cmax_mean = mean(Cmax, na.rm = TRUE),
+    Cmax_sd = sd(Cmax, na.rm = TRUE),
+    Cmax_median = median(Cmax, na.rm = TRUE),
+    Cmax_min = min(Cmax, na.rm = TRUE),
+    Cmax_max = max(Cmax, na.rm = TRUE),
+
+    Tmax_mean = mean(Tmax, na.rm = TRUE),
+    Tmax_sd = sd(Tmax, na.rm = TRUE),
+    Tmax_median = median(Tmax, na.rm = TRUE),
+    Tmax_min = min(Tmax, na.rm = TRUE),
+    Tmax_max = max(Tmax, na.rm = TRUE),
+
+    AUClast_mean = mean(AUClast, na.rm = TRUE),
+    AUClast_sd = sd(AUClast, na.rm = TRUE),
+    AUClast_median = median(AUClast, na.rm = TRUE),
+    AUClast_min = min(AUClast, na.rm = TRUE),
+    AUClast_max = max(AUClast, na.rm = TRUE),
+
+    KA_mean = mean(KA, na.rm = TRUE),
+    KA_sd = sd(KA, na.rm = TRUE),
+    KA_median = median(KA, na.rm = TRUE),
+    KA_min = min(KA, na.rm = TRUE),
+    KA_max = max(KA, na.rm = TRUE),
+
+    CL_mean = mean(CL, na.rm = TRUE),
+    CL_sd = sd(CL, na.rm = TRUE),
+    CL_median = median(CL, na.rm = TRUE),
+    CL_min = min(CL, na.rm = TRUE),
+    CL_max = max(CL, na.rm = TRUE),
+
+    Vc_mean = mean(Vc, na.rm = TRUE),
+    Vc_sd = sd(Vc, na.rm = TRUE),
+    Vc_median = median(Vc, na.rm = TRUE),
+    Vc_min = min(Vc, na.rm = TRUE),
+    Vc_max = max(Vc, na.rm = TRUE),
+
+    Q_mean = mean(Q, na.rm = TRUE),
+    Q_sd = sd(Q, na.rm = TRUE),
+    Q_median = median(Q, na.rm = TRUE),
+    Q_min = min(Q, na.rm = TRUE),
+    Q_max = max(Q, na.rm = TRUE),
+
+    Vp_mean = mean(Vp, na.rm = TRUE),
+    Vp_sd = sd(Vp, na.rm = TRUE),
+    Vp_median = median(Vp, na.rm = TRUE),
+    Vp_min = min(Vp, na.rm = TRUE),
+    Vp_max = max(Vp, na.rm = TRUE)
+  ) |>
+  pivot_longer(
+    cols = everything(),
+    names_to = c("Parameter", "Statistic"),
+    names_sep = "_",
+    values_to = "Value"
+  ) |>
+  pivot_wider(
+    names_from = Statistic,
+    values_from = Value
+  )
+
+# -----------------------------
+# Display tables
+# -----------------------------
+
+kable(
+  head(pk_subject_summary, 10),
+  digits = 2,
+  caption = "Subject-Level PK Summary: First 10 Subjects"
+)
+
+kable(
+  pk_average_summary_long,
+  digits = 2,
+  caption = "Average PK Summary Across 100 Subjects"
+)
+
+# -----------------------------
+# Save updated CSVs
+# -----------------------------
+
+readr::write_csv(
+  pk_subject_summary,
+  file.path(output_dir, "updated_pk_subject_summary.csv")
+)
+
+readr::write_csv(
+  pk_average_summary_long,
+  file.path(output_dir, "updated_pk_average_summary.csv")
+)
+```
+
+```{r categorical-covariate-table, message=FALSE, warning=FALSE}
+categorical_covs <- covs |>
+  select(
+    SEX,
+    ECOG,
+    PRIOR_IO,
+    PRIOR_DOCETAXEL,
+    SMOKING_HISTORY,
+    LIVER_METS
+  ) |>
+  mutate(across(everything(), as.character)) |>
+  pivot_longer(
+    cols = everything(),
+    names_to = "Covariate",
+    values_to = "Category"
+  ) |>
+  count(Covariate, Category, name = "N") |>
+  group_by(Covariate) |>
+  mutate(
+    Percent = round(100 * N / sum(N), 1)
+  ) |>
+  ungroup() |>
+  arrange(Covariate, Category)
+
+kable(
+  categorical_covs,
+  caption = "Distribution of Categorical and Binary Baseline Covariates"
+)
+```
+
+```{r categorical-covariate-table-csv, message=FALSE, warning=FALSE}
+categorical_covs_labeled <- covs |>
+  mutate(
+    ECOG = paste0("ECOG ", ECOG),
+    PRIOR_IO = ifelse(PRIOR_IO == 1, "Yes", "No"),
+    PRIOR_DOCETAXEL = ifelse(PRIOR_DOCETAXEL == 1, "Yes", "No"),
+    SMOKING_HISTORY = ifelse(SMOKING_HISTORY == 1, "Yes", "No"),
+    LIVER_METS = ifelse(LIVER_METS == 1, "Yes", "No")
+  ) |>
+  select(
+    SEX,
+    ECOG,
+    PRIOR_IO,
+    PRIOR_DOCETAXEL,
+    SMOKING_HISTORY,
+    LIVER_METS
+  ) |>
+  pivot_longer(
+    cols = everything(),
+    names_to = "Covariate",
+    values_to = "Category"
+  ) |>
+  count(Covariate, Category, name = "N") |>
+  group_by(Covariate) |>
+  mutate(
+    Percent = round(100 * N / sum(N), 1)
+  ) |>
+  ungroup() |>
+  arrange(Covariate, Category)
+
+# Show table in R Markdown
+kable(
+  categorical_covs_labeled,
+  caption = "Distribution of Categorical and Binary Baseline Covariates"
+)
+
+# Save updated table as CSV
+readr::write_csv(
+  categorical_covs_labeled,
+  file.path(output_dir, "updated_categorical_covariate_distribution.csv")
+)
+```
+
+```{r ml-preprocessing-scale-normalize-one-hot, message=FALSE, warning=FALSE}
+# -----------------------------
+# ML-ready subject-level dataset
+# -----------------------------
+# Purpose:
+# 1. Keep one row per subject.
+# 2. Scale numeric predictors using z-score scaling: mean = 0, SD = 1.
+# 3. One-hot encode categorical variables into 0/1 columns.
+# 4. Keep PK outcomes and covariates in a format ready for AI/ML workflows.
+
+pk_ml_dataset_raw <- pk_subject_summary |>
+  select(
+    ID,
+    Cmax, Tmax, AUClast,
+    KA, CL, Vc, Q, Vp,
+    AGE, SEX, WT, CRCL, ECOG,
+    PRIOR_IO, PRIOR_DOCETAXEL, SMOKING_HISTORY, LIVER_METS,
+    ALB, ALT, AST, HGB, TARGET_LESION_SUM
+  )
+
+# Numeric covariates to scale/normalize for ML.
+# These are predictors, not the PK outcomes.
+numeric_covariates <- c(
+  "AGE", "WT", "CRCL", "ALB", "ALT", "AST", "HGB", "TARGET_LESION_SUM"
+)
+
+# Z-score scaling: subtract mean and divide by SD.
+# This is useful for neural networks and other distance/gradient-based models.
+pk_ml_dataset_scaled <- pk_ml_dataset_raw |>
+  mutate(
+    across(
+      all_of(numeric_covariates),
+      ~ as.numeric(scale(.x)),
+      .names = "{.col}_SCALED"
+    )
+  )
+
+# One-hot encoding categorical variables.
+# SEX is converted to binary 0/1 columns.
+# Existing binary columns are kept as 0/1 integers.
+pk_ml_dataset_encoded <- pk_ml_dataset_scaled |>
+  mutate(
+    SEX_Male = ifelse(SEX == "Male", 1, 0),
+    SEX_Female = ifelse(SEX == "Female", 1, 0),
+    ECOG = as.integer(ECOG),
+    PRIOR_IO = as.integer(PRIOR_IO),
+    PRIOR_DOCETAXEL = as.integer(PRIOR_DOCETAXEL),
+    SMOKING_HISTORY = as.integer(SMOKING_HISTORY),
+    LIVER_METS = as.integer(LIVER_METS)
+  ) |>
+  select(-SEX)
+
+# Display the first 10 rows of the ML-ready dataset.
+kable(
+  head(pk_ml_dataset_encoded, 10),
+  digits = 3,
+  caption = "ML-Ready Dataset with Scaled Numeric Covariates and One-Hot Encoded Categorical Covariates"
+)
+
+# Save ML-ready CSV outputs.
+readr::write_csv(
+  pk_ml_dataset_raw,
+  file.path(output_dir, "updated_pk_ml_dataset_raw.csv")
+)
+
+readr::write_csv(
+  pk_ml_dataset_encoded,
+  file.path(output_dir, "updated_pk_ml_dataset_scaled_encoded.csv")
+)
+```
+
+```{r check-updated-csv-files}
+file.exists(file.path(output_dir, "updated_sim_data.csv"))
+file.exists(file.path(output_dir, "updated_pk_subject_summary.csv"))
+file.exists(file.path(output_dir, "updated_pk_average_summary.csv"))
+file.exists(file.path(output_dir, "updated_categorical_covariate_distribution.csv"))
+file.exists(file.path(output_dir, "updated_pk_ml_dataset_raw.csv"))
+file.exists(file.path(output_dir, "updated_pk_ml_dataset_scaled_encoded.csv"))
+```

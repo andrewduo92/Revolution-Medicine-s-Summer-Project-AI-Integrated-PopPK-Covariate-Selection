@@ -1,0 +1,8 @@
+"VPC_BIN","TIME","n_observations","n_inside_90_prediction_interval","percent_inside_90_prediction_interval"
+1,0.5,100,92,92
+2,1,100,88,88
+3,2,100,92,92
+4,4,100,88,88
+5,8,100,84,84
+6,12,100,83,83
+7,24,100,87,87

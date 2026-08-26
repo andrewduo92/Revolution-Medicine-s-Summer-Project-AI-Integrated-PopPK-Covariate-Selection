@@ -1,0 +1,8 @@
+diagnostic_item,value,status
+DV vs IPRED correlation,0.9726,Acceptable
+IPRED RMSE,0.2363,Descriptive
+Mean CWRES near zero,-0.0287,Acceptable
+CWRES SD near one,0.9807,Acceptable
+Percent abs(CWRES) > 2,4.57,Acceptable
+Percent abs(CWRES) > 3,0.43,Acceptable
+Overall GOF status,0 diagnostic item(s) flagged for review,Acceptable for VPC

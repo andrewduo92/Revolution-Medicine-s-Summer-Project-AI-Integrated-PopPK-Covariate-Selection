@@ -1,0 +1,8 @@
+setting,value
+SCM function,nlmixr2extra::covarSearchAuto
+Search type,scm
+Forward inclusion p-value,0.05
+Backward elimination p-value,0.01
+Parameters tested,"cl, vc"
+Covariates tested,"AGE, SEX_MALE, WT, CRCL, ECOG1, ALB, HGB"
+Categorical handling,SEX_MALE and ECOG1 are already numeric 0/1 indicators; catvarsVec set to NULL

@@ -1,0 +1,9 @@
+item,value
+Number of candidates tested,13
+Successful candidate fits,13
+Valid candidate fits,9
+Invalid or failed candidate fits,4
+Forward inclusion candidates,0
+Top ranked valid candidate,SEX_on_Vc
+Top ranked valid candidate delta OFV,0.0194
+SCM next step,No valid candidate met the forward inclusion threshold.

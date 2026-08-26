@@ -1,0 +1,8 @@
+field,value
+route,IV bolus
+structural_model,Two-compartment
+source_fit,../01_Base_Model_Development/Results/Fits/selected_focei_base_model_iv_bolus_2cmt.rds
+output_file,Results/Tables/iv_bolus_2cmt_final_subject_estimates.csv
+n_subjects,100
+primary_targets,ETA_CL; ETA_VC
+created_on,2026-07-22

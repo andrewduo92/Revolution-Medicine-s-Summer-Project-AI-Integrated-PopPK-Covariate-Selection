@@ -1,0 +1,28 @@
+project:
+  name: AI-integrated PopPK methodology validation
+  cohort_size: 100
+
+execution:
+  routes_to_run:
+    - Oral
+    - IV
+  stop_on_failure: true
+  overwrite_existing_outputs: true
+  run_model_validation: true
+  run_ai_pipeline: true
+
+paths:
+  model_validation_root: Model_Validation
+  ai_notebooks_root: AI_Integration/Notebooks
+  ai_results_root: AI_Integration/Results
+  synthetic_cohort_root: Synthetic_Cohort
+  methodology_results_root: 00_Master_Model_and_AI_Integrated_Validation/Results
+
+routes:
+  Oral:
+    model_validation_folder: Oral_2CMT
+    ai_route_folder: Oral
+
+  IV:
+    model_validation_folder: IV_Bolus_2CMT
+    ai_route_folder: IV

@@ -1,0 +1,531 @@
+---
+title: "Parameter Uncertainty: IV Bolus Two-Compartment PopPK Model"
+author: "AI-integrated PopPK Model Project"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+params:
+  n_boot: 20
+  seed: 20260706
+---
+
+# Overview
+
+This R Markdown evaluates parameter uncertainty for the selected IV bolus two-compartment base model.
+
+The workflow performs a subject-level nonparametric bootstrap using the selected FOCEi base model from base model development.
+
+Default bootstrap replicates are set to 20 for a pilot run. For final qualification, increase `params$n_boot` to 100, 250, or 500 after the pipeline is stable.
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(nlmixr2)
+library(rxode2)
+library(knitr)
+```
+
+# Directory setup
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate repository root containing Synthetic_Cohort and Model_Validation.")
+    }
+
+    current <- parent
+  }
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "03_Parameter_Uncertainty"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+fits_dir <- file.path(results_dir, "Fits")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(fits_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+
+base_fit_path <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "01_Base_Model_Development",
+  "Results",
+  "Fits",
+  "selected_focei_base_model_iv_bolus_2cmt.rds"
+)
+
+base_summary_path <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "01_Base_Model_Development",
+  "Results",
+  "Tables",
+  "selected_focei_base_model_summary_iv_bolus_2cmt.csv"
+)
+
+if (!file.exists(base_fit_path)) {
+  stop("Selected IV bolus base model RDS not found: ", base_fit_path)
+}
+
+if (!file.exists(base_summary_path)) {
+  stop("Selected IV bolus base model summary not found: ", base_summary_path)
+}
+
+cat("Repository root:", repo_root, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("Base fit path:", base_fit_path, "\n")
+```
+
+# Load selected base model
+
+```{r load-selected-base-model}
+base_fit <- readRDS(base_fit_path)
+base_summary <- readr::read_csv(base_summary_path, show_col_types = FALSE)
+base_data <- nlme::getData(base_fit)
+
+selected_iiv_structure <- base_summary$iiv_structure[1]
+selected_residual_error <- base_summary$residual_error[1]
+
+base_data_summary <- tibble(
+  n_subjects = length(unique(base_data$ID)),
+  n_rows = nrow(base_data),
+  n_observations = sum(base_data$EVID == 0, na.rm = TRUE),
+  n_dose_records = sum(base_data$EVID == 1, na.rm = TRUE),
+  selected_iiv_structure = selected_iiv_structure,
+  selected_residual_error = selected_residual_error,
+  base_AIC = AIC(base_fit),
+  base_BIC = BIC(base_fit),
+  base_OBJF = as.numeric(base_fit$objf)
+)
+
+write_csv(
+  base_data_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_parameter_uncertainty_base_data_summary.csv")
+)
+
+kable(base_data_summary, digits = 3, caption = "Base Model Data Summary")
+```
+
+# Helper functions
+
+```{r helper-functions}
+focei_control <- foceiControl(
+  print = 0,
+  maxOuterIterations = 5000,
+  maxInnerIterations = 1000,
+  seed = params$seed
+)
+
+safe_fixef <- function(fit) {
+  tryCatch(fixef(fit), error = function(e) NULL)
+}
+
+get_exp_param <- function(fx, name) {
+  if (!is.null(fx) && name %in% names(fx) && is.finite(fx[[name]])) {
+    exp(as.numeric(fx[[name]]))
+  } else {
+    NA_real_
+  }
+}
+
+get_param <- function(fx, name) {
+  if (!is.null(fx) && name %in% names(fx) && is.finite(fx[[name]])) {
+    as.numeric(fx[[name]])
+  } else {
+    NA_real_
+  }
+}
+
+safe_omega_diag <- function(fit, eta_name) {
+  tryCatch(
+    {
+      om <- as.matrix(omega(fit))
+      if (eta_name %in% rownames(om)) {
+        as.numeric(om[eta_name, eta_name])
+      } else {
+        NA_real_
+      }
+    },
+    error = function(e) NA_real_
+  )
+}
+
+extract_parameter_vector <- function(fit) {
+  if (!inherits(fit, "nlmixr2FitCore")) {
+    return(tibble())
+  }
+
+  fx <- safe_fixef(fit)
+
+  tibble(
+    CL = get_exp_param(fx, "tcl"),
+    Vc = get_exp_param(fx, "tvc"),
+    Q = get_exp_param(fx, "tq"),
+    Vp = get_exp_param(fx, "tvp"),
+    prop.sd = get_param(fx, "prop.sd"),
+    add.sd = get_param(fx, "add.sd"),
+    omega_eta_cl_var = safe_omega_diag(fit, "eta.cl"),
+    omega_eta_vc_var = safe_omega_diag(fit, "eta.vc"),
+    omega_eta_q_var = safe_omega_diag(fit, "eta.q"),
+    omega_eta_vp_var = safe_omega_diag(fit, "eta.vp"),
+    AIC = tryCatch(AIC(fit), error = function(e) NA_real_),
+    BIC = tryCatch(BIC(fit), error = function(e) NA_real_),
+    OBJF = tryCatch(as.numeric(fit$objf), error = function(e) NA_real_)
+  )
+}
+
+base_parameter_estimates <- extract_parameter_vector(base_fit) %>%
+  pivot_longer(everything(), names_to = "parameter", values_to = "base_estimate")
+
+write_csv(
+  base_parameter_estimates,
+  file.path(tables_dir, "iv_bolus_2cmt_parameter_uncertainty_base_estimates.csv")
+)
+
+kable(base_parameter_estimates, digits = 4, caption = "Selected Base Model Parameter Estimates")
+
+build_iv_bolus_2cmt_model <- function(iiv_structure, residual_error, start_values) {
+  has_eta_cl <- iiv_structure %in% c("CL_Vc", "CL_Vc_Q_Vp")
+  has_eta_vc <- iiv_structure %in% c("CL_Vc", "CL_Vc_Q_Vp")
+  has_eta_q  <- iiv_structure %in% c("CL_Vc_Q_Vp")
+  has_eta_vp <- iiv_structure %in% c("CL_Vc_Q_Vp")
+
+  get_start <- function(name, fallback) {
+    value <- start_values %>% filter(parameter == name) %>% pull(base_estimate)
+    if (length(value) == 1 && is.finite(value)) value else fallback
+  }
+
+  CL_start <- get_start("CL", 5)
+  Vc_start <- get_start("Vc", 20)
+  Q_start <- get_start("Q", 3)
+  Vp_start <- get_start("Vp", 30)
+  prop_start <- get_start("prop.sd", 0.15)
+  add_start <- get_start("add.sd", 0.1)
+
+  ini_lines <- c(
+    paste0("tcl <- log(", signif(CL_start, 8), ")"),
+    paste0("tvc <- log(", signif(Vc_start, 8), ")"),
+    paste0("tq  <- log(", signif(Q_start, 8), ")"),
+    paste0("tvp <- log(", signif(Vp_start, 8), ")")
+  )
+
+  omega_lines <- c()
+  if (has_eta_cl) omega_lines <- c(omega_lines, "eta.cl ~ 0.05")
+  if (has_eta_vc) omega_lines <- c(omega_lines, "eta.vc ~ 0.05")
+  if (has_eta_q) omega_lines <- c(omega_lines, "eta.q ~ 0.05")
+  if (has_eta_vp) omega_lines <- c(omega_lines, "eta.vp ~ 0.05")
+
+  residual_lines <- switch(
+    residual_error,
+    proportional = c(paste0("prop.sd <- ", signif(prop_start, 8))),
+    additive = c(paste0("add.sd <- ", signif(add_start, 8))),
+    combined = c(paste0("prop.sd <- ", signif(prop_start, 8)), paste0("add.sd <- ", signif(add_start, 8)))
+  )
+
+  model_lines <- c(
+    if (has_eta_cl) "CL <- exp(tcl + eta.cl)" else "CL <- exp(tcl)",
+    if (has_eta_vc) "Vc <- exp(tvc + eta.vc)" else "Vc <- exp(tvc)",
+    if (has_eta_q) "Q <- exp(tq + eta.q)" else "Q <- exp(tq)",
+    if (has_eta_vp) "Vp <- exp(tvp + eta.vp)" else "Vp <- exp(tvp)"
+  )
+
+  residual_model_line <- switch(
+    residual_error,
+    proportional = "cp ~ prop(prop.sd)",
+    additive = "cp ~ add(add.sd)",
+    combined = "cp ~ add(add.sd) + prop(prop.sd)"
+  )
+
+  ode_lines <- c(
+    "k10 <- CL / Vc",
+    "k12 <- Q / Vc",
+    "k21 <- Q / Vp",
+    "d/dt(centr) = -k10 * centr - k12 * centr + k21 * peri",
+    "d/dt(peri) = k12 * centr - k21 * peri",
+    "cp = centr / Vc",
+    residual_model_line
+  )
+
+  model_text <- paste0(
+    "function() {\n",
+    "  ini({\n",
+    paste0("    ", c(ini_lines, omega_lines, residual_lines), collapse = "\n"),
+    "\n  })\n",
+    "  model({\n",
+    paste0("    ", c(model_lines, ode_lines), collapse = "\n"),
+    "\n  })\n",
+    "}"
+  )
+
+  eval(parse(text = model_text))
+}
+
+resample_subjects <- function(data, seed = NULL) {
+  if (!is.null(seed)) set.seed(seed)
+
+  ids <- unique(data$ID)
+  sampled_ids <- sample(ids, size = length(ids), replace = TRUE)
+
+  boot_data <- purrr::map2_dfr(seq_along(sampled_ids), sampled_ids, function(new_id, old_id) {
+    data %>%
+      filter(ID == old_id) %>%
+      mutate(ID = new_id)
+  }) %>%
+    arrange(ID, TIME, desc(EVID))
+
+  boot_data
+}
+```
+
+# Bootstrap settings
+
+```{r bootstrap-settings}
+bootstrap_settings <- tibble(
+  n_boot = params$n_boot,
+  seed = params$seed,
+  iiv_structure = selected_iiv_structure,
+  residual_error = selected_residual_error,
+  resampling_unit = "subject ID"
+)
+
+write_csv(
+  bootstrap_settings,
+  file.path(tables_dir, "iv_bolus_2cmt_parameter_uncertainty_bootstrap_settings.csv")
+)
+
+kable(bootstrap_settings, caption = "Bootstrap Settings")
+```
+
+# Run bootstrap
+
+```{r run-bootstrap, message=FALSE, warning=FALSE}
+set.seed(params$seed)
+
+bootstrap_model <- build_iv_bolus_2cmt_model(
+  iiv_structure = selected_iiv_structure,
+  residual_error = selected_residual_error,
+  start_values = base_parameter_estimates
+)
+
+bootstrap_results <- vector("list", params$n_boot)
+failed_replicates <- list()
+
+pb <- txtProgressBar(min = 0, max = params$n_boot, style = 3)
+
+for (b in seq_len(params$n_boot)) {
+  boot_data <- resample_subjects(base_data, seed = params$seed + b)
+
+  fit_b <- tryCatch(
+    {
+      nlmixr2(
+        bootstrap_model,
+        data = boot_data,
+        est = "focei",
+        control = focei_control
+      )
+    },
+    error = function(e) {
+      structure(list(error = conditionMessage(e)), class = "failed_fit")
+    }
+  )
+
+  if (inherits(fit_b, "failed_fit")) {
+    failed_replicates[[length(failed_replicates) + 1]] <- tibble(
+      replicate = b,
+      error_message = fit_b$error
+    )
+
+    bootstrap_results[[b]] <- tibble(
+      replicate = b,
+      fit_success = FALSE
+    )
+  } else {
+    saveRDS(fit_b, file.path(fits_dir, paste0("iv_bolus_2cmt_bootstrap_fit_", b, ".rds")))
+
+    bootstrap_results[[b]] <- extract_parameter_vector(fit_b) %>%
+      mutate(
+        replicate = b,
+        fit_success = TRUE
+      ) %>%
+      select(replicate, fit_success, everything())
+  }
+
+  setTxtProgressBar(pb, b)
+}
+
+close(pb)
+
+bootstrap_results_df <- bind_rows(bootstrap_results)
+failed_replicates_df <- if (length(failed_replicates) > 0) bind_rows(failed_replicates) else tibble(replicate = integer(), error_message = character())
+
+write_csv(
+  bootstrap_results_df,
+  file.path(tables_dir, "iv_bolus_2cmt_parameter_uncertainty_bootstrap_results.csv")
+)
+
+write_csv(
+  failed_replicates_df,
+  file.path(tables_dir, "iv_bolus_2cmt_parameter_uncertainty_failed_replicates.csv")
+)
+```
+
+# Bootstrap summary
+
+```{r bootstrap-summary}
+bootstrap_summary <- tibble(
+  attempted_replicates = params$n_boot,
+  successful_replicates = sum(bootstrap_results_df$fit_success, na.rm = TRUE),
+  failed_replicates = sum(!bootstrap_results_df$fit_success, na.rm = TRUE),
+  success_rate_pct = 100 * successful_replicates / attempted_replicates
+)
+
+write_csv(
+  bootstrap_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_parameter_uncertainty_bootstrap_summary.csv")
+)
+
+kable(bootstrap_summary, digits = 2, caption = "Bootstrap Summary")
+```
+
+# Parameter uncertainty table
+
+```{r parameter-uncertainty-table}
+parameter_columns <- setdiff(names(bootstrap_results_df), c("replicate", "fit_success"))
+
+parameter_uncertainty <- bootstrap_results_df %>%
+  filter(fit_success) %>%
+  select(all_of(parameter_columns)) %>%
+  pivot_longer(everything(), names_to = "parameter", values_to = "bootstrap_estimate") %>%
+  group_by(parameter) %>%
+  summarise(
+    n_success = sum(is.finite(bootstrap_estimate)),
+    bootstrap_median = median(bootstrap_estimate, na.rm = TRUE),
+    bootstrap_mean = mean(bootstrap_estimate, na.rm = TRUE),
+    bootstrap_sd = sd(bootstrap_estimate, na.rm = TRUE),
+    ci_lower_2.5 = quantile(bootstrap_estimate, 0.025, na.rm = TRUE),
+    ci_upper_97.5 = quantile(bootstrap_estimate, 0.975, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  left_join(base_parameter_estimates, by = "parameter") %>%
+  mutate(
+    pct_bias_vs_base = 100 * (bootstrap_median - base_estimate) / base_estimate,
+    base_inside_ci = base_estimate >= ci_lower_2.5 & base_estimate <= ci_upper_97.5
+  )
+
+write_csv(
+  parameter_uncertainty,
+  file.path(tables_dir, "iv_bolus_2cmt_parameter_uncertainty_summary.csv")
+)
+
+kable(parameter_uncertainty, digits = 4, caption = "Bootstrap Parameter Uncertainty")
+```
+
+# Bootstrap distributions
+
+```{r bootstrap-distribution-plots, fig.width=7, fig.height=5}
+plot_parameters <- c("CL", "Vc", "Q", "Vp", "prop.sd", "add.sd", "omega_eta_cl_var", "omega_eta_vc_var")
+plot_parameters <- intersect(plot_parameters, parameter_uncertainty$parameter)
+
+for (p in plot_parameters) {
+  p_data <- bootstrap_results_df %>%
+    filter(fit_success) %>%
+    select(value = all_of(p)) %>%
+    filter(is.finite(value))
+
+  if (nrow(p_data) > 0) {
+    base_value <- base_parameter_estimates %>% filter(parameter == p) %>% pull(base_estimate)
+
+    p_plot <- ggplot(p_data, aes(x = value)) +
+      geom_histogram(bins = 30) +
+      geom_vline(xintercept = base_value, linetype = "dashed") +
+      labs(
+        title = paste("Bootstrap Distribution:", p),
+        x = p,
+        y = "Count"
+      ) +
+      theme_bw()
+
+    ggsave(
+      file.path(figures_dir, paste0("iv_bolus_2cmt_bootstrap_distribution_", make.names(p), ".png")),
+      p_plot,
+      width = 7,
+      height = 5,
+      dpi = 300
+    )
+
+    print(p_plot)
+  }
+}
+```
+
+# Interpretation
+
+```{r interpretation}
+parameters_flagged <- parameter_uncertainty %>%
+  filter(
+    !base_inside_ci |
+      abs(pct_bias_vs_base) > 20 |
+      !is.finite(bootstrap_median)
+  )
+
+parameter_uncertainty_interpretation <- tibble(
+  item = c(
+    "Bootstrap success rate",
+    "Parameters flagged",
+    "Overall parameter uncertainty interpretation",
+    "Recommended next step"
+  ),
+  value = c(
+    paste0(round(bootstrap_summary$success_rate_pct, 1), "%"),
+    as.character(nrow(parameters_flagged)),
+    ifelse(
+      bootstrap_summary$success_rate_pct >= 90 && nrow(parameters_flagged) == 0,
+      "Parameter uncertainty is acceptable for proceeding to GOF and VPC.",
+      "Parameter uncertainty requires review before proceeding."
+    ),
+    "Review GOF diagnostics and VPC after confirming bootstrap stability."
+  )
+)
+
+write_csv(
+  parameter_uncertainty_interpretation,
+  file.path(tables_dir, "iv_bolus_2cmt_parameter_uncertainty_interpretation.csv")
+)
+
+kable(parameter_uncertainty_interpretation, caption = "Parameter Uncertainty Interpretation")
+```
+
+# Session info
+
+```{r session-info}
+sessionInfo()
+```

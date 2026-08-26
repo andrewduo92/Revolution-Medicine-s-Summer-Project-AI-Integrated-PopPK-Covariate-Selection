@@ -1,0 +1,8 @@
+"covariate","max_distinct_values_per_subject","subject_invariant"
+"AGE",1,TRUE
+"SEX_MALE",1,TRUE
+"WT",1,TRUE
+"CRCL",1,TRUE
+"ECOG1",1,TRUE
+"ALB",1,TRUE
+"HGB",1,TRUE

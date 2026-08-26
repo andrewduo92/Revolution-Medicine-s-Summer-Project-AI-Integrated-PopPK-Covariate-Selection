@@ -1,0 +1,1473 @@
+---
+title: "VPC: IV Bolus Two-Compartment Base Model"
+author: "AI-integrated PopPK Model Project"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# Overview
+
+This workflow performs a visual predictive check (VPC) for the selected IV bolus two-compartment base PopPK model.
+
+The selected base model is:
+
+```text
+IV bolus two-compartment model
+Dose input directly into the central compartment
+No depot compartment
+No absorption rate constant KA
+Proportional residual error
+IIV on CL and Vc
+FOCEi estimation
+```
+
+The VPC evaluates whether simulations from the selected IV bolus model reproduce the observed concentration-time distribution.
+
+# Objectives
+
+The objectives are to:
+
+1. Load the selected FOCEi IV bolus 2CMT base model.
+2. Extract fixed effects, IIV variance, and residual error estimates.
+3. Simulate replicate IV bolus datasets using the selected base model.
+4. Compare observed and simulated concentration-time percentiles.
+5. Summarize VPC coverage and identify potential lack of predictive performance.
+6. Decide whether the base model is acceptable for downstream SCM and final model qualification.
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(nlmixr2)
+library(rxode2)
+library(knitr)
+```
+
+# Directory setup
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate repository root containing Synthetic_Cohort and Model_Validation.")
+    }
+
+    current <- parent
+  }
+}
+
+locate_iv_data_file <- function(repo_root) {
+  iv_cohort_dir <- file.path(
+    repo_root,
+    "Synthetic_Cohort",
+    "Updated_Scaled_Syn_Cohort_2_Cmpt_IV_Bolus"
+  )
+
+  preferred_file <- file.path(iv_cohort_dir, "updated_sim_data.csv")
+
+  if (file.exists(preferred_file)) {
+    return(preferred_file)
+  }
+
+  if (!dir.exists(iv_cohort_dir)) {
+    stop("Could not find IV bolus cohort directory: ", iv_cohort_dir)
+  }
+
+  csv_files <- list.files(
+    iv_cohort_dir,
+    pattern = "\\.csv$",
+    full.names = TRUE,
+    recursive = TRUE
+  )
+
+  if (length(csv_files) == 0) {
+    stop("No CSV files found in IV bolus cohort directory: ", iv_cohort_dir)
+  }
+
+  csv_files[1]
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "05_VPC"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+sim_dir <- file.path(results_dir, "Simulations")
+
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(sim_dir, showWarnings = FALSE, recursive = TRUE)
+
+selected_fit_file <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "01_Base_Model_Development",
+  "Results",
+  "Fits",
+  "selected_focei_base_model_iv_bolus_2cmt.rds"
+)
+
+base_summary_file <- file.path(
+  repo_root,
+  "Model_Validation",
+  "IV_Bolus_2CMT",
+  "01_Base_Model_Development",
+  "Results",
+  "Tables",
+  "selected_focei_base_model_summary_iv_bolus_2cmt.csv"
+)
+
+iv_data_file <- locate_iv_data_file(repo_root)
+
+if (!file.exists(selected_fit_file)) {
+  stop("Could not find selected FOCEi IV bolus base model RDS file: ", selected_fit_file)
+}
+
+cat("Repository root:", repo_root, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("Selected fit file:", selected_fit_file, "\n")
+cat("IV bolus data file:", iv_data_file, "\n")
+```
+
+# VPC settings
+
+```{r vpc-settings}
+set.seed(20260706)
+
+n_vpc <- 200
+
+# Leave this as NA to derive the dose from the selected nlmixr2 fit object.
+# Set to a number, such as 100, only if the dose cannot be recovered from the fit data.
+requested_dose_amount <- NA_real_
+
+# Set to TRUE if the model changes and you want to regenerate cached simulations.
+rerun_vpc_simulation <- FALSE
+
+vpc_simulation_file <- file.path(
+  sim_dir,
+  "iv_bolus_2cmt_vpc_simulated_data.rds"
+)
+
+cat("Number of VPC replicates:", n_vpc, "\n")
+cat("Requested dose amount override:", requested_dose_amount, "\n")
+cat("Rerun VPC simulation:", rerun_vpc_simulation, "\n")
+```
+
+# Load selected base model and observed data
+
+```{r load-inputs, message=FALSE, warning=FALSE}
+selected_fit <- readRDS(selected_fit_file)
+
+if (!inherits(selected_fit, "nlmixr2FitCore")) {
+  stop("Loaded selected fit is not an nlmixr2 fit object.")
+}
+
+base_summary <- if (file.exists(base_summary_file)) {
+  readr::read_csv(base_summary_file, show_col_types = FALSE)
+} else {
+  tibble()
+}
+
+raw_iv_data <- readr::read_csv(
+  iv_data_file,
+  show_col_types = FALSE
+)
+
+time_column <- if ("TIME" %in% names(raw_iv_data)) {
+  "TIME"
+} else if ("time" %in% names(raw_iv_data)) {
+  "time"
+} else {
+  stop("Could not identify a time column. Expected TIME or time.")
+}
+
+required_columns <- c("ID", time_column, "DV")
+missing_columns <- setdiff(required_columns, names(raw_iv_data))
+
+if (length(missing_columns) > 0) {
+  stop("Missing required columns from IV data: ", paste(missing_columns, collapse = ", "))
+}
+
+iv_data <- raw_iv_data %>%
+  mutate(
+    ID = as.integer(.data[["ID"]]),
+    TIME = as.numeric(.data[[time_column]]),
+    DV = as.numeric(.data[["DV"]])
+  )
+
+observed_data <- iv_data %>%
+  filter(!is.na(DV), !is.na(TIME)) %>%
+  select(ID, TIME, DV)
+
+fit_event_data <- tryCatch(
+  {
+    as_tibble(nlme::getData(selected_fit))
+  },
+  error = function(e) {
+    warning("Could not extract original event data from selected fit: ", e$message)
+    tibble()
+  }
+)
+
+derive_dose_amount <- function(fit_event_data, requested_dose_amount) {
+  if (is.finite(requested_dose_amount)) {
+    return(as.numeric(requested_dose_amount))
+  }
+
+  if (
+    nrow(fit_event_data) > 0 &&
+    all(c("EVID", "AMT") %in% names(fit_event_data))
+  ) {
+    dose_values <- fit_event_data %>%
+      mutate(
+        EVID_num = suppressWarnings(as.numeric(EVID)),
+        AMT_num = suppressWarnings(as.numeric(AMT))
+      ) %>%
+      filter(EVID_num == 1, !is.na(AMT_num), AMT_num > 0) %>%
+      distinct(AMT_num) %>%
+      pull(AMT_num)
+
+    if (length(dose_values) > 0) {
+      return(as.numeric(dose_values[1]))
+    }
+  }
+
+  warning("Could not derive dose from selected fit data. Falling back to dose = 100.")
+  100
+}
+
+dose_amount <- derive_dose_amount(fit_event_data, requested_dose_amount)
+
+observed_data_summary <- observed_data %>%
+  summarise(
+    n_subjects = n_distinct(ID),
+    n_observations = n(),
+    min_time = min(TIME, na.rm = TRUE),
+    max_time = max(TIME, na.rm = TRUE),
+    min_DV = min(DV, na.rm = TRUE),
+    max_DV = max(DV, na.rm = TRUE),
+    dose_amount_used_for_vpc = dose_amount
+  )
+
+readr::write_csv(
+  observed_data_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_vpc_observed_data_summary.csv")
+)
+
+kable(
+  observed_data_summary,
+  digits = 3,
+  caption = "Observed Data Summary for IV Bolus VPC"
+)
+```
+
+# Extract selected model parameters
+
+```{r extract-selected-model-parameters}
+# -------------------------------------------------------------------------
+# Extract fixed effects
+# -------------------------------------------------------------------------
+
+safe_fixef <- function(fit) {
+  tryCatch(
+    fixef(fit),
+    error = function(e) {
+      warning(
+        "Could not extract fixed effects: ",
+        conditionMessage(e)
+      )
+
+      numeric(0)
+    }
+  )
+}
+
+theta <- safe_fixef(selected_fit)
+
+get_theta <- function(name) {
+  if (
+    name %in% names(theta) &&
+    length(theta[[name]]) == 1 &&
+    is.finite(theta[[name]])
+  ) {
+    as.numeric(theta[[name]])
+  } else {
+    NA_real_
+  }
+}
+
+selected_model_parameters <- tibble(
+  parameter = c(
+    "tcl",
+    "tvc",
+    "tq",
+    "tvp",
+    "prop.sd"
+  ),
+  estimate = c(
+    get_theta("tcl"),
+    get_theta("tvc"),
+    get_theta("tq"),
+    get_theta("tvp"),
+    get_theta("prop.sd")
+  ),
+  transformed_parameter = c(
+    "CL",
+    "Vc",
+    "Q",
+    "Vp",
+    "prop.sd"
+  ),
+  transformed_estimate = c(
+    exp(get_theta("tcl")),
+    exp(get_theta("tvc")),
+    exp(get_theta("tq")),
+    exp(get_theta("tvp")),
+    get_theta("prop.sd")
+  )
+)
+
+missing_fixed_effects <- selected_model_parameters %>%
+  filter(
+    !is.finite(estimate)
+  )
+
+if (nrow(missing_fixed_effects) > 0) {
+  stop(
+    "Required fixed effects could not be extracted: ",
+    paste(
+      missing_fixed_effects$parameter,
+      collapse = ", "
+    )
+  )
+}
+
+# -------------------------------------------------------------------------
+# ETA names required by the IV simulation code
+# -------------------------------------------------------------------------
+
+eta_names_needed <- c(
+  "eta.cl",
+  "eta.vc"
+)
+
+# Treat eta.cl, eta_cl and similar forms as equivalent.
+normalize_eta_name <- function(x) {
+  gsub(
+    "[^a-z0-9]",
+    "",
+    tolower(
+      as.character(x)
+    )
+  )
+}
+
+match_eta_positions <- function(
+  available_names,
+  requested_names
+) {
+  if (
+    is.null(available_names) ||
+    length(available_names) == 0
+  ) {
+    return(NULL)
+  }
+
+  positions <- match(
+    normalize_eta_name(requested_names),
+    normalize_eta_name(available_names)
+  )
+
+  if (anyNA(positions)) {
+    return(NULL)
+  }
+
+  positions
+}
+
+as_numeric_matrix <- function(x) {
+  x_matrix <- as.matrix(x)
+
+  matrix(
+    suppressWarnings(
+      as.numeric(x_matrix)
+    ),
+    nrow = nrow(x_matrix),
+    ncol = ncol(x_matrix),
+    dimnames = dimnames(x_matrix)
+  )
+}
+
+# -------------------------------------------------------------------------
+# Extract from a square covariance matrix
+# -------------------------------------------------------------------------
+
+extract_from_square_matrix <- function(
+  candidate,
+  eta_names_needed,
+  source_name
+) {
+  if (is.null(candidate)) {
+    return(NULL)
+  }
+
+  candidate_matrix <- tryCatch(
+    as_numeric_matrix(candidate),
+    error = function(e) NULL
+  )
+
+  if (
+    is.null(candidate_matrix) ||
+    nrow(candidate_matrix) == 0 ||
+    nrow(candidate_matrix) != ncol(candidate_matrix)
+  ) {
+    return(NULL)
+  }
+
+  row_positions <- match_eta_positions(
+    rownames(candidate_matrix),
+    eta_names_needed
+  )
+
+  column_positions <- match_eta_positions(
+    colnames(candidate_matrix),
+    eta_names_needed
+  )
+
+  if (
+    !is.null(row_positions) &&
+    !is.null(column_positions)
+  ) {
+    omega_matrix <- candidate_matrix[
+      row_positions,
+      column_positions,
+      drop = FALSE
+    ]
+  } else if (
+    nrow(candidate_matrix) ==
+      length(eta_names_needed) &&
+    ncol(candidate_matrix) ==
+      length(eta_names_needed)
+  ) {
+    warning(
+      "Omega names did not match eta.cl and eta.vc. ",
+      "Using the two-by-two matrix in stored model order."
+    )
+
+    omega_matrix <- candidate_matrix
+  } else {
+    return(NULL)
+  }
+
+  if (
+    any(!is.finite(omega_matrix)) ||
+    any(diag(omega_matrix) < 0)
+  ) {
+    return(NULL)
+  }
+
+  rownames(omega_matrix) <- eta_names_needed
+  colnames(omega_matrix) <- eta_names_needed
+
+  attr(
+    omega_matrix,
+    "omega_source"
+  ) <- source_name
+
+  omega_matrix
+}
+
+# -------------------------------------------------------------------------
+# Extract from a tabular VarCorr result
+# -------------------------------------------------------------------------
+
+extract_from_varcorr_table <- function(
+  fit,
+  eta_names_needed
+) {
+  varcorr_object <- tryCatch(
+    VarCorr(fit),
+    error = function(e) NULL
+  )
+
+  if (is.null(varcorr_object)) {
+    return(NULL)
+  }
+
+  varcorr_table <- tryCatch(
+    as.data.frame(
+      varcorr_object,
+      stringsAsFactors = FALSE
+    ),
+    error = function(e) NULL
+  )
+
+  if (
+    is.null(varcorr_table) ||
+    nrow(varcorr_table) == 0
+  ) {
+    return(NULL)
+  }
+
+  eta_labels <- rownames(
+    varcorr_table
+  )
+
+  default_rownames <- (
+    !is.null(eta_labels) &&
+    identical(
+      eta_labels,
+      as.character(
+        seq_len(
+          nrow(varcorr_table)
+        )
+      )
+    )
+  )
+
+  if (
+    is.null(eta_labels) ||
+    default_rownames
+  ) {
+    label_columns <- names(varcorr_table)[
+      grepl(
+        "eta|parameter|effect|name",
+        names(varcorr_table),
+        ignore.case = TRUE
+      )
+    ]
+
+    if (length(label_columns) == 0) {
+      return(NULL)
+    }
+
+    eta_labels <- as.character(
+      varcorr_table[[label_columns[[1]]]]
+    )
+  }
+
+  row_positions <- match_eta_positions(
+    eta_labels,
+    eta_names_needed
+  )
+
+  if (is.null(row_positions)) {
+    return(NULL)
+  }
+
+  variance_columns <- names(varcorr_table)[
+    grepl(
+      "variance|^var$|omega",
+      names(varcorr_table),
+      ignore.case = TRUE
+    )
+  ]
+
+  sd_columns <- names(varcorr_table)[
+    grepl(
+      "std.?dev|standard.?deviation|^sd$",
+      names(varcorr_table),
+      ignore.case = TRUE
+    )
+  ]
+
+  if (length(variance_columns) > 0) {
+    omega_variances <- suppressWarnings(
+      as.numeric(
+        as.character(
+          varcorr_table[
+            row_positions,
+            variance_columns[[1]]
+          ]
+        )
+      )
+    )
+
+    source_name <- paste0(
+      "VarCorr variance column: ",
+      variance_columns[[1]]
+    )
+  } else if (length(sd_columns) > 0) {
+    omega_sd <- suppressWarnings(
+      as.numeric(
+        as.character(
+          varcorr_table[
+            row_positions,
+            sd_columns[[1]]
+          ]
+        )
+      )
+    )
+
+    omega_variances <- omega_sd^2
+
+    source_name <- paste0(
+      "VarCorr standard-deviation column: ",
+      sd_columns[[1]]
+    )
+  } else {
+    return(NULL)
+  }
+
+  if (
+    length(omega_variances) !=
+      length(eta_names_needed) ||
+    any(!is.finite(omega_variances)) ||
+    any(omega_variances < 0)
+  ) {
+    return(NULL)
+  }
+
+  omega_matrix <- diag(
+    omega_variances,
+    nrow = length(eta_names_needed),
+    ncol = length(eta_names_needed),
+    dimnames = list(
+      eta_names_needed,
+      eta_names_needed
+    )
+  )
+
+  attr(
+    omega_matrix,
+    "omega_source"
+  ) <- source_name
+
+  omega_matrix
+}
+
+# -------------------------------------------------------------------------
+# Main omega extraction
+# -------------------------------------------------------------------------
+
+extract_selected_omega <- function(
+  fit,
+  eta_names_needed
+) {
+  # First choice: omega stored directly in the fit.
+  omega_matrix <- extract_from_square_matrix(
+    candidate = tryCatch(
+      fit$omega,
+      error = function(e) NULL
+    ),
+    eta_names_needed = eta_names_needed,
+    source_name = "selected_fit$omega"
+  )
+
+  if (!is.null(omega_matrix)) {
+    return(omega_matrix)
+  }
+
+  # Second choice: VarCorr returned as a covariance matrix.
+  varcorr_object <- tryCatch(
+    VarCorr(fit),
+    error = function(e) NULL
+  )
+
+  omega_matrix <- extract_from_square_matrix(
+    candidate = varcorr_object,
+    eta_names_needed = eta_names_needed,
+    source_name = "VarCorr(selected_fit) covariance matrix"
+  )
+
+  if (!is.null(omega_matrix)) {
+    return(omega_matrix)
+  }
+
+  # Third choice: VarCorr returned as a table.
+  omega_matrix <- extract_from_varcorr_table(
+    fit = fit,
+    eta_names_needed = eta_names_needed
+  )
+
+  if (!is.null(omega_matrix)) {
+    return(omega_matrix)
+  }
+
+  fit_omega_names <- tryCatch(
+    rownames(
+      as.matrix(
+        fit$omega
+      )
+    ),
+    error = function(e) character()
+  )
+
+  varcorr_names <- tryCatch(
+    rownames(
+      as.matrix(
+        VarCorr(fit)
+      )
+    ),
+    error = function(e) character()
+  )
+
+  stop(
+    paste0(
+      "Could not extract omega for the required ETAs.\n",
+      "Required ETAs: ",
+      paste(
+        eta_names_needed,
+        collapse = ", "
+      ),
+      "\nselected_fit$omega row names: ",
+      ifelse(
+        length(fit_omega_names) > 0,
+        paste(
+          fit_omega_names,
+          collapse = ", "
+        ),
+        "<unavailable>"
+      ),
+      "\nVarCorr row names: ",
+      ifelse(
+        length(varcorr_names) > 0,
+        paste(
+          varcorr_names,
+          collapse = ", "
+        ),
+        "<unavailable>"
+      )
+    )
+  )
+}
+
+# -------------------------------------------------------------------------
+# Extract and validate omega
+# -------------------------------------------------------------------------
+
+omega_matrix <- extract_selected_omega(
+  fit = selected_fit,
+  eta_names_needed = eta_names_needed
+)
+
+omega_source <- attr(
+  omega_matrix,
+  "omega_source"
+)
+
+# Force exact numerical symmetry.
+omega_matrix <- (
+  omega_matrix +
+    t(omega_matrix)
+) / 2
+
+# Prevent exactly zero variances from breaking simulation.
+diag(omega_matrix) <- pmax(
+  diag(omega_matrix),
+  1e-12
+)
+
+# Confirm positive definiteness for chol().
+omega_eigenvalues <- eigen(
+  omega_matrix,
+  symmetric = TRUE,
+  only.values = TRUE
+)$values
+
+if (min(omega_eigenvalues) <= 0) {
+  diagonal_adjustment <- abs(
+    min(omega_eigenvalues)
+  ) + 1e-10
+
+  warning(
+    "Omega was not positive definite. ",
+    "Adding a diagonal adjustment of ",
+    signif(
+      diagonal_adjustment,
+      4
+    ),
+    "."
+  )
+
+  omega_matrix <- omega_matrix +
+    diag(
+      diagonal_adjustment,
+      nrow(omega_matrix)
+    )
+}
+
+omega_summary <- tibble(
+  eta = rownames(omega_matrix),
+  variance = diag(omega_matrix),
+  sd = sqrt(
+    diag(omega_matrix)
+  ),
+  source = omega_source
+)
+
+# -------------------------------------------------------------------------
+# Save parameter and omega outputs
+# -------------------------------------------------------------------------
+
+readr::write_csv(
+  selected_model_parameters,
+  file.path(
+    tables_dir,
+    "iv_bolus_2cmt_vpc_selected_model_parameters.csv"
+  )
+)
+
+readr::write_csv(
+  omega_summary,
+  file.path(
+    tables_dir,
+    "iv_bolus_2cmt_vpc_omega_summary.csv"
+  )
+)
+
+readr::write_csv(
+  as.data.frame(omega_matrix) %>%
+    tibble::rownames_to_column(
+      "eta"
+    ),
+  file.path(
+    tables_dir,
+    "iv_bolus_2cmt_vpc_omega_matrix.csv"
+  )
+)
+
+cat(
+  "Omega extraction source:",
+  omega_source,
+  "\n"
+)
+
+cat(
+  "Omega matrix used for IV VPC simulation:\n"
+)
+
+print(
+  omega_matrix
+)
+
+kable(
+  selected_model_parameters,
+  digits = 4,
+  caption = "Selected Model Parameters Used for IV Bolus VPC"
+)
+
+kable(
+  omega_summary,
+  digits = 4,
+  caption = "IIV Variance Summary Used for IV Bolus VPC"
+)
+```
+
+# VPC simulation helper functions
+
+```{r vpc-helper-functions}
+matrix_exponential <- function(A, t) {
+  eig <- eigen(A)
+  V <- eig$vectors
+  Vinv <- solve(V)
+  exp_diag <- diag(exp(eig$values * t), nrow = length(eig$values))
+  result <- V %*% exp_diag %*% Vinv
+  Re(result)
+}
+
+iv_bolus_2cmt_concentration <- function(times, dose, CL, Vc, Q, Vp) {
+  k10 <- CL / Vc
+  k12 <- Q / Vc
+  k21 <- Q / Vp
+
+  A <- matrix(
+    c(
+      -(k10 + k12),  k21,
+       k12,         -k21
+    ),
+    nrow = 2,
+    byrow = TRUE
+  )
+
+  initial_state <- c(centr = dose, peri = 0)
+
+  cp <- purrr::map_dbl(
+    times,
+    function(t) {
+      state_t <- matrix_exponential(A, t) %*% initial_state
+      central_amount <- as.numeric(state_t[1])
+      central_amount / Vc
+    }
+  )
+
+  pmax(cp, 0)
+}
+
+draw_eta_matrix <- function(n_subjects, omega_matrix) {
+  eta_names <- rownames(omega_matrix)
+  n_eta <- length(eta_names)
+
+  if (n_eta == 1) {
+    eta_matrix <- matrix(
+      rnorm(n_subjects, mean = 0, sd = sqrt(omega_matrix[1, 1])),
+      ncol = 1
+    )
+  } else {
+    z <- matrix(rnorm(n_subjects * n_eta), nrow = n_subjects, ncol = n_eta)
+    eta_matrix <- z %*% chol(omega_matrix)
+  }
+
+  eta_matrix <- as.data.frame(eta_matrix)
+  names(eta_matrix) <- eta_names
+  eta_matrix
+}
+
+simulate_one_vpc_replicate <- function(sim_id, subject_ids, sampling_times, theta_table, omega_matrix, dose) {
+  tcl <- theta_table %>% filter(parameter == "tcl") %>% pull(estimate)
+  tvc <- theta_table %>% filter(parameter == "tvc") %>% pull(estimate)
+  tq  <- theta_table %>% filter(parameter == "tq") %>% pull(estimate)
+  tvp <- theta_table %>% filter(parameter == "tvp") %>% pull(estimate)
+  prop_sd <- theta_table %>% filter(parameter == "prop.sd") %>% pull(estimate)
+
+  n_subjects <- length(subject_ids)
+  eta_df <- draw_eta_matrix(n_subjects, omega_matrix)
+
+  purrr::map2_dfr(
+    subject_ids,
+    seq_len(n_subjects),
+    function(subject_id, subject_index) {
+      eta_cl <- if ("eta.cl" %in% names(eta_df)) eta_df[subject_index, "eta.cl"] else 0
+      eta_vc <- if ("eta.vc" %in% names(eta_df)) eta_df[subject_index, "eta.vc"] else 0
+
+      CL <- exp(tcl + eta_cl)
+      Vc <- exp(tvc + eta_vc)
+      Q  <- exp(tq)
+      Vp <- exp(tvp)
+
+      cp <- iv_bolus_2cmt_concentration(
+        times = sampling_times,
+        dose = dose,
+        CL = CL,
+        Vc = Vc,
+        Q = Q,
+        Vp = Vp
+      )
+
+      simulated_dv <- cp * (1 + rnorm(length(cp), mean = 0, sd = prop_sd))
+      simulated_dv <- pmax(simulated_dv, 0)
+
+      tibble(
+        sim_id = sim_id,
+        ID = subject_id,
+        TIME = sampling_times,
+        PRED_SIM = cp,
+        DV_SIM = simulated_dv
+      )
+    }
+  )
+}
+```
+
+# Run or load VPC simulations
+
+```{r run-or-load-vpc-simulations}
+subject_ids <- sort(unique(observed_data$ID))
+sampling_times <- sort(unique(observed_data$TIME))
+
+if (rerun_vpc_simulation || !file.exists(vpc_simulation_file)) {
+  cat("Running IV bolus VPC simulations...\n")
+
+  vpc_simulated_data <- purrr::map_dfr(
+    seq_len(n_vpc),
+    function(sim_id) {
+      cat("VPC simulation replicate", sim_id, "of", n_vpc, "\n")
+
+      simulate_one_vpc_replicate(
+        sim_id = sim_id,
+        subject_ids = subject_ids,
+        sampling_times = sampling_times,
+        theta_table = selected_model_parameters,
+        omega_matrix = omega_matrix,
+        dose = dose_amount
+      )
+    }
+  )
+
+  saveRDS(vpc_simulated_data, vpc_simulation_file)
+} else {
+  cat("Loading existing IV bolus VPC simulations...\n")
+  vpc_simulated_data <- readRDS(vpc_simulation_file)
+}
+
+vpc_simulation_summary <- vpc_simulated_data %>%
+  summarise(
+    n_sim_replicates = n_distinct(sim_id),
+    n_subjects_per_replicate = n_distinct(ID),
+    n_rows = n(),
+    min_time = min(TIME, na.rm = TRUE),
+    max_time = max(TIME, na.rm = TRUE),
+    min_DV_SIM = min(DV_SIM, na.rm = TRUE),
+    max_DV_SIM = max(DV_SIM, na.rm = TRUE),
+    dose_amount_used = dose_amount
+  )
+
+readr::write_csv(
+  vpc_simulation_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_vpc_simulation_summary.csv")
+)
+
+kable(
+  vpc_simulation_summary,
+  digits = 3,
+  caption = "IV Bolus VPC Simulation Summary"
+)
+```
+
+# Observed percentile summary
+
+```{r observed-percentile-summary}
+observed_percentiles <- observed_data %>%
+  group_by(TIME) %>%
+  summarise(
+    n = n(),
+    obs_q05 = quantile(DV, 0.05, na.rm = TRUE),
+    obs_q50 = quantile(DV, 0.50, na.rm = TRUE),
+    obs_q95 = quantile(DV, 0.95, na.rm = TRUE),
+    obs_mean = mean(DV, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+readr::write_csv(
+  observed_percentiles,
+  file.path(tables_dir, "iv_bolus_2cmt_vpc_observed_percentiles.csv")
+)
+
+kable(
+  observed_percentiles,
+  digits = 4,
+  caption = "Observed Percentiles by Time"
+)
+```
+
+# Simulated percentile summary
+
+```{r simulated-percentile-summary}
+simulated_percentiles_by_replicate <- vpc_simulated_data %>%
+  group_by(sim_id, TIME) %>%
+  summarise(
+    sim_q05 = quantile(DV_SIM, 0.05, na.rm = TRUE),
+    sim_q50 = quantile(DV_SIM, 0.50, na.rm = TRUE),
+    sim_q95 = quantile(DV_SIM, 0.95, na.rm = TRUE),
+    sim_mean = mean(DV_SIM, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+vpc_summary <- simulated_percentiles_by_replicate %>%
+  group_by(TIME) %>%
+  summarise(
+    sim_q05_median = median(sim_q05, na.rm = TRUE),
+    sim_q05_lo = quantile(sim_q05, 0.025, na.rm = TRUE),
+    sim_q05_hi = quantile(sim_q05, 0.975, na.rm = TRUE),
+    sim_q50_median = median(sim_q50, na.rm = TRUE),
+    sim_q50_lo = quantile(sim_q50, 0.025, na.rm = TRUE),
+    sim_q50_hi = quantile(sim_q50, 0.975, na.rm = TRUE),
+    sim_q95_median = median(sim_q95, na.rm = TRUE),
+    sim_q95_lo = quantile(sim_q95, 0.025, na.rm = TRUE),
+    sim_q95_hi = quantile(sim_q95, 0.975, na.rm = TRUE),
+    sim_mean_median = median(sim_mean, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  left_join(
+    observed_percentiles,
+    by = "TIME"
+  )
+
+readr::write_csv(
+  simulated_percentiles_by_replicate,
+  file.path(tables_dir, "iv_bolus_2cmt_vpc_simulated_percentiles_by_replicate.csv")
+)
+
+readr::write_csv(
+  vpc_summary,
+  file.path(tables_dir, "iv_bolus_2cmt_vpc_summary.csv")
+)
+
+kable(
+  vpc_summary,
+  digits = 4,
+  caption = "IV Bolus VPC Summary by Time"
+)
+```
+
+# VPC coverage summary
+
+```{r vpc-coverage-summary}
+vpc_coverage_by_time <- observed_data %>%
+  left_join(
+    vpc_summary %>%
+      select(TIME, sim_q05_median, sim_q95_median),
+    by = "TIME"
+  ) %>%
+  group_by(TIME) %>%
+  summarise(
+    n_observations = n(),
+    n_inside_90_prediction_interval = sum(
+      DV >= sim_q05_median & DV <= sim_q95_median,
+      na.rm = TRUE
+    ),
+    percent_inside_90_prediction_interval = 100 * mean(
+      DV >= sim_q05_median & DV <= sim_q95_median,
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  )
+
+vpc_percentile_check <- vpc_summary %>%
+  transmute(
+    TIME,
+    obs_q05,
+    sim_q05_lo,
+    sim_q05_hi,
+    obs_q05_inside_sim_interval = obs_q05 >= sim_q05_lo & obs_q05 <= sim_q05_hi,
+    obs_q50,
+    sim_q50_lo,
+    sim_q50_hi,
+    obs_q50_inside_sim_interval = obs_q50 >= sim_q50_lo & obs_q50 <= sim_q50_hi,
+    obs_q95,
+    sim_q95_lo,
+    sim_q95_hi,
+    obs_q95_inside_sim_interval = obs_q95 >= sim_q95_lo & obs_q95 <= sim_q95_hi
+  )
+
+vpc_coverage_overall <- vpc_coverage_by_time %>%
+  summarise(
+    n_time_points = n(),
+    median_percent_inside_90_prediction_interval = median(
+      percent_inside_90_prediction_interval,
+      na.rm = TRUE
+    ),
+    min_percent_inside_90_prediction_interval = min(
+      percent_inside_90_prediction_interval,
+      na.rm = TRUE
+    ),
+    max_percent_inside_90_prediction_interval = max(
+      percent_inside_90_prediction_interval,
+      na.rm = TRUE
+    )
+  ) %>%
+  mutate(
+    n_time_points_obs_q05_outside_sim_interval = sum(!vpc_percentile_check$obs_q05_inside_sim_interval),
+    n_time_points_obs_q50_outside_sim_interval = sum(!vpc_percentile_check$obs_q50_inside_sim_interval),
+    n_time_points_obs_q95_outside_sim_interval = sum(!vpc_percentile_check$obs_q95_inside_sim_interval)
+  )
+
+readr::write_csv(
+  vpc_coverage_by_time,
+  file.path(tables_dir, "iv_bolus_2cmt_vpc_coverage_by_time.csv")
+)
+
+readr::write_csv(
+  vpc_percentile_check,
+  file.path(tables_dir, "iv_bolus_2cmt_vpc_percentile_check.csv")
+)
+
+readr::write_csv(
+  vpc_coverage_overall,
+  file.path(tables_dir, "iv_bolus_2cmt_vpc_coverage_overall.csv")
+)
+
+kable(
+  vpc_coverage_by_time,
+  digits = 2,
+  caption = "IV Bolus VPC Coverage by Time"
+)
+
+kable(
+  vpc_coverage_overall,
+  digits = 2,
+  caption = "Overall IV Bolus VPC Coverage Summary"
+)
+```
+
+# VPC plot
+
+```{r vpc-plot, message=FALSE, warning=FALSE, fig.width=8, fig.height=5}
+p_vpc <- ggplot(vpc_summary, aes(x = TIME)) +
+  geom_ribbon(aes(ymin = sim_q05_lo, ymax = sim_q05_hi), alpha = 0.15) +
+  geom_ribbon(aes(ymin = sim_q50_lo, ymax = sim_q50_hi), alpha = 0.15) +
+  geom_ribbon(aes(ymin = sim_q95_lo, ymax = sim_q95_hi), alpha = 0.15) +
+  geom_line(aes(y = sim_q05_median), linetype = "dashed") +
+  geom_line(aes(y = sim_q50_median), linetype = "dashed") +
+  geom_line(aes(y = sim_q95_median), linetype = "dashed") +
+  geom_line(aes(y = obs_q05), linewidth = 1) +
+  geom_line(aes(y = obs_q50), linewidth = 1) +
+  geom_line(aes(y = obs_q95), linewidth = 1) +
+  geom_point(aes(y = obs_q05), size = 2) +
+  geom_point(aes(y = obs_q50), size = 2) +
+  geom_point(aes(y = obs_q95), size = 2) +
+  labs(
+    title = "IV Bolus 2CMT Visual Predictive Check",
+    subtitle = "Solid lines = observed percentiles; dashed lines/ribbons = simulated percentile intervals",
+    x = "Time",
+    y = "Concentration"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "iv_bolus_2cmt_vpc_percentile_plot.png"),
+  plot = p_vpc,
+  width = 8,
+  height = 5,
+  dpi = 300
+)
+
+print(p_vpc)
+```
+
+# VPC plot on log scale
+
+```{r vpc-log-plot, message=FALSE, warning=FALSE, fig.width=8, fig.height=5}
+vpc_summary_log <- vpc_summary %>%
+  mutate(
+    across(
+      c(
+        sim_q05_median,
+        sim_q05_lo,
+        sim_q05_hi,
+        sim_q50_median,
+        sim_q50_lo,
+        sim_q50_hi,
+        sim_q95_median,
+        sim_q95_lo,
+        sim_q95_hi,
+        obs_q05,
+        obs_q50,
+        obs_q95
+      ),
+      ~ pmax(.x, 1e-6)
+    )
+  )
+
+p_vpc_log <- ggplot(vpc_summary_log, aes(x = TIME)) +
+  geom_ribbon(aes(ymin = sim_q05_lo, ymax = sim_q05_hi), alpha = 0.15) +
+  geom_ribbon(aes(ymin = sim_q50_lo, ymax = sim_q50_hi), alpha = 0.15) +
+  geom_ribbon(aes(ymin = sim_q95_lo, ymax = sim_q95_hi), alpha = 0.15) +
+  geom_line(aes(y = sim_q05_median), linetype = "dashed") +
+  geom_line(aes(y = sim_q50_median), linetype = "dashed") +
+  geom_line(aes(y = sim_q95_median), linetype = "dashed") +
+  geom_line(aes(y = obs_q05), linewidth = 1) +
+  geom_line(aes(y = obs_q50), linewidth = 1) +
+  geom_line(aes(y = obs_q95), linewidth = 1) +
+  geom_point(aes(y = obs_q05), size = 2) +
+  geom_point(aes(y = obs_q50), size = 2) +
+  geom_point(aes(y = obs_q95), size = 2) +
+  scale_y_log10() +
+  labs(
+    title = "IV Bolus 2CMT Visual Predictive Check",
+    subtitle = "Log-scale concentration axis",
+    x = "Time",
+    y = "Concentration, log10 scale"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "iv_bolus_2cmt_vpc_percentile_plot_log_scale.png"),
+  plot = p_vpc_log,
+  width = 8,
+  height = 5,
+  dpi = 300
+)
+
+print(p_vpc_log)
+```
+
+# Observed vs simulated distribution by time
+
+```{r observed-vs-simulated-distribution, message=FALSE, warning=FALSE, fig.width=8, fig.height=5}
+set.seed(20260706)
+
+sampled_sim_ids <- sample(
+  unique(vpc_simulated_data$sim_id),
+  size = min(20, n_distinct(vpc_simulated_data$sim_id))
+)
+
+distribution_plot_data <- bind_rows(
+  observed_data %>%
+    transmute(
+      source = "Observed",
+      TIME = TIME,
+      DV = DV
+    ),
+  vpc_simulated_data %>%
+    filter(sim_id %in% sampled_sim_ids) %>%
+    transmute(
+      source = "Simulated",
+      TIME = TIME,
+      DV = DV_SIM
+    )
+)
+
+p_dist <- distribution_plot_data %>%
+  ggplot(aes(x = factor(TIME), y = DV)) +
+  geom_boxplot(outlier.alpha = 0.25) +
+  facet_wrap(~ source) +
+  labs(
+    title = "Observed vs Simulated Concentration Distributions by Time",
+    subtitle = "Simulated panel shows a subset of VPC replicates",
+    x = "Time",
+    y = "Concentration"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "iv_bolus_2cmt_vpc_observed_vs_simulated_distribution_by_time.png"),
+  plot = p_dist,
+  width = 8,
+  height = 5,
+  dpi = 300
+)
+
+print(p_dist)
+```
+
+# Prediction interval coverage plot
+
+```{r coverage-plot, message=FALSE, warning=FALSE, fig.width=7, fig.height=5}
+p_coverage <- vpc_coverage_by_time %>%
+  ggplot(aes(x = TIME, y = percent_inside_90_prediction_interval)) +
+  geom_point(size = 2) +
+  geom_line() +
+  geom_hline(yintercept = 90, linetype = "dashed") +
+  geom_hline(yintercept = c(80, 100), linetype = "dotted") +
+  labs(
+    title = "Observed Data Coverage Within Simulated 90% Prediction Interval",
+    x = "Time",
+    y = "Observed Data Inside Simulated 5th to 95th Percentiles (%)"
+  ) +
+  theme_bw()
+
+ggsave(
+  filename = file.path(figures_dir, "iv_bolus_2cmt_vpc_coverage_by_time.png"),
+  plot = p_coverage,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+
+print(p_coverage)
+```
+
+# VPC final interpretation
+
+```{r vpc-final-interpretation}
+median_coverage <- vpc_coverage_overall$median_percent_inside_90_prediction_interval[1]
+n_q05_outside <- vpc_coverage_overall$n_time_points_obs_q05_outside_sim_interval[1]
+n_q50_outside <- vpc_coverage_overall$n_time_points_obs_q50_outside_sim_interval[1]
+n_q95_outside <- vpc_coverage_overall$n_time_points_obs_q95_outside_sim_interval[1]
+
+vpc_interpretation <- tibble(
+  diagnostic_item = c(
+    "Median observed coverage inside simulated 90% prediction interval",
+    "Observed 5th percentile outside simulated percentile interval",
+    "Observed median outside simulated percentile interval",
+    "Observed 95th percentile outside simulated percentile interval",
+    "Overall VPC status"
+  ),
+  value = c(
+    paste0(round(median_coverage, 2), "%"),
+    as.character(n_q05_outside),
+    as.character(n_q50_outside),
+    as.character(n_q95_outside),
+    NA
+  ),
+  status = c(
+    ifelse(median_coverage >= 80 && median_coverage <= 100, "Acceptable", "Review"),
+    ifelse(n_q05_outside <= 1, "Acceptable", "Review"),
+    ifelse(n_q50_outside <= 1, "Acceptable", "Review"),
+    ifelse(n_q95_outside <= 1, "Acceptable", "Review"),
+    NA
+  )
+)
+
+n_review <- vpc_interpretation %>%
+  filter(!is.na(status), status == "Review") %>%
+  nrow()
+
+vpc_interpretation <- vpc_interpretation %>%
+  mutate(
+    status = ifelse(
+      diagnostic_item == "Overall VPC status",
+      ifelse(n_review == 0, "Acceptable for SCM", "Review before SCM"),
+      status
+    ),
+    value = ifelse(
+      diagnostic_item == "Overall VPC status",
+      paste0(n_review, " diagnostic item(s) flagged for review"),
+      value
+    )
+  )
+
+readr::write_csv(
+  vpc_interpretation,
+  file.path(tables_dir, "iv_bolus_2cmt_vpc_final_interpretation.csv")
+)
+
+kable(
+  vpc_interpretation,
+  caption = "IV Bolus VPC Final Interpretation"
+)
+```
+
+# Output files
+
+This workflow creates VPC outputs in:
+
+```text
+Model_Validation/IV_Bolus_2CMT/05_VPC/Results/
+```
+
+Main tables:
+
+```text
+Results/Tables/iv_bolus_2cmt_vpc_observed_data_summary.csv
+Results/Tables/iv_bolus_2cmt_vpc_selected_model_parameters.csv
+Results/Tables/iv_bolus_2cmt_vpc_omega_summary.csv
+Results/Tables/iv_bolus_2cmt_vpc_simulation_summary.csv
+Results/Tables/iv_bolus_2cmt_vpc_observed_percentiles.csv
+Results/Tables/iv_bolus_2cmt_vpc_simulated_percentiles_by_replicate.csv
+Results/Tables/iv_bolus_2cmt_vpc_summary.csv
+Results/Tables/iv_bolus_2cmt_vpc_coverage_by_time.csv
+Results/Tables/iv_bolus_2cmt_vpc_percentile_check.csv
+Results/Tables/iv_bolus_2cmt_vpc_coverage_overall.csv
+Results/Tables/iv_bolus_2cmt_vpc_final_interpretation.csv
+```
+
+Main figures:
+
+```text
+Results/Figures/iv_bolus_2cmt_vpc_percentile_plot.png
+Results/Figures/iv_bolus_2cmt_vpc_percentile_plot_log_scale.png
+Results/Figures/iv_bolus_2cmt_vpc_observed_vs_simulated_distribution_by_time.png
+Results/Figures/iv_bolus_2cmt_vpc_coverage_by_time.png
+```
+
+Cached simulations:
+
+```text
+Results/Simulations/iv_bolus_2cmt_vpc_simulated_data.rds
+```

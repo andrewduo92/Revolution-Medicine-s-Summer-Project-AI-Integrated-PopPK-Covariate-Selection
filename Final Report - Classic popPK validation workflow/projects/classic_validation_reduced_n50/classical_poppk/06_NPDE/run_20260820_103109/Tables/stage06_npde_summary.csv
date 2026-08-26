@@ -1,0 +1,3 @@
+"analysis","n_npde","npde_mean","npde_sd","npde_variance","npde_median","npde_p05","npde_p95","abs_npde_gt_2_n","abs_npde_gt_2_pct","abs_npde_gt_3_n","abs_npde_gt_3_pct","mean_test_p_value","variance_test_p_value","shapiro_normality_p_value","global_test_p_value"
+"primary_ties_false",350,0.042357462669141,1.04699665544312,1.09620199650908,0.00193594376981223,-1.54443235318733,1.76070916554496,21,6,4,1.14285714285714,1,0.625992659834202,1,0.625992659834202
+"sensitivity_ties_true",350,0.0277150699128107,1.03631084934919,1.07394017647884,0,-1.55477359459685,1.72580630881115,20,5.71428571428571,0,0,1,0.983128516897943,1,0.983128516897943

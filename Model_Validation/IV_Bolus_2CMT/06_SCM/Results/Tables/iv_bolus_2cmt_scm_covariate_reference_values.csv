@@ -1,0 +1,8 @@
+covariate,reference_value,relationship
+AGE,60.5,log-linear power model centered on median
+WT,70.32803281816774,log-linear power model centered on median
+CRCL,95.55753632457484,log-linear power model centered on median
+ALB,3.77983604977357,log-linear power model centered on median
+HGB,11.38534142991125,log-linear power model centered on median
+SEX_MALE,1,binary exponential shift
+ECOG1,1,binary exponential shift

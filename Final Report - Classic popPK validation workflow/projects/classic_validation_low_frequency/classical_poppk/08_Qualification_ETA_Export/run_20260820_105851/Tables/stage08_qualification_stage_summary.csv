@@ -1,0 +1,6 @@
+"stage","status"
+"03 Parameter Uncertainty / Bootstrap","PASS"
+"04 Model Diagnostics - GOF / VPC","PASS"
+"05 ETA / Shrinkage","PASS"
+"06 NPDE","PASS"
+"07 SCM","REVIEW"

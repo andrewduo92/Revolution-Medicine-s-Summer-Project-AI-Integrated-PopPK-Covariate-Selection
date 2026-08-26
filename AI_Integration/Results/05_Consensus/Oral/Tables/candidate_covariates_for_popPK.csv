@@ -1,0 +1,13 @@
+TARGET,FEATURE,CONSENSUS_RANK,CONSENSUS_STRENGTH,N_METHODS_TOP5,MEAN_RANK,RANK_SD,RECOMMENDATION
+ETA_CL,CRCL,1,Strong,4,1.0,0.0,Prioritize for PopPK testing
+ETA_CL,WT,2,Strong,4,2.0,0.0,Prioritize for PopPK testing
+ETA_CL,HGB,3,Strong,4,3.25,0.5,Prioritize for PopPK testing
+ETA_CL,AGE,4,Strong,3,4.5,1.0,Prioritize for PopPK testing
+ETA_CL,LIVER_METS,5,Moderate,2,5.75,2.217355782608345,Consider after scientific review
+ETA_CL,ALB,6,Moderate,2,6.25,1.5,Consider after scientific review
+ETA_VC,WT,1,Strong,4,1.0,0.0,Prioritize for PopPK testing
+ETA_VC,PRIOR_DOCETAXEL,2,Strong,4,3.5,0.5773502691896257,Prioritize for PopPK testing
+ETA_VC,SEX,3,Strong,3,4.25,3.304037933599835,Prioritize for PopPK testing
+ETA_VC,HGB,4,Moderate,2,5.25,4.272001872658765,Consider after scientific review
+ETA_VC,ALB,5,Moderate,2,5.75,2.753785273643051,Consider after scientific review
+ETA_VC,ECOG,5,Moderate,2,5.75,2.217355782608345,Consider after scientific review

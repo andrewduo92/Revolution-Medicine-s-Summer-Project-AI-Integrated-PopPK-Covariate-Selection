@@ -1,0 +1,1432 @@
+---
+title: "Base Model Development: Oral Two-Compartment PopPK Model"
+author: "AI-integrated PopPK Model Project"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+---
+
+# Overview
+
+This R Markdown document develops the **base population pharmacokinetic (PopPK) model** for the oral two-compartment synthetic cohort.
+
+This workflow is intentionally limited to **base model development**. It does **not** perform stepwise covariate modeling (SCM), AI-assisted covariate selection, or final model qualification.
+
+The goals are to:
+
+1. Load the oral two-compartment synthetic cohort.
+2. Prepare the dataset for `nlmixr2`.
+3. Fit candidate base models with different residual-error structures, inter-individual variability structures, and estimation methods.
+4. Compare model fit, parameter plausibility, runtime, and numerical stability.
+5. Select a provisional base model for downstream diagnostics and covariate modeling.
+
+The selected base model from this workflow should be carried forward into:
+
+```text
+Model_Validation/Oral_2CMT/02_Model_Diagnostics/
+Model_Validation/Oral_2CMT/03_Parameter_Uncertainty/
+Model_Validation/Oral_2CMT/04_Covariate_Modeling_SCM/
+```
+
+# Load packages
+
+```{r load-packages, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(nlmixr2)
+library(rxode2)
+library(knitr)
+```
+
+# Directory setup
+
+```{r directory-setup}
+find_repo_root <- function(start_dir = getwd()) {
+  current <- normalizePath(start_dir, winslash = "/", mustWork = TRUE)
+
+  repeat {
+    if (
+      dir.exists(file.path(current, "Synthetic_Cohort")) &&
+      dir.exists(file.path(current, "Model_Validation"))
+    ) {
+      return(current)
+    }
+
+    parent <- dirname(current)
+
+    if (identical(parent, current)) {
+      stop("Could not locate repository root containing Synthetic_Cohort and Model_Validation.")
+    }
+
+    current <- parent
+  }
+}
+
+repo_root <- find_repo_root()
+
+analysis_dir <- file.path(
+  repo_root,
+  "Model_Validation",
+  "Oral_2CMT",
+  "01_Base_Model_Development"
+)
+
+results_dir <- file.path(analysis_dir, "Results")
+fits_dir <- file.path(results_dir, "Fits")
+tables_dir <- file.path(results_dir, "Tables")
+figures_dir <- file.path(results_dir, "Figures")
+
+dir.create(analysis_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(results_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(fits_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(tables_dir, showWarnings = FALSE, recursive = TRUE)
+dir.create(figures_dir, showWarnings = FALSE, recursive = TRUE)
+
+oral_data_file <- file.path(
+  repo_root,
+  "Synthetic_Cohort",
+  "Upd_Scaled_Syn_Cohort_2_Cmpt_oral",
+  "updated_sim_data.csv"
+)
+
+if (!file.exists(oral_data_file)) {
+  stop("Could not find oral cohort file: ", oral_data_file)
+}
+
+cat("Repository root:", repo_root, "\n")
+cat("Analysis directory:", analysis_dir, "\n")
+cat("Oral data file:", oral_data_file, "\n")
+```
+
+# Load oral synthetic cohort
+
+```{r load-data, message=FALSE, warning=FALSE}
+sim_data_raw <- readr::read_csv(oral_data_file, show_col_types = FALSE)
+
+required_columns <- c(
+  "ID", "time", "DV", "AGE", "SEX", "WT", "CRCL", "ECOG",
+  "ALB", "HGB", "CL", "Vc", "Q", "Vp", "KA"
+)
+
+missing_columns <- setdiff(required_columns, names(sim_data_raw))
+
+if (length(missing_columns) > 0) {
+  stop("Missing required columns: ", paste(missing_columns, collapse = ", "))
+}
+
+data_summary <- tibble(
+  source_file = oral_data_file,
+  n_subjects = n_distinct(sim_data_raw$ID),
+  n_observations = nrow(sim_data_raw),
+  min_time = min(sim_data_raw$time, na.rm = TRUE),
+  max_time = max(sim_data_raw$time, na.rm = TRUE),
+  min_DV = min(sim_data_raw$DV, na.rm = TRUE),
+  max_DV = max(sim_data_raw$DV, na.rm = TRUE)
+)
+
+readr::write_csv(
+  data_summary,
+  file.path(tables_dir, "oral_2cmt_base_model_data_summary.csv")
+)
+
+kable(data_summary, digits = 3, caption = "Oral 2CMT Data Summary")
+```
+
+# Prepare nlmixr2 dataset
+
+The oral synthetic cohort was generated with a depot compartment, first-order absorption, a central compartment, and a peripheral compartment.
+
+For `nlmixr2`, the dataset is prepared with:
+
+```text
+CMT = 1 for depot dose records
+CMT = 2 for central concentration observations
+EVID = 1 for dose records
+EVID = 0 for observation records
+```
+
+```{r prepare-nlmixr2-data, message=FALSE, warning=FALSE}
+optional_covariates <- c("ALT", "AST", "PRIOR_IO", "PRIOR_DOCETAXEL", "SMOKING_HISTORY", "LIVER_METS", "TARGET_LESION_SUM")
+missing_optional_covariates <- setdiff(optional_covariates, names(sim_data_raw))
+
+for (col in missing_optional_covariates) {
+  sim_data_raw[[col]] <- NA_real_
+}
+
+subject_covariates <- sim_data_raw %>%
+  arrange(ID, time) %>%
+  group_by(ID) %>%
+  slice(1) %>%
+  ungroup() %>%
+  transmute(
+    ID,
+    AGE,
+    SEX,
+    WT,
+    CRCL,
+    ECOG,
+    ALB,
+    HGB,
+    ALT,
+    AST,
+    PRIOR_IO,
+    PRIOR_DOCETAXEL,
+    SMOKING_HISTORY,
+    LIVER_METS,
+    TARGET_LESION_SUM,
+    CL,
+    Vc,
+    Q,
+    Vp,
+    KA
+  )
+
+subject_covariates <- subject_covariates %>%
+  mutate(
+    SEX_MALE = case_when(
+      as.character(SEX) %in% c("Male", "M", "1", "male", "MALE") ~ 1,
+      as.character(SEX) %in% c("Female", "F", "0", "female", "FEMALE") ~ 0,
+      TRUE ~ NA_real_
+    ),
+    ECOG1 = case_when(
+      as.character(ECOG) %in% c("1", "ECOG1", "PS1") ~ 1,
+      as.character(ECOG) %in% c("0", "ECOG0", "PS0") ~ 0,
+      TRUE ~ as.numeric(ECOG)
+    )
+  )
+
+dose_amount <- 100
+
+dose_records <- subject_covariates %>%
+  transmute(
+    ID,
+    TIME = 0,
+    DV = NA_real_,
+    AMT = dose_amount,
+    EVID = 1,
+    CMT = 1,
+    MDV = 1,
+    AGE,
+    SEX_MALE,
+    WT,
+    CRCL,
+    ECOG1,
+    ALB,
+    HGB,
+    CL,
+    Vc,
+    Q,
+    Vp,
+    KA
+  )
+
+obs_records <- sim_data_raw %>%
+  left_join(
+    subject_covariates %>%
+      select(ID, SEX_MALE, ECOG1),
+    by = "ID"
+  ) %>%
+  transmute(
+    ID,
+    TIME = time,
+    DV = DV,
+    AMT = 0,
+    EVID = 0,
+    CMT = 2,
+    MDV = 0,
+    AGE,
+    SEX_MALE,
+    WT,
+    CRCL,
+    ECOG1,
+    ALB,
+    HGB,
+    CL,
+    Vc,
+    Q,
+    Vp,
+    KA
+  )
+
+pk_data <- bind_rows(dose_records, obs_records) %>%
+  arrange(ID, TIME, desc(EVID)) %>%
+  mutate(
+    ID = as.integer(ID),
+    TIME = as.numeric(TIME),
+    DV = as.numeric(DV),
+    AMT = as.numeric(AMT),
+    EVID = as.integer(EVID),
+    CMT = as.integer(CMT),
+    MDV = as.integer(MDV)
+  )
+
+pk_data_check <- tibble(
+  n_subjects = n_distinct(pk_data$ID),
+  n_rows = nrow(pk_data),
+  n_dose_records = sum(pk_data$EVID == 1),
+  n_observation_records = sum(pk_data$EVID == 0),
+  dose_amount = dose_amount,
+  observation_cmt = 2,
+  dose_cmt = 1,
+  missing_DV_observations = sum(is.na(pk_data$DV[pk_data$EVID == 0]))
+)
+
+readr::write_csv(
+  pk_data_check,
+  file.path(tables_dir, "oral_2cmt_nlmixr2_dataset_check.csv")
+)
+
+kable(pk_data_check, caption = "nlmixr2 Dataset Check")
+```
+
+# Starting values from simulation truth
+
+```{r starting-values}
+pk_start_values <- subject_covariates %>%
+  summarise(
+    KA_pop = median(KA, na.rm = TRUE),
+    CL_pop = median(CL, na.rm = TRUE),
+    Vc_pop = median(Vc, na.rm = TRUE),
+    Q_pop  = median(Q, na.rm = TRUE),
+    Vp_pop = median(Vp, na.rm = TRUE)
+  )
+
+KA_pop <- pk_start_values$KA_pop
+CL_pop <- pk_start_values$CL_pop
+Vc_pop <- pk_start_values$Vc_pop
+Q_pop  <- pk_start_values$Q_pop
+Vp_pop <- pk_start_values$Vp_pop
+
+readr::write_csv(
+  pk_start_values,
+  file.path(tables_dir, "oral_2cmt_starting_values.csv")
+)
+
+kable(pk_start_values, digits = 3, caption = "Starting Values from Simulation Truth Columns")
+```
+
+# Helper functions
+
+```{r helper-functions, message=FALSE, warning=FALSE}
+focei_control <- foceiControl(
+  print = 1,
+  maxOuterIterations = 5000,
+  maxInnerIterations = 1000,
+  seed = 20260706
+)
+
+saem_control <- saemControl(
+  seed = 20260706,
+  nBurn = 500,
+  nEm = 1000,
+  print = 100
+)
+
+safe_fit_stat <- function(fit, stat = c("objf", "aic", "bic")) {
+  stat <- match.arg(stat)
+
+  if (inherits(fit, "failed_fit")) {
+    return(NA_real_)
+  }
+
+  out <- tryCatch(
+    {
+      if (stat == "objf") {
+        if (!is.null(fit$objf)) {
+          fit$objf
+        } else if (!is.null(fit$objective)) {
+          fit$objective
+        } else {
+          NA_real_
+        }
+      } else if (stat == "aic") {
+        AIC(fit)
+      } else if (stat == "bic") {
+        BIC(fit)
+      }
+    },
+    error = function(e) NA_real_
+  )
+
+  as.numeric(out)
+}
+
+make_file_safe <- function(x) {
+  x %>%
+    stringr::str_replace_all("[^A-Za-z0-9_]+", "_") %>%
+    stringr::str_replace_all("_+", "_") %>%
+    stringr::str_replace_all("^_|_$", "")
+}
+
+extract_fixed_parameters <- function(fit) {
+  if (inherits(fit, "failed_fit")) {
+    return(
+      tibble(
+        KA_est = NA_real_,
+        CL_est = NA_real_,
+        Vc_est = NA_real_,
+        Q_est = NA_real_,
+        Vp_est = NA_real_,
+        prop_sd_est = NA_real_,
+        add_sd_est = NA_real_
+      )
+    )
+  }
+
+  fx <- tryCatch(fixef(fit), error = function(e) NULL)
+
+  if (is.null(fx)) {
+    return(
+      tibble(
+        KA_est = NA_real_,
+        CL_est = NA_real_,
+        Vc_est = NA_real_,
+        Q_est = NA_real_,
+        Vp_est = NA_real_,
+        prop_sd_est = NA_real_,
+        add_sd_est = NA_real_
+      )
+    )
+  }
+
+  get_exp_param <- function(name) {
+    if (name %in% names(fx) && is.finite(fx[[name]])) {
+      exp(fx[[name]])
+    } else {
+      NA_real_
+    }
+  }
+
+  get_param <- function(name) {
+    if (name %in% names(fx) && is.finite(fx[[name]])) {
+      as.numeric(fx[[name]])
+    } else {
+      NA_real_
+    }
+  }
+
+  tibble(
+    KA_est = get_exp_param("tka"),
+    CL_est = get_exp_param("tcl"),
+    Vc_est = get_exp_param("tvc"),
+    Q_est = get_exp_param("tq"),
+    Vp_est = get_exp_param("tvp"),
+    prop_sd_est = get_param("prop.sd"),
+    add_sd_est = get_param("add.sd")
+  )
+}
+
+summarize_base_fit_validity <- function(fit) {
+  if (inherits(fit, "failed_fit")) {
+    return(
+      list(
+        valid = FALSE,
+        notes = paste0("fit_failed: ", fit$error)
+      )
+    )
+  }
+
+  params <- extract_fixed_parameters(fit)
+
+  notes <- c()
+
+  check_range <- function(value, lower, upper, label) {
+    if (!is.finite(value)) {
+      return(paste0(label, "_nonfinite"))
+    }
+
+    if (value <= lower || value >= upper) {
+      return(paste0(label, "_out_of_range_", signif(value, 4)))
+    }
+
+    NA_character_
+  }
+
+  range_notes <- c(
+    check_range(params$KA_est, 0.1, 5, "KA"),
+    check_range(params$CL_est, 0.5, 20, "CL"),
+    check_range(params$Vc_est, 2, 100, "Vc"),
+    check_range(params$Q_est, 0.1, 20, "Q"),
+    check_range(params$Vp_est, 2, 150, "Vp")
+  )
+
+  if (!is.na(params$prop_sd_est)) {
+    range_notes <- c(
+      range_notes,
+      check_range(params$prop_sd_est, 0.001, 1, "prop_sd")
+    )
+  }
+
+  if (!is.na(params$add_sd_est)) {
+    range_notes <- c(
+      range_notes,
+      check_range(params$add_sd_est, 0.0001, 10, "add_sd")
+    )
+  }
+
+  notes <- c(notes, range_notes[!is.na(range_notes)])
+
+  valid <- length(notes) == 0
+
+  list(
+    valid = valid,
+    notes = ifelse(valid, "valid", paste(notes, collapse = "; "))
+  )
+}
+
+build_oral_2cmt_base_model <- function(
+  iiv_structure = c("CL_Vc", "CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA"),
+  residual_error = c("proportional", "additive", "combined")
+) {
+  iiv_structure <- match.arg(iiv_structure)
+  residual_error <- match.arg(residual_error)
+
+  has_eta_cl <- iiv_structure %in% c("CL_Vc", "CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA")
+  has_eta_vc <- iiv_structure %in% c("CL_Vc", "CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA")
+  has_eta_q  <- iiv_structure %in% c("CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA")
+  has_eta_vp <- iiv_structure %in% c("CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA")
+  has_eta_ka <- iiv_structure %in% c("CL_Vc_Q_Vp_KA")
+
+  ini_lines <- c(
+    sprintf("tka <- %.15g", log(KA_pop)),
+    sprintf("tcl <- %.15g", log(CL_pop)),
+    sprintf("tvc <- %.15g", log(Vc_pop)),
+    sprintf("tq  <- %.15g", log(Q_pop)),
+    sprintf("tvp <- %.15g", log(Vp_pop))
+  )
+
+  omega_lines <- character(0)
+
+  if (has_eta_ka) {
+    omega_lines <- c(omega_lines, "eta_ka ~ 0.05")
+  }
+
+  if (has_eta_cl) {
+    omega_lines <- c(omega_lines, "eta_cl ~ 0.10")
+  }
+
+  if (has_eta_vc) {
+    omega_lines <- c(omega_lines, "eta_vc ~ 0.10")
+  }
+
+  if (has_eta_q) {
+    omega_lines <- c(omega_lines, "eta_q ~ 0.10")
+  }
+
+  if (has_eta_vp) {
+    omega_lines <- c(omega_lines, "eta_vp ~ 0.10")
+  }
+
+  residual_lines <- switch(
+    residual_error,
+    proportional = c("prop.sd <- 0.15"),
+    additive = c("add.sd <- 0.1"),
+    combined = c("prop.sd <- 0.15", "add.sd <- 0.1")
+  )
+
+  model_lines <- c(
+    if (has_eta_ka) {
+      "KA <- exp(tka + eta_ka)"
+    } else {
+      "KA <- exp(tka)"
+    },
+
+    if (has_eta_cl) {
+      "CL <- exp(tcl + eta_cl)"
+    } else {
+      "CL <- exp(tcl)"
+    },
+
+    if (has_eta_vc) {
+      "Vc <- exp(tvc + eta_vc)"
+    } else {
+      "Vc <- exp(tvc)"
+    },
+
+    if (has_eta_q) {
+      "Q <- exp(tq + eta_q)"
+    } else {
+      "Q <- exp(tq)"
+    },
+
+    if (has_eta_vp) {
+      "Vp <- exp(tvp + eta_vp)"
+    } else {
+      "Vp <- exp(tvp)"
+    }
+  )
+
+  residual_model_line <- switch(
+    residual_error,
+    proportional = "cp ~ prop(prop.sd)",
+    additive = "cp ~ add(add.sd)",
+    combined = "cp ~ add(add.sd) + prop(prop.sd)"
+  )
+
+  ode_lines <- c(
+    "k10 <- CL / Vc",
+    "k12 <- Q  / Vc",
+    "k21 <- Q  / Vp",
+    "d/dt(depot) = -KA * depot",
+    "d/dt(centr) =  KA * depot - k10 * centr - k12 * centr + k21 * peri",
+    "d/dt(peri)  =  k12 * centr - k21 * peri",
+    "cp = centr / Vc",
+    residual_model_line
+  )
+
+  model_text <- paste0(
+    "function() {\n",
+    "  ini({\n",
+    paste0("    ", c(ini_lines, omega_lines, residual_lines), collapse = "\n"),
+    "\n  })\n",
+    "  model({\n",
+    paste0("    ", c(model_lines, ode_lines), collapse = "\n"),
+    "\n  })\n",
+    "}"
+  )
+
+  cat(
+    "\nGenerated nlmixr2 model:\n",
+    model_text,
+    "\n\n"
+  )
+
+  eval(parse(text = model_text))
+}
+
+fit_base_candidate <- function(
+  candidate_id,
+  description,
+  iiv_structure,
+  residual_error,
+  estimator = c("focei", "saem")
+) {
+  estimator <- match.arg(estimator)
+
+  model_fun <- build_oral_2cmt_base_model(
+    iiv_structure = iiv_structure,
+    residual_error = residual_error
+  )
+
+  cat("\n============================================================\n")
+  cat("ORAL 2CMT BASE MODEL FIT\n")
+  cat("Candidate:", candidate_id, "\n")
+  cat("Description:", description, "\n")
+  cat("Estimator:", estimator, "\n")
+  cat("IIV structure:", iiv_structure, "\n")
+  cat("Residual error:", residual_error, "\n")
+  cat("Started:", format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n")
+  cat("============================================================\n")
+
+  start_time <- Sys.time()
+
+  fit <- tryCatch(
+    {
+      nlmixr2(
+        model_fun,
+        data = pk_data,
+        est = estimator,
+        control = if (estimator == "focei") focei_control else saem_control
+      )
+    },
+    error = function(e) {
+      structure(
+        list(error = conditionMessage(e)),
+        class = "failed_fit"
+      )
+    }
+  )
+
+  finish_time <- Sys.time()
+  runtime_min <- as.numeric(difftime(finish_time, start_time, units = "mins"))
+
+  fit_file <- file.path(fits_dir, paste0(make_file_safe(candidate_id), ".rds"))
+  saveRDS(fit, fit_file)
+
+  fixed_params <- extract_fixed_parameters(fit)
+  validity <- summarize_base_fit_validity(fit)
+
+  result <- tibble(
+    candidate_id = candidate_id,
+    description = description,
+    estimator = estimator,
+    iiv_structure = iiv_structure,
+    residual_error = residual_error,
+    fit_success = !inherits(fit, "failed_fit"),
+    fit_valid = validity$valid,
+    fit_validity_notes = validity$notes,
+    error_message = ifelse(inherits(fit, "failed_fit"), fit$error, NA_character_),
+    OBJF = safe_fit_stat(fit, "objf"),
+    AIC = safe_fit_stat(fit, "aic"),
+    BIC = safe_fit_stat(fit, "bic"),
+    runtime_min = runtime_min,
+    fit_file = fit_file
+  ) %>%
+    bind_cols(fixed_params)
+
+  cat("Finished:", description, "\n")
+  cat("OBJF:", result$OBJF, "\n")
+  cat("AIC:", result$AIC, "\n")
+  cat("BIC:", result$BIC, "\n")
+  cat("Fit valid:", result$fit_valid, "\n")
+  cat("Validity notes:", result$fit_validity_notes, "\n")
+  cat("Runtime min:", round(runtime_min, 2), "\n")
+
+  list(fit = fit, result = result)
+}
+```
+
+# Candidate base model plan
+
+The FOCEi grid is used for primary structural/statistical base model comparison. SAEM is used afterward as a sensitivity check for the selected FOCEi candidate.
+
+```{r candidate-plan}
+focei_candidates <- tidyr::crossing(
+  residual_error = c("proportional", "additive", "combined"),
+  iiv_structure = c("CL_Vc", "CL_Vc_Q_Vp", "CL_Vc_Q_Vp_KA")
+) %>%
+  mutate(
+    estimator = "focei",
+    candidate_id = paste("FOCEi", residual_error, iiv_structure, sep = "__"),
+    description = paste(
+      "FOCEi",
+      residual_error,
+      "error;",
+      "IIV",
+      iiv_structure
+    )
+  ) %>%
+  select(candidate_id, description, estimator, iiv_structure, residual_error)
+
+readr::write_csv(
+  focei_candidates,
+  file.path(tables_dir, "oral_2cmt_base_model_candidate_plan.csv")
+)
+
+kable(focei_candidates, caption = "FOCEi Base Model Candidate Plan")
+```
+
+# Fit FOCEi base model candidates
+
+```{r fit-focei-base-candidates, message=FALSE, warning=FALSE}
+focei_fit_results <- vector("list", nrow(focei_candidates))
+
+for (i in seq_len(nrow(focei_candidates))) {
+  candidate <- focei_candidates[i, ]
+
+  focei_fit_results[[i]] <- fit_base_candidate(
+    candidate_id = candidate$candidate_id,
+    description = candidate$description,
+    iiv_structure = candidate$iiv_structure,
+    residual_error = candidate$residual_error,
+    estimator = "focei"
+  )
+}
+
+focei_base_model_comparison <- purrr::map_dfr(focei_fit_results, "result") %>%
+  arrange(BIC, AIC)
+
+readr::write_csv(
+  focei_base_model_comparison,
+  file.path(tables_dir, "focei_base_model_comparison_oral_2cmt.csv")
+)
+
+kable(
+  focei_base_model_comparison %>%
+    select(
+      candidate_id,
+      residual_error,
+      iiv_structure,
+      fit_success,
+      fit_valid,
+      OBJF,
+      AIC,
+      BIC,
+      KA_est,
+      CL_est,
+      Vc_est,
+      Q_est,
+      Vp_est,
+      prop_sd_est,
+      add_sd_est,
+      runtime_min,
+      fit_validity_notes
+    ),
+  digits = 3,
+  caption = "FOCEi Base Model Comparison: Oral 2CMT"
+)
+```
+
+# Select provisional FOCEi base model
+
+The provisional FOCEi base model is selected as the valid candidate with the lowest BIC.
+
+This is a provisional decision. The selected base model should still be evaluated using diagnostic plots and parameter uncertainty workflows.
+
+```{r select-provisional-focei-base-model}
+valid_focei_candidates <- focei_base_model_comparison %>%
+  filter(
+    fit_success == TRUE,
+    fit_valid == TRUE,
+    is.finite(BIC)
+  ) %>%
+  arrange(BIC, AIC)
+
+if (nrow(valid_focei_candidates) == 0) {
+  stop("No valid FOCEi base model candidates were available for selection.")
+}
+
+selected_focei_summary <- valid_focei_candidates %>%
+  slice(1) %>%
+  mutate(selection_rule = "Lowest BIC among valid FOCEi candidates")
+
+selected_focei_fit <- readRDS(selected_focei_summary$fit_file[1])
+
+selected_focei_fit_file <- file.path(
+  fits_dir,
+  "selected_focei_base_model_oral_2cmt.rds"
+)
+
+saveRDS(selected_focei_fit, selected_focei_fit_file)
+
+selected_focei_summary <- selected_focei_summary %>%
+  mutate(selected_fit_file = selected_focei_fit_file)
+
+readr::write_csv(
+  selected_focei_summary,
+  file.path(tables_dir, "selected_focei_base_model_summary_oral_2cmt.csv")
+)
+
+kable(
+  selected_focei_summary,
+  digits = 3,
+  caption = "Selected Provisional FOCEi Base Model"
+)
+```
+
+# SAEM sensitivity fit for selected base model
+
+The selected FOCEi model structure is re-fit using SAEM as an estimator sensitivity check.
+
+The SAEM fit is not used for direct FOCEi objective-function ranking. It is used to assess whether fixed-effect parameter estimates and residual error estimates are broadly consistent.
+
+```{r fit-saem-sensitivity, message=FALSE, warning=FALSE}
+selected_residual_error <- selected_focei_summary$residual_error[1]
+selected_iiv_structure <- selected_focei_summary$iiv_structure[1]
+
+saem_candidate_id <- paste(
+  "SAEM",
+  selected_residual_error,
+  selected_iiv_structure,
+  "selected_focei_structure",
+  sep = "__"
+)
+
+saem_sensitivity_fit_result <- fit_base_candidate(
+  candidate_id = saem_candidate_id,
+  description = "SAEM sensitivity fit using selected FOCEi base model structure",
+  iiv_structure = selected_iiv_structure,
+  residual_error = selected_residual_error,
+  estimator = "saem"
+)
+
+saem_sensitivity_summary <- saem_sensitivity_fit_result$result
+
+readr::write_csv(
+  saem_sensitivity_summary,
+  file.path(tables_dir, "saem_sensitivity_summary_oral_2cmt.csv")
+)
+
+kable(
+  saem_sensitivity_summary,
+  digits = 3,
+  caption = "SAEM Sensitivity Fit Summary"
+)
+```
+
+# FOCEi vs SAEM parameter comparison
+
+```{r focei-saem-parameter-comparison}
+focei_selected_params <- selected_focei_summary %>%
+  transmute(
+    estimator = "focei",
+    candidate_id,
+    residual_error,
+    iiv_structure,
+    KA_est,
+    CL_est,
+    Vc_est,
+    Q_est,
+    Vp_est,
+    prop_sd_est,
+    add_sd_est,
+    OBJF,
+    AIC,
+    BIC,
+    fit_valid,
+    fit_validity_notes
+  )
+
+saem_selected_params <- saem_sensitivity_summary %>%
+  transmute(
+    estimator = "saem",
+    candidate_id,
+    residual_error,
+    iiv_structure,
+    KA_est,
+    CL_est,
+    Vc_est,
+    Q_est,
+    Vp_est,
+    prop_sd_est,
+    add_sd_est,
+    OBJF,
+    AIC,
+    BIC,
+    fit_valid,
+    fit_validity_notes
+  )
+
+estimator_parameter_comparison <- bind_rows(
+  focei_selected_params,
+  saem_selected_params
+)
+
+readr::write_csv(
+  estimator_parameter_comparison,
+  file.path(tables_dir, "focei_saem_parameter_comparison_oral_2cmt.csv")
+)
+
+kable(
+  estimator_parameter_comparison,
+  digits = 3,
+  caption = "FOCEi vs SAEM Parameter Comparison"
+)
+```
+
+# Parameter plausibility check against simulation summary
+
+```{r parameter-plausibility-check}
+expected_values <- tibble(
+  parameter = c("KA", "CL", "Vc", "Q", "Vp", "prop_sd"),
+  expected_approx = c(1.0, 5.25, 21.4, 3.04, 31.1, 0.15)
+)
+
+selected_param_long <- selected_focei_summary %>%
+  transmute(
+    KA = KA_est,
+    CL = CL_est,
+    Vc = Vc_est,
+    Q = Q_est,
+    Vp = Vp_est,
+    prop_sd = prop_sd_est
+  ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "parameter",
+    values_to = "estimate"
+  )
+
+parameter_plausibility_check <- selected_param_long %>%
+  left_join(expected_values, by = "parameter") %>%
+  mutate(
+    ratio_to_expected = estimate / expected_approx,
+    plausible = case_when(
+      parameter == "prop_sd" ~ estimate >= 0.03 & estimate <= 0.5,
+      TRUE ~ ratio_to_expected >= 0.25 & ratio_to_expected <= 4
+    )
+  )
+
+readr::write_csv(
+  parameter_plausibility_check,
+  file.path(tables_dir, "selected_base_model_parameter_plausibility_oral_2cmt.csv")
+)
+
+kable(
+  parameter_plausibility_check,
+  digits = 3,
+  caption = "Selected Base Model Parameter Plausibility Check"
+)
+```
+
+# Quick base-model diagnostic plots
+
+Formal diagnostics should be performed in:
+
+```text
+Model_Validation/Oral_2CMT/02_Model_Diagnostics/
+```
+
+This section only creates quick review plots for the selected base model.
+
+```{r quick-diagnostic-data, message=FALSE, warning=FALSE}
+selected_fit_table <- tryCatch(
+  {
+    as_tibble(selected_focei_fit)
+  },
+  error = function(e) {
+    warning(
+      "Could not extract the selected FOCEi fit table: ",
+      conditionMessage(e)
+    )
+
+    tibble()
+  }
+)
+
+if (nrow(selected_fit_table) > 0) {
+  readr::write_csv(
+    selected_fit_table,
+    file.path(
+      tables_dir,
+      "selected_focei_base_model_fit_table_oral_2cmt.csv"
+    )
+  )
+}
+
+available_fit_columns <- names(selected_fit_table)
+
+cat(
+  "Columns available in selected fit table:\n",
+  paste(
+    available_fit_columns,
+    collapse = ", "
+  ),
+  "\n"
+)
+
+# -------------------------------------------------------------------------
+# Construct an observation-only table for quick diagnostics.
+#
+# The original nlmixr2 input dataset contains EVID and MDV, but these
+# variables are not always retained when a fitted model is converted with
+# as_tibble(). Therefore:
+#
+# 1. Use EVID == 0 when EVID is available.
+# 2. Otherwise use MDV == 0 when MDV is available.
+# 3. Otherwise use non-missing DV, because dose records have missing DV
+#    and extracted nlmixr2 fit tables commonly contain observation rows only.
+# -------------------------------------------------------------------------
+
+as_event_numeric <- function(x) {
+  suppressWarnings(
+    as.numeric(
+      as.character(x)
+    )
+  )
+}
+
+if (
+  nrow(selected_fit_table) == 0 ||
+  !"DV" %in% names(selected_fit_table)
+) {
+
+  selected_obs_table <- tibble()
+  observation_filter_used <- "No observation table created"
+
+} else if ("EVID" %in% names(selected_fit_table)) {
+
+  selected_obs_table <- selected_fit_table %>%
+    mutate(
+      .EVID_NUMERIC = as_event_numeric(EVID)
+    ) %>%
+    filter(
+      .EVID_NUMERIC == 0,
+      !is.na(DV)
+    ) %>%
+    select(-.EVID_NUMERIC)
+
+  observation_filter_used <- "EVID == 0 and non-missing DV"
+
+} else if ("MDV" %in% names(selected_fit_table)) {
+
+  selected_obs_table <- selected_fit_table %>%
+    mutate(
+      .MDV_NUMERIC = as_event_numeric(MDV)
+    ) %>%
+    filter(
+      .MDV_NUMERIC == 0,
+      !is.na(DV)
+    ) %>%
+    select(-.MDV_NUMERIC)
+
+  observation_filter_used <- "MDV == 0 and non-missing DV"
+
+} else {
+
+  selected_obs_table <- selected_fit_table %>%
+    filter(
+      !is.na(DV)
+    )
+
+  observation_filter_used <- paste(
+    "Non-missing DV",
+    "(EVID and MDV were not retained in the extracted fit table)"
+  )
+}
+
+diagnostic_data_summary <- tibble(
+  metric = c(
+    "Extracted fit-table rows",
+    "Observation rows used",
+    "Observation filter",
+    "Subjects represented"
+  ),
+  value = c(
+    as.character(nrow(selected_fit_table)),
+    as.character(nrow(selected_obs_table)),
+    observation_filter_used,
+    if (
+      "ID" %in% names(selected_obs_table) &&
+      nrow(selected_obs_table) > 0
+    ) {
+      as.character(
+        n_distinct(
+          selected_obs_table$ID,
+          na.rm = TRUE
+        )
+      )
+    } else {
+      NA_character_
+    }
+  )
+)
+
+readr::write_csv(
+  diagnostic_data_summary,
+  file.path(
+    tables_dir,
+    "quick_diagnostic_data_summary_oral_2cmt.csv"
+  )
+)
+
+if (nrow(selected_obs_table) > 0) {
+  readr::write_csv(
+    selected_obs_table,
+    file.path(
+      tables_dir,
+      "selected_focei_observation_fit_table_oral_2cmt.csv"
+    )
+  )
+}
+
+kable(
+  diagnostic_data_summary,
+  caption = "Quick Diagnostic Data Preparation Summary"
+)
+```
+
+```{r quick-gof-plots, message=FALSE, warning=FALSE, fig.width=6, fig.height=5}
+
+# -------------------------------------------------------------------------
+# Helper for checking plot requirements
+# -------------------------------------------------------------------------
+
+check_plot_columns <- function(
+  data,
+  required_columns,
+  plot_name
+) {
+  missing_columns <- setdiff(
+    required_columns,
+    names(data)
+  )
+
+  if (length(missing_columns) > 0) {
+    message(
+      plot_name,
+      " was skipped because the following columns are missing: ",
+      paste(
+        missing_columns,
+        collapse = ", "
+      )
+    )
+
+    return(FALSE)
+  }
+
+  TRUE
+}
+
+# -------------------------------------------------------------------------
+# DV versus population predictions
+# -------------------------------------------------------------------------
+
+if (
+  check_plot_columns(
+    data = selected_obs_table,
+    required_columns = c(
+      "DV",
+      "PRED"
+    ),
+    plot_name = "DV versus PRED plot"
+  )
+) {
+
+  dv_pred_plot_data <- selected_obs_table %>%
+    filter(
+      is.finite(DV),
+      is.finite(PRED)
+    )
+
+  if (nrow(dv_pred_plot_data) > 0) {
+
+    p_dv_pred <- dv_pred_plot_data %>%
+      ggplot(
+        aes(
+          x = PRED,
+          y = DV
+        )
+      ) +
+      geom_point(
+        alpha = 0.6
+      ) +
+      geom_abline(
+        slope = 1,
+        intercept = 0,
+        linetype = "dashed"
+      ) +
+      coord_equal() +
+      labs(
+        title = "Selected FOCEi Base Model: DV vs PRED",
+        subtitle = paste0(
+          format(
+            nrow(dv_pred_plot_data),
+            big.mark = ","
+          ),
+          " observations"
+        ),
+        x = "Population Prediction",
+        y = "Observed Concentration"
+      ) +
+      theme_bw()
+
+    ggsave(
+      filename = file.path(
+        figures_dir,
+        "quick_gof_dv_vs_pred_oral_2cmt.png"
+      ),
+      plot = p_dv_pred,
+      width = 6,
+      height = 5,
+      dpi = 300
+    )
+
+    print(p_dv_pred)
+
+  } else {
+
+    warning(
+      paste(
+        "DV versus PRED plot was skipped because",
+        "no finite DV and PRED pairs were available."
+      )
+    )
+  }
+}
+
+# -------------------------------------------------------------------------
+# DV versus individual predictions
+# -------------------------------------------------------------------------
+
+if (
+  check_plot_columns(
+    data = selected_obs_table,
+    required_columns = c(
+      "DV",
+      "IPRED"
+    ),
+    plot_name = "DV versus IPRED plot"
+  )
+) {
+
+  dv_ipred_plot_data <- selected_obs_table %>%
+    filter(
+      is.finite(DV),
+      is.finite(IPRED)
+    )
+
+  if (nrow(dv_ipred_plot_data) > 0) {
+
+    p_dv_ipred <- dv_ipred_plot_data %>%
+      ggplot(
+        aes(
+          x = IPRED,
+          y = DV
+        )
+      ) +
+      geom_point(
+        alpha = 0.6
+      ) +
+      geom_abline(
+        slope = 1,
+        intercept = 0,
+        linetype = "dashed"
+      ) +
+      coord_equal() +
+      labs(
+        title = "Selected FOCEi Base Model: DV vs IPRED",
+        subtitle = paste0(
+          format(
+            nrow(dv_ipred_plot_data),
+            big.mark = ","
+          ),
+          " observations"
+        ),
+        x = "Individual Prediction",
+        y = "Observed Concentration"
+      ) +
+      theme_bw()
+
+    ggsave(
+      filename = file.path(
+        figures_dir,
+        "quick_gof_dv_vs_ipred_oral_2cmt.png"
+      ),
+      plot = p_dv_ipred,
+      width = 6,
+      height = 5,
+      dpi = 300
+    )
+
+    print(p_dv_ipred)
+
+  } else {
+
+    warning(
+      paste(
+        "DV versus IPRED plot was skipped because",
+        "no finite DV and IPRED pairs were available."
+      )
+    )
+  }
+}
+
+# -------------------------------------------------------------------------
+# Observed and individual-predicted profiles by subject
+# -------------------------------------------------------------------------
+
+if (
+  check_plot_columns(
+    data = selected_obs_table,
+    required_columns = c(
+      "ID",
+      "TIME",
+      "DV",
+      "IPRED"
+    ),
+    plot_name = "Subject profile plot"
+  )
+) {
+
+  profile_plot_data <- selected_obs_table %>%
+    filter(
+      !is.na(ID),
+      is.finite(TIME),
+      is.finite(DV),
+      is.finite(IPRED)
+    ) %>%
+    arrange(
+      ID,
+      TIME
+    )
+
+  if (nrow(profile_plot_data) > 0) {
+
+    p_profiles <- profile_plot_data %>%
+      ggplot(
+        aes(
+          x = TIME,
+          group = ID
+        )
+      ) +
+      geom_line(
+        aes(y = IPRED),
+        alpha = 0.25
+      ) +
+      geom_point(
+        aes(y = DV),
+        alpha = 0.4
+      ) +
+      labs(
+        title = paste(
+          "Selected FOCEi Base Model:",
+          "Observed DV and IPRED by Subject"
+        ),
+        subtitle = paste0(
+          n_distinct(
+            profile_plot_data$ID
+          ),
+          " subjects; ",
+          format(
+            nrow(profile_plot_data),
+            big.mark = ","
+          ),
+          " observations"
+        ),
+        x = "Time",
+        y = "Concentration"
+      ) +
+      theme_bw()
+
+    ggsave(
+      filename = file.path(
+        figures_dir,
+        "quick_profiles_dv_ipred_oral_2cmt.png"
+      ),
+      plot = p_profiles,
+      width = 7,
+      height = 5,
+      dpi = 300
+    )
+
+    print(p_profiles)
+
+  } else {
+
+    warning(
+      paste(
+        "Subject profile plot was skipped because",
+        "no complete finite profile records were available."
+      )
+    )
+  }
+}
+```
+
+# Base model development summary
+
+```{r base-model-development-summary}
+base_model_development_summary <- tibble(
+  workflow = "Oral 2CMT base model development",
+  selected_candidate_id = selected_focei_summary$candidate_id[1],
+  selected_estimator = "focei",
+  selected_residual_error = selected_focei_summary$residual_error[1],
+  selected_iiv_structure = selected_focei_summary$iiv_structure[1],
+  selected_OBJF = selected_focei_summary$OBJF[1],
+  selected_AIC = selected_focei_summary$AIC[1],
+  selected_BIC = selected_focei_summary$BIC[1],
+  selected_fit_file = selected_focei_fit_file,
+  saem_sensitivity_fit_file = saem_sensitivity_summary$fit_file[1],
+  next_step = "Proceed to formal model diagnostics before SCM."
+)
+
+readr::write_csv(
+  base_model_development_summary,
+  file.path(tables_dir, "base_model_development_summary_oral_2cmt.csv")
+)
+
+kable(
+  base_model_development_summary,
+  digits = 3,
+  caption = "Oral 2CMT Base Model Development Summary"
+)
+```
+
+# Session information
+
+```{r session-info}
+sessionInfo()
+```

@@ -1,0 +1,29 @@
+project:
+  name: oral_validation_project
+  root: /home/aduong/AI-integrated-PopPK-model/Model_Validation_App_v0_2/projects/oral_validation_project
+  created_at: 2026-08-12 16:18:28 PDT
+dataset_source: upload
+scenario: user_upload
+input:
+  dataset_file: /home/aduong/AI-integrated-PopPK-model/Model_Validation_App_v0_2/projects/oral_validation_project/input/original_dataset.csv
+mapping:
+  id: ID
+  time: time
+  dv: DV
+  amt: ''
+  evid: ''
+validation:
+  current_stage: 00_Smoke_Test
+  future_stages:
+  - 01_Inspect_Dataset
+  - 02_Data_Checkout
+  - 03_Model_Setup
+  - 04_Base_Structural_Model
+  - 05_IIV_RUV
+  - 06_Parameter_Evaluation
+  - 07_GOF
+  - 08_ETA_Shrinkage
+  - 09_VPC
+  - 10_Bootstrap
+  - 11_SCM_Covariate_Analysis
+  - 12_Model_Qualification

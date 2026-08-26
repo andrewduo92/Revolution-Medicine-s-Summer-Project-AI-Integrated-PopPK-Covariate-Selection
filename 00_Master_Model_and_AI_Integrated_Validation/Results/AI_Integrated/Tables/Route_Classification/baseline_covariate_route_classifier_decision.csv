@@ -1,0 +1,2 @@
+ANALYSIS,MEAN_BALANCED_ACCURACY,MEAN_ROC_AUC,DECISION,INTERPRETATION
+BASELINE_COVARIATE_ROUTE_CLASSIFIER,0.5,0.49999999999999994,PASS_NEGATIVE_CONTROL,Baseline covariates do not distinguish Oral from IV. This is the expected result when both routes use the same underlying subject cohort.

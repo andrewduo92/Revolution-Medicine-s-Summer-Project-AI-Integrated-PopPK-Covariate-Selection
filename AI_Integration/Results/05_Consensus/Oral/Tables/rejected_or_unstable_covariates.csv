@@ -1,0 +1,20 @@
+TARGET,FEATURE,CONSENSUS_RANK,CONSENSUS_SCORE,CONSENSUS_STRENGTH,N_SUPPORTING_METHODS,SHAP_SUPPORT,SGNN_SUPPORT,REJECTION_REASON
+ETA_CL,LIVER_METS,6,1.0,Weak,1,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_CL,SEX,7,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_CL,TARGET_LESION_SUM,8,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_CL,ALT,9,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_CL,AST,10,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_CL,PRIOR_IO,11,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_CL,ECOG,12,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_CL,SMOKING_HISTORY,13,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_CL,PRIOR_DOCETAXEL,14,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,ALB,5,2.0,Weak,2,False,False,no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,AST,6,1.0,Weak,1,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,SMOKING_HISTORY,7,1.0,Weak,1,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,ECOG,8,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,ALT,9,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,CRCL,10,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,PRIOR_IO,11,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,TARGET_LESION_SUM,12,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,LIVER_METS,13,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus
+ETA_VC,AGE,14,0.0,Unsupported,0,False,False,fewer than two supporting methods; no stable SHAP or SGNN support; weak overall consensus

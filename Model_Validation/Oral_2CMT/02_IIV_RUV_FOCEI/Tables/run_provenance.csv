@@ -1,0 +1,17 @@
+field,value
+run_timestamp,2026-08-17 13:28:44.094573
+working_directory,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/02_IIV_RUV_FOCEI
+source_stage_dir,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/01_Base_Model_Development
+selection_rule,Lowest BIC among valid FOCEi candidates
+selected_candidate_id,FOCEi__proportional__CL_Vc
+selected_iiv_structure,CL_Vc
+selected_residual_error,proportional
+selected_estimator,focei
+selection_consistency,selected_candidate_matches_lowest_BIC_valid_FOCEi_candidate
+R_version,R version 4.5.1 (2025-06-13)
+nlmixr2_version,5.0.0
+nlmixr2est_version,6.0.1
+rxode2_version,5.1.2
+dplyr_version,1.2.1
+ggplot2_version,4.0.3
+readr_version,2.2.0

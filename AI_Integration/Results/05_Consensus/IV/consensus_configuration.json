@@ -1,0 +1,12 @@
+{
+  "route": "{route_folder}",
+  "top_n_definition": 5,
+  "methods": [
+    "XGBoost permutation importance",
+    "XGBoost gain importance",
+    "SHAP global importance",
+    "SGNN gate probability"
+  ],
+  "strong_rule": "Top 5 in at least 3 methods and median rank <= 5",
+  "moderate_rule": "Top 5 in at least 2 methods and median rank <= 8"
+}

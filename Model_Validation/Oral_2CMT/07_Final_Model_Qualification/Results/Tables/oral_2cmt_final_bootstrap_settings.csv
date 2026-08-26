@@ -1,0 +1,6 @@
+setting,value
+Number of bootstrap replicates,100
+Seed,20260701
+Model,"Oral 2CMT with first-order absorption, proportional residual error, IIV on CL and Vc"
+Estimation method,FOCEi
+Final covariates,None retained by SCM

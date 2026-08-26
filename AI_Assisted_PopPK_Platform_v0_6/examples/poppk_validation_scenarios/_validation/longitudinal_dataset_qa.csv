@@ -1,0 +1,7 @@
+"scenario","subjects","total_records","dose_records","observation_records","missing_DV_observations","eta_cl_leak","eta_vc_leak","eta_source_leak"
+"reference",100,800,100,700,0,FALSE,FALSE,FALSE
+"high_iiv",100,800,100,700,0,FALSE,FALSE,FALSE
+"linear_dependence",100,800,100,700,0,FALSE,FALSE,FALSE
+"low_frequency",100,800,100,700,0,FALSE,FALSE,FALSE
+"nonlinear_xor",100,800,100,700,0,FALSE,FALSE,FALSE
+"reduced_n50",50,400,50,350,0,FALSE,FALSE,FALSE

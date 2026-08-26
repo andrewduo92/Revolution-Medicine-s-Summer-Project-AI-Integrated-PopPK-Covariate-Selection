@@ -1,0 +1,2 @@
+"n_time_points","median_percent_inside_90_prediction_interval","min_percent_inside_90_prediction_interval","max_percent_inside_90_prediction_interval","n_time_points_obs_q05_outside_sim_interval","n_time_points_obs_q50_outside_sim_interval","n_time_points_obs_q95_outside_sim_interval"
+7,89,83,92,0,0,0

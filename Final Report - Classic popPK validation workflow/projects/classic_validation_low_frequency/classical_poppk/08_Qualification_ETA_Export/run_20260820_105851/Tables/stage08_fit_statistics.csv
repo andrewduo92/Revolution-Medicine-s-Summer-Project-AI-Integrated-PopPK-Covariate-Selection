@@ -1,0 +1,10 @@
+"metric","value"
+"OBJF",-1683.71614736412
+"AIC",-381.202200877578
+"BIC",-344.793558197231
+"logLik",198.601100438789
+"minus2_logLik",-397.202200877578
+"n_records",800
+"n_subjects",100
+"n_observations",700
+"n_doses",100

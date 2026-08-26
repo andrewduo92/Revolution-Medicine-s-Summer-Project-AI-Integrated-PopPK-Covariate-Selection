@@ -1,0 +1,9 @@
+parameter,estimate,parameter_type
+KA,0.8411480182319189,fixed_effect
+CL,5.217181299504275,fixed_effect
+Vc,18.850679521729397,fixed_effect
+Q,3.2429908375922736,fixed_effect
+Vp,29.387801998861992,fixed_effect
+prop.sd,0.16116431280694068,residual_error
+omega_eta_cl_var,0.053029320261923356,iiv_variance
+omega_eta_vc_var,0.2569933939828612,iiv_variance

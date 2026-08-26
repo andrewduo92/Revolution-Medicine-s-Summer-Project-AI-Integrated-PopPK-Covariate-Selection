@@ -1,0 +1,8 @@
+"diagnostic_item","value","review_rule","flag_for_review"
+"NPDE values computed for all observations","700/700","Review/fail if computed NPDE count is less than observation count",FALSE
+"NPDE mean near zero","0.0407","Review if absolute mean > 0.10",FALSE
+"NPDE variance near one","1.0895","Review if variance < 0.80 or > 1.25",FALSE
+"Primary global test not severely rejected","0.3007","Review if global p-value < 0.01",FALSE
+"Extreme NPDE > 3 not excessive","0.57%","Review if > 1% of observations have absolute NPDE > 3",FALSE
+"NPDE trend over time not meaningful","0.0105","Review if absolute Spearman correlation > 0.20",FALSE
+"NPDE trend over prediction not meaningful","-0.0078","Review if absolute Spearman correlation > 0.20",FALSE

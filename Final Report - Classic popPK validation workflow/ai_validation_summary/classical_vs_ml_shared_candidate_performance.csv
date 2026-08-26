@@ -1,0 +1,25 @@
+Scenario,Method,Selected Shared Covariates,TP,FP,FN,TN,Accuracy,Precision,Sensitivity,F1,TP Features,FP Features,FN Features
+Reference,Classical SCM,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Reference,XGBoost Top 5,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Reference,XGBoost + SHAP,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Reference,SGNN 0.60,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+High IIV,Classical SCM,AGE; ALB; SEX,0,3,2,2,0.2857142857142857,0.0,0.0,0.0,None,AGE; ALB; SEX,CRCL; WT
+High IIV,XGBoost Top 5,ALB; HGB,0,2,2,3,0.42857142857142855,0.0,0.0,0.0,None,ALB; HGB,CRCL; WT
+High IIV,XGBoost + SHAP,ALB,0,1,2,4,0.5714285714285714,0.0,0.0,0.0,None,ALB,CRCL; WT
+High IIV,SGNN 0.60,None,0,0,2,5,0.7142857142857143,,0.0,0.0,None,None,CRCL; WT
+Linear Dependence,Classical SCM,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Linear Dependence,XGBoost Top 5,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Linear Dependence,XGBoost + SHAP,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Linear Dependence,SGNN 0.60,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Low Frequency,Classical SCM,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Low Frequency,XGBoost Top 5,CRCL; HGB; WT,2,1,0,4,0.8571428571428571,0.6666666666666666,1.0,0.8,CRCL; WT,HGB,None
+Low Frequency,XGBoost + SHAP,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Low Frequency,SGNN 0.60,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Nonlinear XOR,Classical SCM,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Nonlinear XOR,XGBoost Top 5,CRCL; ECOG; SEX; WT,2,2,0,3,0.7142857142857143,0.5,1.0,0.6666666666666666,CRCL; WT,ECOG; SEX,None
+Nonlinear XOR,XGBoost + SHAP,CRCL; SEX; WT,2,1,0,4,0.8571428571428571,0.6666666666666666,1.0,0.8,CRCL; WT,SEX,None
+Nonlinear XOR,SGNN 0.60,CRCL; WT,2,0,0,5,1.0,1.0,1.0,1.0,CRCL; WT,None,None
+Reduced N=50,Classical SCM,WT,1,0,1,5,0.8571428571428571,1.0,0.5,0.6666666666666666,WT,None,CRCL
+Reduced N=50,XGBoost Top 5,ECOG; WT,1,1,1,4,0.7142857142857143,0.5,0.5,0.5,WT,ECOG,CRCL
+Reduced N=50,XGBoost + SHAP,WT,1,0,1,5,0.8571428571428571,1.0,0.5,0.6666666666666666,WT,None,CRCL
+Reduced N=50,SGNN 0.60,ALB; CRCL; WT,2,1,0,4,0.8571428571428571,0.6666666666666666,1.0,0.8,CRCL; WT,ALB,None

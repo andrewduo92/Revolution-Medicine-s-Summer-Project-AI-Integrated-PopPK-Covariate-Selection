@@ -1,0 +1,30 @@
+stage: 07_SCM
+method: Controlled single-covariate forward screen
+validated_scope:
+  structural_model: Oral 2CMT first-order absorption
+  estimator: FOCEI
+  iiv:
+  - CL
+  - Vc
+  residual_error: proportional
+source:
+  stage02_run: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK
+    validation workflow/projects/classic_validation_low_frequency/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_002203
+  stage02_fit: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK
+    validation workflow/projects/classic_validation_low_frequency/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_002203/Fits/stage02_selected_fit.rds
+  stage02_model_input: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic
+    popPK validation workflow/projects/classic_validation_low_frequency/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_002203/Tables/stage02_model_input.csv
+  project_config: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK
+    validation workflow/projects/classic_validation_low_frequency/config/project.yml
+decision_rules:
+  forward_p: 0.05
+  forward_delta_objf_cutoff: 3.8414588
+  objective_direction: delta_objf = base_objf - candidate_objf
+  theta_absolute_limit: 3.0
+  residual_sd_rule: 0 < prop.sd < 1
+  aic_rule: candidate_AIC <= base_AIC
+formal_full_screen: yes
+overall_status: REVIEW
+decision: 4 forward candidate(s) met the validated controlled screening rule. Scientist
+  review and a separately validated multivariable SCM procedure are required before
+  retaining covariates.

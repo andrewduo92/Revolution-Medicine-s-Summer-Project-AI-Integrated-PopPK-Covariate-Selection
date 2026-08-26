@@ -1,0 +1,20 @@
+stage: 01_Base_Model
+generated_at: 2026-08-20 00:22:03 PDT
+project_name: classic_validation_low_frequency
+dataset_name: poppk_dataset_clinical.csv
+source_model_setup: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic
+  popPK validation workflow/projects/classic_validation_low_frequency/model_setup/model_setup_20260820_002148/model_setup.yml
+structural_model: oral_2cmt_first_order
+estimation: FOCEI
+provisional_iiv:
+- CL
+- Vc
+provisional_ruv: proportional
+initial:
+  KA: 1.0
+  CL: 5.0
+  VC: 20.0
+  Q: 3.0
+  VP: 30.0
+note: Stage 01 is a provisional base fit. Formal IIV/RUV candidate comparison belongs
+  to Classical PopPK Stage 02.

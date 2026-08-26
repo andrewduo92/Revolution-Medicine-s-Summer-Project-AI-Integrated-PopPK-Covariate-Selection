@@ -1,0 +1,59 @@
+project:
+  name: example_project
+  root: projects/example_project
+
+input:
+  subject_level_file: projects/example_project/input/subject_level_ai_dataset.csv
+  id_column: ID
+
+ai:
+  targets:
+    - ETA_CL
+    - ETA_VC
+  continuous_covariates:
+    - AGE
+    - WT
+    - CRCL
+    - ALB
+  categorical_covariates:
+    - SEX
+  excluded_columns: []
+
+xgboost:
+  random_seed: 20260704
+  n_splits: 5
+  n_repeats: 10
+
+shap:
+  random_seed: 20260704
+  n_splits: 5
+  n_repeats: 10
+
+sgnn:
+  # Point this at the version-controlled frozen cores in your repository.
+  frozen_core_dir: ../Cohort_Covariate_Oral_SGNN_Validation/SGNN_V2.4_Frozen_Validation
+  # Leave runner_command blank to use src/python/sgnn_v24_generic_runner.py.
+  runner_command: ""
+  precomputed_final_evidence_file: ""
+  base_seed: 20260704
+  interaction_min_cell_count: 1
+  permutation_anchor: ""
+  resume_from_checkpoints: true
+  # If automatic high-level callable discovery is ambiguous, inspect the core
+  # and set the exact function name here without modifying the frozen files.
+  entrypoints: {}
+
+consensus:
+  weights:
+    xgb_permutation_top5: 1.0
+    xgb_gain_top5: 1.0
+    shap_stable: 1.5
+    sgnn_robust: 1.5
+  strong_score_min: 4.0
+  moderate_score_min: 2.5
+  min_methods_main: 2
+
+poppk:
+  eta_target_map:
+    ETA_CL: CL
+    ETA_VC: Vc

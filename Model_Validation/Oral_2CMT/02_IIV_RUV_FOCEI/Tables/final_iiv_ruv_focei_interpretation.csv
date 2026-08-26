@@ -1,0 +1,9 @@
+item,result
+stage_status,COMPLETE
+selected_candidate_id,FOCEi__proportional__CL_Vc
+selected_iiv_structure,CL_Vc
+selected_ruv_structure,proportional
+selected_estimator,focei
+selection_rule,Lowest BIC among valid FOCEi candidates
+selection_consistency,selected_candidate_matches_lowest_BIC_valid_FOCEi_candidate
+recommended_downstream_action,Use selected IIV/RUV/FOCEI artifact for downstream classical validation; proceed to Classical NPDE development after confirming this stage output.

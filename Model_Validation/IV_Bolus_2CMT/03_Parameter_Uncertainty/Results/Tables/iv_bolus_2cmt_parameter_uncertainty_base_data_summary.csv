@@ -1,0 +1,2 @@
+n_subjects,n_rows,n_observations,n_dose_records,selected_iiv_structure,selected_residual_error,base_AIC,base_BIC,base_OBJF
+100,800,700,100,CL_Vc,proportional,-188.72451205681068,-156.86694971150683,-1489.2384585433524

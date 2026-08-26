@@ -1,0 +1,2 @@
+stage,model_id,description,n_covariates,included_covariates,fit_success,fit_valid,fit_validity_notes,max_abs_theta,error_message,OBJF,AIC,BIC,KA_est,CL_est,Vc_est,Q_est,Vp_est,prop_sd_est,runtime_min,fit_file
+base_model,Base,Base oral two-compartment model,0,None,TRUE,TRUE,valid,NA,NA,-1547.6828982445543,-241.16895175801255,-195.6581484075785,0.8468204338636036,5.249955259951465,18.92269497403494,3.2488089279168664,29.208668889862412,0.15462827774374233,0.4886902411778768,/home/aduong/AI-integrated-PopPK-model/Model_Validation/Oral_2CMT/SCM/Results/Fits/Base.rds

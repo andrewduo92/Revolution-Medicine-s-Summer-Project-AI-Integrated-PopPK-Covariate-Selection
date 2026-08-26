@@ -1,0 +1,3484 @@
+nlmixr2est version: 6.0.1
+
+========================================
+FOCEI CONTROL FORMALS
+========================================
+
+$sigdig
+[1] 3
+
+$...
+
+
+$epsilon
+NULL
+
+$maxInnerIterations
+[1] 1000
+
+$maxOuterIterations
+[1] 5000
+
+$n1qn1nsim
+NULL
+
+$print
+[1] 1
+
+$printNcol
+floor((getOption("width") - 23)/12)
+
+$scaleTo
+[1] 1
+
+$scaleObjective
+[1] 0
+
+$normType
+c("rescale2", "mean", "rescale", "std", "len", "constant")
+
+$scaleType
+c("nlmixr2", "norm", "mult", "multAdd")
+
+$scaleCmax
+[1] 1e+05
+
+$scaleCmin
+[1] 1e-05
+
+$scaleC
+NULL
+
+$scaleC0
+[1] 1e+05
+
+$derivEps
+rep(20 * sqrt(.Machine$double.eps), 2)
+
+$derivMethod
+c("switch", "forward", "central")
+
+$derivSwitchTol
+NULL
+
+$covDerivMethod
+c("central", "forward")
+
+$covMethod
+c("r,s", "r", "s", "")
+
+$hessEps
+(.Machine$double.eps)^(1/3)
+
+$hessEpsLlik
+(.Machine$double.eps)^(1/3)
+
+$optimHessType
+c("central", "forward")
+
+$optimHessCovType
+c("central", "forward")
+
+$eventType
+c("central", "forward")
+
+$centralDerivEps
+rep(20 * sqrt(.Machine$double.eps), 2)
+
+$lbfgsLmm
+[1] 7
+
+$lbfgsPgtol
+[1] 0
+
+$lbfgsFactr
+NULL
+
+$eigen
+[1] TRUE
+
+$diagXform
+c("sqrt", "log", "identity")
+
+$iovXform
+c("sd", "var", "logsd", "logvar")
+
+$sumProd
+[1] FALSE
+
+$optExpression
+[1] TRUE
+
+$literalFix
+[1] TRUE
+
+$literalFixRes
+[1] TRUE
+
+$ci
+[1] 0.95
+
+$useColor
+crayon::has_color()
+
+$boundTol
+NULL
+
+$calcTables
+[1] TRUE
+
+$noAbort
+[1] TRUE
+
+$interaction
+[1] TRUE
+
+$cholSEtol
+(.Machine$double.eps)^(1/3)
+
+$cholAccept
+[1] 0.001
+
+$resetEtaP
+[1] 0.15
+
+$resetThetaP
+[1] 0.05
+
+$resetThetaFinalP
+[1] 0.15
+
+$diagOmegaBoundUpper
+[1] 5
+
+$diagOmegaBoundLower
+[1] 100
+
+$cholSEOpt
+[1] FALSE
+
+$cholSECov
+[1] FALSE
+
+$fo
+[1] FALSE
+
+$covTryHarder
+[1] FALSE
+
+$outerOpt
+c("nlminb", "bobyqa", "lbfgsb3c", "L-BFGS-B", "mma", "lbfgsbLG", 
+    "slsqp", "Rvmmin", "uobyqa", "newuoa")
+
+$innerOpt
+c("n1qn1", "BFGS")
+
+$rhobeg
+[1] 0.2
+
+$rhoend
+NULL
+
+$npt
+NULL
+
+$rel.tol
+NULL
+
+$x.tol
+NULL
+
+$eval.max
+[1] 4000
+
+$iter.max
+[1] 2000
+
+$abstol
+NULL
+
+$reltol
+NULL
+
+$resetHessianAndEta
+[1] FALSE
+
+$stateTrim
+[1] Inf
+
+$shi21maxOuter
+[1] 0
+
+$shi21maxInner
+[1] 20
+
+$shi21maxInnerCov
+[1] 20
+
+$shi21maxFD
+[1] 20
+
+$gillK
+[1] 10
+
+$gillStep
+[1] 4
+
+$gillFtol
+[1] 0
+
+$gillRtol
+sqrt(.Machine$double.eps)
+
+$gillKcov
+[1] 10
+
+$gillKcovLlik
+[1] 10
+
+$gillStepCovLlik
+[1] 4.5
+
+$gillStepCov
+[1] 2
+
+$gillFtolCov
+[1] 0
+
+$gillFtolCovLlik
+[1] 0
+
+$rmatNorm
+[1] TRUE
+
+$rmatNormLlik
+[1] TRUE
+
+$smatNorm
+[1] TRUE
+
+$smatNormLlik
+[1] TRUE
+
+$covGillF
+[1] TRUE
+
+$optGillF
+[1] TRUE
+
+$covSmall
+[1] 1e-05
+
+$adjLik
+[1] TRUE
+
+$gradTrim
+[1] Inf
+
+$maxOdeRecalc
+[1] 5
+
+$odeRecalcFactor
+10^(0.5)
+
+$gradCalcCentralSmall
+[1] 1e-04
+
+$gradCalcCentralLarge
+[1] 10000
+
+$etaNudge
+qnorm(1 - 0.05/2)/sqrt(3)
+
+$etaNudge2
+qnorm(1 - 0.05/2) * sqrt(3/5)
+
+$nRetries
+[1] 3
+
+$seed
+[1] 42
+
+$resetThetaCheckPer
+[1] 0.1
+
+$etaMat
+NULL
+
+$repeatGillMax
+[1] 1
+
+$stickyRecalcN
+[1] 4
+
+$indTolRelax
+[1] TRUE
+
+$gradProgressOfvTime
+[1] 10
+
+$addProp
+c("combined2", "combined1")
+
+$badSolveObjfAdj
+[1] 100
+
+$compress
+[1] FALSE
+
+$rxControl
+NULL
+
+$sigdigTable
+NULL
+
+$fallbackFD
+[1] FALSE
+
+$smatPer
+[1] 0.6
+
+$sdLowerFact
+[1] 0.001
+
+$zeroGradFirstReset
+[1] TRUE
+
+$zeroGradRunReset
+[1] TRUE
+
+$zeroGradBobyqa
+[1] TRUE
+
+$mceta
+-1L
+
+$nAGQ
+[1] 0
+
+$agqLow
+-Inf
+
+$agqHi
+[1] Inf
+
+$boundedTransform
+[1] TRUE
+
+
+========================================
+FUNCTIONS CONTAINING SCALING LOGIC
+========================================
+
+.bobyqaControlToFoceiControl
+.deparseShared
+.foceiFamilyReturn
+.foceiOptEnvSetupScaleC
+.lbfgsb3cControlToFoceiControl
+.n1qn1ControlToFoceiControl
+.newuoaControlToFoceiControl
+.nlmControlToFoceiControl
+.nlmeControlToFoceiControl
+.nlmFinalizeList
+.nlminbControlToFoceiControl
+.nlmSetupEnv
+.nlsControlToFoceiControl
+.nlsFitModel
+.optimControlToFoceiControl
+.saemControlToFoceiControl
+.uobyqaControlToFoceiControl
+bobyqaControl
+foceiControl
+lbfgsb3cControl
+n1qn1Control
+newuoaControl
+nlmControl
+nlminbControl
+nlmSetScaleC
+nlsControl
+optimControl
+rxUiGet.scaleCnls
+rxUiGet.scaleCtheta
+uobyqaControl
+
+
+########################################
+FUNCTION: .bobyqaControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .bobyqaControl <- env$bobyqaControl
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$bobyqaControl$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        sumProd = .bobyqaControl$sumProd, optExpression = .bobyqaControl$optExpression, 
+        literalFix = .bobyqaControl$literalFix, literalFixRes = .bobyqaControl$literalFixRes, 
+        scaleTo = 0, calcTables = .bobyqaControl$calcTables, 
+        addProp = .bobyqaControl$addProp, interaction = 0L, compress = .bobyqaControl$compress, 
+        ci = .bobyqaControl$ci, sigdigTable = .bobyqaControl$sigdigTable, 
+        indTolRelax = .bobyqaControl$indTolRelax)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x9d7f9b0>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .deparseShared
+########################################
+
+function (x, value) 
+{
+    if (x == "rxControl") {
+        .rx <- rxUiDeparse(value, "a")
+        .rx <- .rx[[3]]
+        paste0("rxControl = ", deparse1(.rx))
+    }
+    else if (x == "scaleType") {
+        if (is.integer(value)) {
+            .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+                multAdd = 4L)
+            paste0("scaleType =", deparse1(names(.scaleTypeIdx[which(value == 
+                .scaleTypeIdx)])))
+        }
+        else {
+            paste0("scaleType =", deparse1(value))
+        }
+    }
+    else if (x == "normType") {
+        if (is.integer(value)) {
+            .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+                std = 4L, len = 5L, constant = 6L)
+            paste0("normType =", deparse1(names(.normTypeIdx[which(value == 
+                .normTypeIdx)])))
+        }
+        else {
+            paste0("normType =", deparse1(value))
+        }
+    }
+    else if (x == "solveType") {
+        if (is.integer(value)) {
+            .solveTypeIdx <- c(hessian = 3L, grad = 2L, fun = 1L)
+            paste0("solveType =", deparse1(names(.solveTypeIdx[which(value == 
+                .solveTypeIdx)])))
+        }
+        else {
+            paste0("solveType =", deparse1(value))
+        }
+    }
+    else if (x == "eventType") {
+        if (is.integer(value)) {
+            .eventTypeIdx <- c(central = 2L, forward = 1L, forward = 3L)
+            paste0("eventType = ", deparse1(names(.eventTypeIdx[which(value == 
+                .eventTypeIdx)])))
+        }
+        else {
+            paste0("eventType = ", deparse1(value))
+        }
+    }
+    else if (x == "censMethod") {
+        if (is.integer(value)) {
+            .censMethodIdx <- c(`truncated-normal` = 3L, cdf = 2L, 
+                omit = 1L, pred = 5L, ipred = 4L, epred = 6L)
+            paste0("censMethod = ", deparse1(names(.censMethodIdx[which(value == 
+                .censMethodIdx)])))
+        }
+        else {
+            paste0("censMethod = ", deparse1(value))
+        }
+    }
+    else {
+        NA_character_
+    }
+}
+<bytecode: 0x8cd9e30>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .foceiFamilyReturn
+########################################
+
+function (env, ui, ..., method = NULL, est = "none") 
+{
+    .control <- ui$control
+    .env <- ui$foceiOptEnv
+    .env$table <- env$table
+    .data <- env$data
+    .env$ui <- ui
+    nlmixrWithTiming("setup", {
+        .foceiPreProcessData(.data, .env, ui, .control$rxControl)
+    })
+    if (!is.null(.env$cov)) {
+        if (!checkmate::testMatrix(.env$cov, any.missing = FALSE, 
+            min.rows = 1, row.names = "strict", col.names = "strict")) {
+            .env$covDebug <- .env$cov
+            .minfo(paste0("covariance not in proper form, can access value in ", 
+                crayon::bold$blue("$covDebug")))
+            warning(paste0("covariance not in proper form, can access value in $covDebug"))
+            .env$cov <- NULL
+        }
+    }
+    if (.control$nAGQ > 0) {
+        .ag <- .agq(length(ui$eta), .control$nAGQ)
+        .env$aqn <- as.integer(.ag$n)
+        .env$qx <- .ag$x
+        .env$qw <- .ag$w
+        .env$qfirst <- .ag$first
+        .env$nAGQ <- .control$nAGQ
+        .env$aqLow <- .control$agqLow
+        .env$aqHi <- .control$agqHi
+    }
+    else {
+        .env$aqn <- 0L
+        .env$qx <- double(0)
+        .env$qw <- double(0)
+        .env$qfirst <- FALSE
+        .env$nAGQ <- 0L
+        .env$aqLow <- -Inf
+        .env$aqHi <- Inf
+    }
+    if (getOption("nlmixr2.retryFocei", TRUE)) {
+        .ret0 <- try(.foceiFitInternal(.env))
+    }
+    else {
+        .ret0 <- .foceiFitInternal(.env)
+    }
+    .ret0 <- .nlmixrFoceiRestartIfNeeded(.ret0, .env, .control)
+    if (inherits(.ret0, "try-error")) {
+        stop("Could not fit data\n  ", attr(.ret0, "condition")$message, 
+            call. = FALSE)
+    }
+    .ret <- nlmixrWithTiming("postprocess", {
+        .ret <- .ret0
+        if (!is.null(method)) 
+            .ret$method <- method
+        .priorEnvTolFactor <- NULL
+        if (is.environment(ui) && exists("foceiEnv", envir = ui, 
+            inherits = FALSE)) {
+            .priorEnv <- ui$foceiEnv
+            if (is.environment(.priorEnv) && exists("tolFactor", 
+                envir = .priorEnv, inherits = FALSE)) {
+                .priorEnvTolFactor <- .priorEnv$tolFactor
+            }
+        }
+        if (exists("ui", envir = .ret)) {
+            ui <- rxode2::rxUiDecompress(get("ui", envir = .ret))
+        }
+        else {
+            ui <- rxode2::rxUiDecompress(ui)
+        }
+        if (exists(".predDfFocei", envir = ui)) {
+            rm(".predDfFocei", envir = ui)
+        }
+        ui <- rxode2::rxUiCompress(ui)
+        .ret$ui <- ui
+        .foceiSetupParHistData(.ret)
+        if (!all(is.na(ui$iniDf$neta1))) {
+            .etas <- .ret$ranef
+            .thetas <- .ret$fixef
+            .pars <- .Call(`_nlmixr2est_nlmixr2Parameters`, .thetas, 
+                .etas)
+            .ret$shrink <- .Call(`_nlmixr2est_calcShrinkOnly`, 
+                .ret$omega, .pars$eta.lst, length(.etas$ID))
+        }
+        assign("est", est, envir = .ret)
+        .updateParFixed(.ret)
+        if (!exists("table", .ret)) {
+            .ret$table <- tableControl()
+        }
+        .nlmixr2FitUpdateParams(.ret)
+        .ret$IDlabel <- rxode2::.getLastIdLvl()
+        .idLvl <- if (exists("idLvl", envir = .ret)) 
+            .ret$idLvl
+        else character(0)
+        if (exists("tolFactor", envir = .ret)) {
+            .tf <- .ret$tolFactor
+            if (length(.tf) == length(.idLvl)) {
+                .tf <- setNames(.tf, .idLvl)
+            }
+            .ret$tolFactor <- .tf
+        }
+        if (!is.null(.priorEnvTolFactor) && length(.priorEnvTolFactor) == 
+            length(.idLvl)) {
+            .foceiTf <- if (exists("tolFactor", envir = .ret)) 
+                unname(.ret$tolFactor)
+            else rep(1, length(.priorEnvTolFactor))
+            .ret$tolFactor <- setNames(pmax(.foceiTf, .priorEnvTolFactor), 
+                .idLvl)
+        }
+        if (exists("skipTable", envir = .ret)) {
+            if (is.na(.ret$skipTable)) {
+            }
+            else if (.ret$skipTable) {
+                .control$calcTables <- FALSE
+            }
+        }
+        assign("skipCov", .env$skipCov, envir = .ret)
+        nmObjHandleModelObject(.ret$model, .ret)
+        nmObjHandleControlObject(get("control", envir = .ret), 
+            .ret)
+        .ret
+    })
+    nlmixr2global$currentTimingEnvironment <- .ret
+    if (.control$calcTables) {
+        .tmp <- try(addTable(.ret, updateObject = "no", keep = .ret$table$keep, 
+            drop = .ret$table$drop, table = .ret$table), silent = TRUE)
+        if (inherits(.tmp, "try-error")) {
+            warning("error calculating tables, returning without table step", 
+                call. = FALSE)
+        }
+        else {
+            .ret <- .tmp
+        }
+    }
+    assign("sessioninfo", .sessionInfo(), envir = .env)
+    nlmixrWithTiming("compress", {
+        if (exists("saem", .env)) {
+            .saem <- get("saem", envir = .env)
+            .saemCfg <- attr(.saem, "saem.cfg")
+            .saemCfg2 <- list()
+            for (.v in c("i1", "nphi1", "nphi0", "N", "ntotal", 
+                "ix_endpnt", "y", "nmc", "niter", "opt", "inits", 
+                "Mcovariables")) {
+                .saemCfg2[[.v]] <- .saemCfg[[.v]]
+            }
+            attr(.saem, "saem.cfg") <- .saemCfg2
+            rm(list = "saem", envir = .env)
+            .env$saem0 <- .saem
+        }
+        if (.control$compress) {
+            for (.item in c("origData", "parHistData", "phiM")) {
+                if (exists(.item, .env)) {
+                  .obj <- get(.item, envir = .env)
+                  .size <- utils::object.size(.obj)
+                  .type <- rxode2::rxGetDefaultSerialize()
+                  .objC <- switch(.type, qs2 = {
+                    qs2::qs_serialize(.obj)
+                  }, qdata = {
+                    qs2::qd_serialize(.obj)
+                  }, bzip2 = {
+                    memCompress(serialize(.obj, NULL), type = "bzip2")
+                  }, xz = {
+                    memCompress(serialize(.obj, NULL), type = "xz")
+                  }, base = {
+                    serialize(.obj, NULL)
+                  }, stop("unknown serialization type"))
+                  .size2 <- utils::object.size(.objC)
+                  if (.size2 < .size) {
+                    .size0 <- (.size - .size2)
+                    .malert("compress {  .item } in nlmixr2 object, save { .size0 }")
+                    assign(.item, .objC, envir = .env)
+                  }
+                }
+            }
+        }
+        for (.item in c("adj", "adjLik", "diagXformInv", "etaMat", 
+            "etaNames", "fullTheta", "scaleC", "gillRet", "gillRetC", 
+            "logitThetasF", "logitThetasHiF", "logitThetasLowF", 
+            "logThetasF", "lower", "noLik", "objf", "OBJF", "probitThetasF", 
+            "probitThetasHiF", "probitThetasLowF", "rxInv", "scaleC", 
+            "se", "skipCov", "thetaFixed", "thetaIni", "thetaNames", 
+            "upper", "xType", "IDlabel", "ODEmodel", "model", 
+            "optimTime", "setupTime", "covTime", "parHist", "dataSav", 
+            "idLvl", "theta", "missingTable", "missingControl", 
+            "missingEst")) {
+            if (exists(.item, .env)) {
+                rm(list = .item, envir = .env)
+            }
+        }
+        assign("ui", rxode2::rxUiCompress(.env$ui), envir = .env)
+    })
+    if (any(names(.ret) == "CWRES") && regexpr("^fo", est) == 
+        -1) {
+        .setOfvFo(.ret, "focei")
+    }
+    .postFinalObjectHooksRun(.ret)
+}
+<bytecode: 0x8c19508>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .foceiOptEnvSetupScaleC
+########################################
+
+function (ui, env) 
+{
+    .controlScaleC <- rxode2::rxGetControl(ui, "scaleC", NULL)
+    .len <- length(env$lower)
+    if (is.null(.controlScaleC)) {
+        .scaleC <- rep(NA_real_, .len)
+    }
+    else {
+        .scaleC <- as.double(.controlScaleC)
+    }
+    .lenC <- length(.scaleC)
+    if (.len > .lenC) {
+        .scaleC <- c(.scaleC, rep(NA_real_, .len - .lenC))
+    }
+    else if (.len < .lenC) {
+        .scaleC <- .scaleC[seq(1, .lenC)]
+        warning("'scaleC' control option has more options than estimated population parameters, please check", 
+            call. = FALSE)
+    }
+    .ini <- ui$iniDf
+    .ini <- .ini[!is.na(.ini$err), c("est", "err", "ntheta")]
+    for (.i in seq_along(.ini$err)) {
+        if (is.na(.scaleC[.ini$ntheta[.i]])) {
+            if (any(.ini$err[.i] == c("boxCox", "yeoJohnson", 
+                "pow2", "tbs", "tbsYj"))) {
+                .scaleC[.ini$ntheta[.i]] <- 1
+            }
+            else if (any(.ini$err[.i] == c("prop", "add", "norm", 
+                "dnorm", "logn", "dlogn", "lnorm", "dlnorm"))) {
+                .scaleC[.ini$ntheta[.i]] <- 0.5 * abs(.ini$est[.i])
+            }
+        }
+    }
+    .muRefCurEval <- ui$muRefCurEval
+    .ini <- ui$iniDf
+    for (.i in seq_along(.muRefCurEval$parameter)) {
+        .curEval <- .muRefCurEval$curEval[.i]
+        .par <- .muRefCurEval$parameter[.i]
+        .w <- which(.ini$name == .par)
+        if (length(.w) == 1) {
+            if (!is.na(.ini$ntheta[.w])) {
+                .j <- .ini$ntheta[.w]
+                if (is.na(.scaleC[.j])) {
+                  if (.curEval == "exp") {
+                    .scaleC[.j] <- 1
+                  }
+                  else if (.curEval == "factorial") {
+                    .scaleC[.j] <- abs(1/digamma(.ini$est[.j] + 
+                      1))
+                  }
+                  else if (.curEval == "gamma") {
+                    .scaleC[.j] <- abs(1/digamma(.ini$est[.j]))
+                  }
+                  else if (.curEval == "log") {
+                    .scaleC[.j] <- log(abs(.ini$est[.j])) * abs(.ini$est[.j])
+                  }
+                  else if (.curEval == "logit") {
+                    .a <- .muRefCurEval$low[.i]
+                    .b <- .muRefCurEval$hi[.i]
+                    .x <- .ini$est[.j]
+                    .scaleC[.j] <- -1 * (-.a + .x)^2 * (-1 + 
+                      1 * (-.a + .b)/(-.a + .x)) * log(abs(-1 + 
+                      1 * (-.a + .b)/(-.a + .x)))/(-.a + .b)
+                  }
+                  else if (.curEval == "expit") {
+                    .a <- .muRefCurEval$low[.i]
+                    .b <- .muRefCurEval$hi[.i]
+                    .x <- .ini$est[.j]
+                    .scaleC[.j] <- 1 * exp(.x) * (1 + exp(-.x))^2 * 
+                      (.a + 1 * (-.a + .b)/(1 + exp(-.x)))/(-.a + 
+                      .b)
+                  }
+                  else if (.curEval == "probitInv") {
+                    .a <- .muRefCurEval$low[.i]
+                    .b <- .muRefCurEval$hi[.i]
+                    .x <- .ini$est[.j]
+                    .scaleC[.j] <- 1.4142135623731 * exp(0.5 * 
+                      .x^2) * sqrt(pi) * (.a + 0.5 * (-.a + .b) * 
+                      (1 + rxode2::erf(0.707106781186547 * .x)))/(-.a + 
+                      .b)
+                  }
+                  else if (.curEval == "probit") {
+                    .a <- .muRefCurEval$low[.i]
+                    .b <- .muRefCurEval$hi[.i]
+                    .x <- .ini$est[.j]
+                    erfinvF <- function(y) {
+                      if (abs(y) > 1) 
+                        return(NA_real_)
+                      sqrt(qchisq(abs(y), 1)/2) * sign(y)
+                    }
+                    .scaleC[.j] <- sqrt(2) * (-.a + .b) * erfinvF(-1 + 
+                      2 * (-.a + .x)/(-.a + .b))/sqrt(pi)/2 * 
+                      exp(((erfinvF(-1 + 2 * (-.a + .x)/(-.a + 
+                        .b)))^2))
+                  }
+                }
+            }
+        }
+    }
+    env$scaleC <- .scaleC
+}
+<bytecode: 0x8b19918>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .lbfgsb3cControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .lbfgsb3cControl <- env$lbfgsb3cControl
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$lbfgsb3cControl$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        sumProd = .lbfgsb3cControl$sumProd, optExpression = .lbfgsb3cControl$optExpression, 
+        literalFix = .lbfgsb3cControl$literalFix, literalFixRes = .lbfgsb3cControl$literalFixRes, 
+        scaleTo = 0, calcTables = .lbfgsb3cControl$calcTables, 
+        addProp = .lbfgsb3cControl$addProp, interaction = 0L, 
+        compress = .lbfgsb3cControl$compress, ci = .lbfgsb3cControl$ci, 
+        sigdigTable = .lbfgsb3cControl$sigdigTable, indTolRelax = .lbfgsb3cControl$indTolRelax)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x86a5a08>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .n1qn1ControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .n1qn1Control <- env$n1qn1Control
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$n1qn1Control$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        sumProd = .n1qn1Control$sumProd, optExpression = .n1qn1Control$optExpression, 
+        literalFix = .n1qn1Control$literalFix, literalFixRes = .n1qn1Control$literalFixRes, 
+        scaleTo = 0, calcTables = .n1qn1Control$calcTables, addProp = .n1qn1Control$addProp, 
+        interaction = 0L, compress = .n1qn1Control$compress, 
+        ci = .n1qn1Control$ci, sigdigTable = .n1qn1Control$sigdigTable, 
+        indTolRelax = .n1qn1Control$indTolRelax)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x8623a58>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .newuoaControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .newuoaControl <- env$newuoaControl
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$newuoaControl$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        sumProd = .newuoaControl$sumProd, optExpression = .newuoaControl$optExpression, 
+        literalFix = .newuoaControl$literalFix, literalFixRes = .newuoaControl$literalFixRes, 
+        scaleTo = 0, calcTables = .newuoaControl$calcTables, 
+        addProp = .newuoaControl$addProp, interaction = 0L, compress = .newuoaControl$compress, 
+        ci = .newuoaControl$ci, sigdigTable = .newuoaControl$sigdigTable, 
+        indTolRelax = .newuoaControl$indTolRelax)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x85d2848>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .nlmControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .nlmControl <- env$nlmControl
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$nlmControl$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        sumProd = .nlmControl$sumProd, optExpression = .nlmControl$optExpression, 
+        literalFix = .nlmControl$literalFix, literalFixRes = .nlmControl$literalFixRes, 
+        scaleTo = 0, calcTables = .nlmControl$calcTables, addProp = .nlmControl$addProp, 
+        interaction = 0L, compress = .nlmControl$compress, ci = .nlmControl$ci, 
+        sigdigTable = .nlmControl$sigdigTable, indTolRelax = .nlmControl$indTolRelax)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x857f4e8>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .nlmeControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .nlmeControl <- env$nlmeControl
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$nlmeControl$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        etaMat = env$etaMat, sumProd = .nlmeControl$sumProd, 
+        optExpression = .nlmeControl$optExpression, literalFix = .nlmeControl$literalFix, 
+        literalFixRes = FALSE, scaleTo = 0, calcTables = .nlmeControl$calcTables, 
+        addProp = .nlmeControl$addProp, skipCov = .ui$foceiSkipCov, 
+        interaction = 1L, compress = .nlmeControl$compress, ci = .nlmeControl$ci, 
+        sigdigTable = .nlmeControl$sigdigTable, indTolRelax = TRUE)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x8574828>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .nlmFinalizeList
+########################################
+
+function (env, lst, par = "par", printLine = TRUE, hessianCov = TRUE) 
+{
+    .ret <- lst
+    .ctl <- env$.ctl
+    .ret$scaleC <- env$scaleC
+    .ret$parHistData <- .Call(`_nlmixr2est_nlmGetParHist`, printLine)
+    .name <- env$thetaNames
+    if (inherits(lst, "nls")) {
+        .ret[[par]] <- coef(lst)
+    }
+    .parScaled <- setNames(.ret[[par]], .name)
+    .ret[[paste0(par, ".scaled")]] <- .parScaled
+    .par <- .Call(`_nlmixr2est_nlmUnscalePar`, .parScaled)
+    .ret[[par]] <- setNames(.par, .name)
+    if (!any(names(.ctl) == "covMethod")) {
+        .ctl$covMethod <- "r"
+    }
+    if (inherits(lst, "nls")) {
+        .cov <- summary(lst)$cov.unscaled
+        .ret$cov <- .Call(`_nlmixr2est_nlmAdjustCov`, .cov, .parScaled)
+    }
+    else if (hessianCov && .ctl$covMethod != "") {
+        .malert("calculating covariance")
+        if (!any(names(.ret) == "hessian")) {
+            .p <- setNames(.parScaled, NULL)
+            .hess <- nlmixr2Hess(.p, nlmixr2est::.nlmixrNlmFunC)
+            .ret$hessian <- .hess
+        }
+        dimnames(.ret$hessian) <- list(.name, .name)
+        .hess <- .ret$hessian
+        if (any(is.na(.hess))) {
+            .ret$covMethod <- "failed"
+        }
+        else {
+            .r <- 0.5 * .hess
+            .ch <- try(cholSE(.r), silent = TRUE)
+            .covType <- "r"
+            if (inherits(.ch, "try-error")) {
+                .r2 <- .r %*% .r
+                .r2 <- try(sqrtm(.r2), silent = TRUE)
+                .covType <- "|r|"
+                if (!inherits(.r2, "try-error")) {
+                  .ch <- try(cholSE(.r), silent = TRUE)
+                  if (inherits(.ch, "try-error")) {
+                    .r2 <- .ch
+                  }
+                }
+                if (inherits(.r2, "try-error")) {
+                  .covType <- "r+"
+                  .r2 <- try(nmNearPD(.r), silent = TRUE)
+                  if (!inherits(.r2, "try-error")) {
+                    .ch <- try(cholSE(.r), silent = TRUE)
+                  }
+                }
+                else {
+                  .ch <- try(cholSE(.r), silent = TRUE)
+                }
+            }
+            if (!inherits(.ch, "try-error")) {
+                .rinv <- rxode2::rxInv(.ch)
+                .rinv <- .rinv %*% t(.rinv)
+                .cov <- 2 * .rinv
+                dimnames(.cov) <- list(.name, .name)
+                dimnames(.rinv) <- list(.name, .name)
+                .ret$covMethod <- .covType
+                if (.ctl$covMethod != "r") {
+                  .ret$covMethod <- paste0(.covType, " (", .ctl$covMethod, 
+                    ")")
+                }
+                else {
+                  .ret$covMethod <- .covType
+                }
+                .ret$cov.scaled <- .cov
+                .ret$cov <- .Call(`_nlmixr2est_nlmAdjustCov`, 
+                  .ret$cov.scaled, .parScaled)
+            }
+            else {
+                .ret$covMethod <- "failed"
+            }
+            dimnames(.r) <- list(.name, .name)
+            .ret$r <- .r
+        }
+        .msuccess("done")
+    }
+    .ret$censInformation <- .Call(`_nlmixr2est_nlmCensInfo`)
+    .Call(`_nlmixr2est_nlmWarnings`)
+    .nlmFreeEnv()
+    .ret
+}
+<bytecode: 0x8497ee0>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .nlminbControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .nlminbControl <- env$nlminbControl
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$nlminbControl$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        sumProd = .nlminbControl$sumProd, optExpression = .nlminbControl$optExpression, 
+        literalFix = .nlminbControl$literalFix, literalFixRes = .nlminbControl$literalFixRes, 
+        scaleTo = 0, calcTables = .nlminbControl$calcTables, 
+        addProp = .nlminbControl$addProp, interaction = 0L, compress = .nlminbControl$compress, 
+        ci = .nlminbControl$ci, sigdigTable = .nlminbControl$sigdigTable, 
+        indTolRelax = .nlminbControl$indTolRelax)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x8382db0>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .nlmSetupEnv
+########################################
+
+function (par, ui, data, modelInfo, control, lower = NULL, upper = NULL) 
+{
+    .ctl <- control
+    if (!any(names(.ctl) == "gradTo")) {
+        .ctl$gradTo <- 0
+    }
+    if (!any(names(.ctl) == "solveType")) {
+        if (any(names(modelInfo) == "thetaGrad")) {
+            .ctl$solveType <- 2L
+        }
+        else {
+            .ctl$solveType <- 1L
+        }
+    }
+    if (!any(names(.ctl) == "eventType")) {
+        .ctl$eventType <- 1L
+    }
+    if (!any(names(.ctl) == "optimHessType")) {
+        .ctl$optimHessType <- 1L
+    }
+    if (!any(names(.ctl) == "shi21maxFD")) {
+        .ctl$shi21maxFD <- 20L
+    }
+    if (!any(names(.ctl) == "shi21maxHess")) {
+        .ctl$shi21maxHess <- 20L
+    }
+    if (!any(names(.ctl) == "shiErr")) {
+        .ctl$shiErr <- (.Machine$double.eps)^(1/3)
+    }
+    if (!any(names(.ctl) == "hessErr")) {
+        .ctl$hessErr <- (.Machine$double.eps)^(1/3)
+    }
+    .env <- new.env(parent = emptyenv())
+    .env$rxControl <- .ctl$rxControl
+    .env$thetaNames <- names(par)
+    .f <- modelInfo
+    if (any(names(.f) == "thetaGrad")) {
+        .env$predOnly <- .f$predOnly
+        nlmixr2global$nlmEnv$model <- .env$thetaGrad <- .f$thetaGrad
+    }
+    else {
+        nlmixr2global$nlmEnv$model <- .env$predOnly <- .f$predOnly
+    }
+    .env$param <- setNames(par, sprintf("THETA[%d]", seq_along(par)))
+    .nlmFitDataSetup(data)
+    .env$needFD <- .f$eventTheta
+    .env$control <- .ctl
+    .env$data <- nlmixr2global$nlmEnv$data
+    .Call(`_nlmixr2est_nlmSetup`, .env)
+    if (is.null(.ctl$scaleC) && .ctl$scaleType == 2L && .ctl$gradTo > 
+        0) {
+        .tmp <- .Call(`_nlmixr2est_nlmGetScaleC`, par, .ctl$gradTo)
+        if (length(.tmp) == 0L) {
+            .ctl$scaleC <- ui$scaleCtheta
+            .Call(`_nlmixr2est_nlmSetScaleC`, .ctl$scaleC)
+        }
+        else {
+            .ctl$scaleC <- .tmp
+        }
+    }
+    else if (is.null(.ctl$scaleC)) {
+        .ctl$scaleC <- ui$scaleCtheta
+        .Call(`_nlmixr2est_nlmSetScaleC`, .ctl$scaleC)
+    }
+    else if (!is.null(.ctl$scaleC)) {
+        .Call(`_nlmixr2est_nlmSetScaleC`, .ctl$scaleC)
+    }
+    .env$scaleC <- .ctl$scaleC
+    .p <- .Call(`_nlmixr2est_nlmScalePar`, par)
+    .env$par.ini <- .p
+    .env$.ctl <- .ctl
+    .env$upper <- .env$lower <- NULL
+    if (!is.null(upper)) {
+        .env$upper <- .Call(`_nlmixr2est_nlmScalePar`, upper)
+    }
+    if (is.null(.env$upper)) {
+        .env$upper <- rep(Inf, length(.p))
+    }
+    if (!is.null(lower)) {
+        .env$lower <- .Call(`_nlmixr2est_nlmScalePar`, lower)
+    }
+    if (is.null(.env$lower)) {
+        .env$lower <- rep(-Inf, length(.p))
+    }
+    .Call(`_nlmixr2est_nlmPrintHeader`)
+    .env
+}
+<bytecode: 0x78fe248>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .nlsControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .nlsControl <- env$nlsControl
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$nlsControl$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        sumProd = .nlsControl$sumProd, optExpression = .nlsControl$optExpression, 
+        literalFix = .nlsControl$literalFix, literalFixRes = FALSE, 
+        scaleTo = 0, calcTables = .nlsControl$calcTables, addProp = .nlsControl$addProp, 
+        interaction = 0L, compress = .nlsControl$compress, ci = .nlsControl$ci, 
+        sigdigTable = .nlsControl$sigdigTable, indTolRelax = .nlsControl$indTolRelax)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x78d3af0>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .nlsFitModel
+########################################
+
+function (ui, dataSav) 
+{
+    .ctl <- ui$control
+    if (.ctl$solveType != "fun") {
+        .mi <- ui$nlsSensModel
+        .ctl$solveType <- 10L
+    }
+    else {
+        .mi <- ui$nlsRxModel
+        .ctl$solveType <- 11L
+        .ctl$gradTo <- 0
+    }
+    if (is.null(.ctl$scaleC)) {
+        .ctl$scaleC <- ui$scaleCnls
+    }
+    .p <- unlist(ui$nlsParStart)
+    .cens <- which(tolower(names(dataSav)) == "cens")
+    .lim <- which(tolower(names(dataSav)) == "limit")
+    .evid <- which(tolower(names(dataSav)) == "evid")
+    if (length(.evid) == 1) {
+        .wObs <- which(dataSav[[.evid]] == 0 | dataSav[[.evid]] == 
+            2)
+    }
+    else {
+        .wObs <- seq_len(nrow(dataSav))
+    }
+    if (length(.cens) == 1L) {
+        if (!all(dataSav[.wObs, .cens] == 0)) {
+            stop("'nls' does not work with censored data", call. = FALSE)
+        }
+    }
+    if (length(.lim) == 1L) {
+        if (any(is.finite(dataSav[.wObs, .lim]))) {
+            stop("'nls' does not work with limit data", call. = FALSE)
+        }
+    }
+    .env <- .nlmSetupEnv(.p, ui, dataSav, .mi, .ctl, lower = ui$nlsParLower, 
+        upper = ui$nlsParUpper)
+    .env$par.ini.list <- setNames(as.list(.env$par.ini), names(ui$nlsParStart))
+    if (.ctl$algorithm == "LM") {
+        .nls.control <- minpack.lm::nls.lm.control(ftol = .ctl$ftol, 
+            ptol = .ctl$ptol, gtol = .ctl$gtol, diag = .ctl$diag, 
+            epsfcn = .ctl$epsfcn, factor = .ctl$factor, maxfev = .ctl$maxfev, 
+            maxiter = .ctl$maxiter, nprint = .ctl$nprint)
+        class(.ctl) <- NULL
+        if (.ctl$solveType == 11L) {
+            .ret <- bquote(minpack.lm::nls.lm(par = .(.env$par.ini), 
+                lower = .(.env$lower), upper = .(.env$upper), 
+                fn = nlmixr2est::.nlmixrNlsFunVal, control = .(.nls.control)))
+        }
+        else {
+            .ret <- bquote(minpack.lm::nls.lm(par = .(.env$par.ini), 
+                lower = .(.env$lower), upper = .(.env$upper), 
+                fn = nlmixr2est::.nlmixrNlsFunVal, jac = nlmixr2est::.nlmixrNlsFunGrad, 
+                control = .(.nls.control)))
+        }
+        .ret <- eval(.ret)
+        .ret <- .nlmFinalizeList(.env, .ret, par = "par", printLine = TRUE, 
+            hessianCov = TRUE)
+        .ret$sd <- sd(.ret$fvec)
+        .ret$logLik <- sum(stats::dnorm(.ret$fvec, log = TRUE))
+    }
+    else {
+        nlmixr2global$nlsEnv$dataNls <- dataSav[dataSav$EVID == 
+            0, ]
+        .nls.control <- stats::nls.control(maxiter = .ctl$maxiter, 
+            tol = .ctl$tol, minFactor = .ctl$minFactor, printEval = .ctl$printEval, 
+            warnOnly = .ctl$warnOnly, scaleOffset = .ctl$scaleOffset, 
+            nDcentral = .ctl$nDcentral)
+        class(.ctl) <- NULL
+        .ret <- bquote(stats::nls(formula = .(ui$nlsFormula), 
+            data = nlmixr2est::.nlmixrNlsData(), start = .(.env$par.ini.list), 
+            control = .(.nls.control), algorithm = .(.ctl$algorithm), 
+            trace = .(.ctl$trace), model = FALSE, lower = .(.env$lower), 
+            upper = .(.env$upper)))
+        .ret <- eval(.ret)
+        .ret <- .nlmFinalizeList(.env, .ret, printLine = TRUE, 
+            hessianCov = FALSE)
+    }
+    .ret
+}
+<bytecode: 0x7894f88>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .optimControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .optimControl <- env$optimControl
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$optimControl$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        sumProd = .optimControl$sumProd, optExpression = .optimControl$optExpression, 
+        literalFix = .optimControl$literalFix, literalFixRes = .optimControl$literalFixRes, 
+        scaleTo = 0, calcTables = .optimControl$calcTables, addProp = .optimControl$addProp, 
+        interaction = 0L, compress = .optimControl$compress, 
+        ci = .optimControl$ci, sigdigTable = .optimControl$sigdigTable, 
+        indTolRelax = .optimControl$indTolRelax)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x77c3960>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .saemControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .saemControl <- env$saemControl
+    .ui <- env$ui
+    .rxControl <- env$saemControl$rxControl
+    .foceiControl <- foceiControl(maxOuterIterations = 0L, maxInnerIterations = 0L, 
+        covMethod = 0L, etaMat = env$.etaMat, sumProd = .saemControl$sumProd, 
+        optExpression = .saemControl$optExpression, scaleTo = 0, 
+        calcTables = .saemControl$calcTables, addProp = .saemControl$addProp, 
+        skipCov = .ui$foceiSkipCov, interaction = 1L, compress = .saemControl$compress, 
+        ci = .saemControl$ci, sigdigTable = .saemControl$sigdigTable, 
+        indTolRelax = .saemControl$indTolRelax, rxControl = .rxControl)
+    if (exists(".etaMat", env)) {
+        rm(list = ".etaMat", envir = env)
+    }
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x73e8a08>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: .uobyqaControlToFoceiControl
+########################################
+
+function (env, assign = TRUE) 
+{
+    .uobyqaControl <- env$uobyqaControl
+    .ui <- env$ui
+    .foceiControl <- foceiControl(rxControl = env$uobyqaControl$rxControl, 
+        maxOuterIterations = 0L, maxInnerIterations = 0L, covMethod = 0L, 
+        sumProd = .uobyqaControl$sumProd, optExpression = .uobyqaControl$optExpression, 
+        literalFix = .uobyqaControl$literalFix, literalFixRes = .uobyqaControl$literalFixRes, 
+        scaleTo = 0, calcTables = .uobyqaControl$calcTables, 
+        addProp = .uobyqaControl$addProp, interaction = 0L, compress = .uobyqaControl$compress, 
+        ci = .uobyqaControl$ci, sigdigTable = .uobyqaControl$sigdigTable, 
+        indTolRelax = .uobyqaControl$indTolRelax)
+    if (assign) 
+        env$control <- .foceiControl
+    .foceiControl
+}
+<bytecode: 0x7020dc8>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: bobyqaControl
+########################################
+
+function (npt = NULL, rhobeg = NULL, rhoend = NULL, iprint = 0L, 
+    maxfun = 100000L, returnBobyqa = FALSE, stickyRecalcN = 4, 
+    maxOdeRecalc = 5, odeRecalcFactor = 10^(0.5), indTolRelax = TRUE, 
+    useColor = crayon::has_color(), printNcol = floor((getOption("width") - 
+        23)/12), print = 1L, normType = c("rescale2", "mean", 
+        "rescale", "std", "len", "constant"), scaleType = c("nlmixr2", 
+        "norm", "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleTo = 1, rxControl = NULL, optExpression = TRUE, 
+    sumProd = FALSE, literalFix = TRUE, literalFixRes = TRUE, 
+    addProp = c("combined2", "combined1"), calcTables = TRUE, 
+    compress = FALSE, covMethod = c("r", ""), adjObf = TRUE, 
+    ci = 0.95, sigdig = 4, sigdigTable = NULL, ...) 
+{
+    checkmate::assertIntegerish(npt, null.ok = TRUE, any.missing = FALSE, 
+        lower = 2, len = 1)
+    checkmate::assertNumeric(rhobeg, null.ok = TRUE, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertNumeric(rhoend, null.ok = TRUE, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(iprint, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxfun, any.missing = FALSE, 
+        lower = 10, len = 1)
+    checkmate::assertLogical(optExpression, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFix, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFixRes, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(sumProd, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(returnBobyqa, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(compress, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(adjObf, len = 1, any.missing = TRUE)
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% "genRxControl")]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    .genRxControl <- FALSE
+    if (!is.null(.xtra$genRxControl)) {
+        .genRxControl <- .xtra$genRxControl
+    }
+    if (is.null(rxControl)) {
+        if (!is.null(sigdig)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig)
+        }
+        else {
+            rxControl <- rxode2::rxControl(atol = 1e-04, rtol = 1e-04)
+        }
+        .genRxControl <- TRUE
+    }
+    else if (inherits(rxControl, "rxControl")) {
+    }
+    else if (is.list(rxControl)) {
+        rxControl <- do.call(rxode2::rxControl, rxControl)
+    }
+    else {
+        stop("solving options 'rxControl' needs to be generated from 'rxode2::rxControl'", 
+            call = FALSE)
+    }
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(sigdigTable)) {
+            sigdigTable <- round(sigdig)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        sigdigTable <- 3
+    }
+    checkmate::assertIntegerish(sigdigTable, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 0, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    .ret <- list(npt = npt, rhobeg = rhobeg, rhoend = rhoend, 
+        iprint = iprint, maxfun = maxfun, covMethod = match.arg(covMethod), 
+        optExpression = optExpression, literalFix = literalFix, 
+        literalFixRes = literalFixRes, sumProd = sumProd, rxControl = rxControl, 
+        returnBobyqa = returnBobyqa, stickyRecalcN = as.integer(stickyRecalcN), 
+        maxOdeRecalc = as.integer(maxOdeRecalc), odeRecalcFactor = odeRecalcFactor, 
+        indTolRelax = indTolRelax, useColor = useColor, print = print, 
+        printNcol = printNcol, scaleType = scaleType, normType = normType, 
+        scaleCmax = scaleCmax, scaleCmin = scaleCmin, scaleC = scaleC, 
+        scaleTo = scaleTo, addProp = match.arg(addProp), calcTables = calcTables, 
+        compress = compress, ci = ci, sigdig = sigdig, sigdigTable = sigdigTable, 
+        genRxControl = .genRxControl)
+    class(.ret) <- "bobyqaControl"
+    .ret
+}
+<bytecode: 0x6e1c348>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: foceiControl
+########################################
+
+function (sigdig = 3, ..., epsilon = NULL, maxInnerIterations = 1000, 
+    maxOuterIterations = 5000, n1qn1nsim = NULL, print = 1L, 
+    printNcol = floor((getOption("width") - 23)/12), scaleTo = 1, 
+    scaleObjective = 0, normType = c("rescale2", "mean", "rescale", 
+        "std", "len", "constant"), scaleType = c("nlmixr2", "norm", 
+        "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleC0 = 1e+05, derivEps = rep(20 * sqrt(.Machine$double.eps), 
+        2), derivMethod = c("switch", "forward", "central"), 
+    derivSwitchTol = NULL, covDerivMethod = c("central", "forward"), 
+    covMethod = c("r,s", "r", "s", ""), hessEps = (.Machine$double.eps)^(1/3), 
+    hessEpsLlik = (.Machine$double.eps)^(1/3), optimHessType = c("central", 
+        "forward"), optimHessCovType = c("central", "forward"), 
+    eventType = c("central", "forward"), centralDerivEps = rep(20 * 
+        sqrt(.Machine$double.eps), 2), lbfgsLmm = 7L, lbfgsPgtol = 0, 
+    lbfgsFactr = NULL, eigen = TRUE, diagXform = c("sqrt", "log", 
+        "identity"), iovXform = c("sd", "var", "logsd", "logvar"), 
+    sumProd = FALSE, optExpression = TRUE, literalFix = TRUE, 
+    literalFixRes = TRUE, ci = 0.95, useColor = crayon::has_color(), 
+    boundTol = NULL, calcTables = TRUE, noAbort = TRUE, interaction = TRUE, 
+    cholSEtol = (.Machine$double.eps)^(1/3), cholAccept = 0.001, 
+    resetEtaP = 0.15, resetThetaP = 0.05, resetThetaFinalP = 0.15, 
+    diagOmegaBoundUpper = 5, diagOmegaBoundLower = 100, cholSEOpt = FALSE, 
+    cholSECov = FALSE, fo = FALSE, covTryHarder = FALSE, outerOpt = c("nlminb", 
+        "bobyqa", "lbfgsb3c", "L-BFGS-B", "mma", "lbfgsbLG", 
+        "slsqp", "Rvmmin", "uobyqa", "newuoa"), innerOpt = c("n1qn1", 
+        "BFGS"), rhobeg = 0.2, rhoend = NULL, npt = NULL, rel.tol = NULL, 
+    x.tol = NULL, eval.max = 4000, iter.max = 2000, abstol = NULL, 
+    reltol = NULL, resetHessianAndEta = FALSE, stateTrim = Inf, 
+    shi21maxOuter = 0L, shi21maxInner = 20L, shi21maxInnerCov = 20L, 
+    shi21maxFD = 20L, gillK = 10L, gillStep = 4, gillFtol = 0, 
+    gillRtol = sqrt(.Machine$double.eps), gillKcov = 10L, gillKcovLlik = 10L, 
+    gillStepCovLlik = 4.5, gillStepCov = 2, gillFtolCov = 0, 
+    gillFtolCovLlik = 0, rmatNorm = TRUE, rmatNormLlik = TRUE, 
+    smatNorm = TRUE, smatNormLlik = TRUE, covGillF = TRUE, optGillF = TRUE, 
+    covSmall = 1e-05, adjLik = TRUE, gradTrim = Inf, maxOdeRecalc = 5, 
+    odeRecalcFactor = 10^(0.5), gradCalcCentralSmall = 1e-04, 
+    gradCalcCentralLarge = 10000, etaNudge = qnorm(1 - 0.05/2)/sqrt(3), 
+    etaNudge2 = qnorm(1 - 0.05/2) * sqrt(3/5), nRetries = 3, 
+    seed = 42, resetThetaCheckPer = 0.1, etaMat = NULL, repeatGillMax = 1, 
+    stickyRecalcN = 4, indTolRelax = TRUE, gradProgressOfvTime = 10, 
+    addProp = c("combined2", "combined1"), badSolveObjfAdj = 100, 
+    compress = FALSE, rxControl = NULL, sigdigTable = NULL, fallbackFD = FALSE, 
+    smatPer = 0.6, sdLowerFact = 0.001, zeroGradFirstReset = TRUE, 
+    zeroGradRunReset = TRUE, zeroGradBobyqa = TRUE, mceta = -1L, 
+    nAGQ = 0, agqLow = -Inf, agqHi = Inf, boundedTransform = TRUE) 
+{
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(boundTol)) {
+            boundTol <- 5 * 10^(-sigdig + 1)
+        }
+        if (is.null(epsilon)) {
+            epsilon <- 10^(-sigdig - 1)
+        }
+        if (is.null(abstol)) {
+            abstol <- 10^(-sigdig - 1)
+        }
+        if (is.null(reltol)) {
+            reltol <- 10^(-sigdig - 1)
+        }
+        if (is.null(rhoend)) {
+            rhoend <- 10^(-sigdig - 1)
+        }
+        if (is.null(lbfgsFactr)) {
+            lbfgsFactr <- 10^(-sigdig - 1)/.Machine$double.eps
+        }
+        if (is.null(rel.tol)) {
+            rel.tol <- 10^(-sigdig - 1)
+        }
+        if (is.null(x.tol)) {
+            x.tol <- 10^(-sigdig - 1)
+        }
+        if (is.null(derivSwitchTol)) {
+            derivSwitchTol <- 2 * 10^(-sigdig - 1)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        if (is.null(sigdig)) {
+            sigdigTable <- 3L
+        }
+        else {
+            sigdigTable <- sigdig
+        }
+    }
+    else {
+        checkmate::assertNumeric(sigdigTable, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+    }
+    checkmate::assertNumeric(epsilon, lower = 0, finite = TRUE, 
+        any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(maxInnerIterations, lower = 0, 
+        any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(maxInnerIterations, lower = 0, 
+        any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(maxOuterIterations, lower = 0, 
+        any.missing = FALSE, len = 1)
+    checkmate::assertNumeric(sdLowerFact, lower = 0, finite = TRUE, 
+        upper = 0.1, any.missing = FALSE, len = 1)
+    if (is.null(n1qn1nsim)) {
+        n1qn1nsim <- 10 * maxInnerIterations + 1
+    }
+    checkmate::assertIntegerish(n1qn1nsim, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(scaleObjective, len = 1, lower = 0, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleC0, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(derivEps, lower = 0, len = 2, any.missing = FALSE)
+    checkmate::assertNumeric(derivSwitchTol, lower = 0, len = 1, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(covTryHarder, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        covTryHarder <- as.integer(covTryHarder)
+    }
+    else {
+        checkmate::assertLogical(covTryHarder, any.missing = FALSE, 
+            len = 1)
+        covTryHarder <- as.integer(covTryHarder)
+    }
+    checkmate::assertNumeric(rhobeg, lower = 0, len = 1, finite = TRUE, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(rhoend, lower = 0, len = 1, finite = TRUE, 
+        any.missing = FALSE)
+    if (rhoend >= rhobeg) {
+        stop("the trust region method needs '0 < rhoend < rhobeg'", 
+            call. = FALSE)
+    }
+    if (!is.null(npt)) {
+        checkmate::assertIntegerish(npt, lower = 1, len = 1, 
+            any.missing = FALSE)
+    }
+    checkmate::assertIntegerish(eval.max, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertIntegerish(iter.max, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(rel.tol, lower = 0, len = 1, any.missing = FALSE, 
+        finite = TRUE)
+    checkmate::assertNumeric(x.tol, lower = 0, len = 1, any.missing = FALSE, 
+        finite = TRUE)
+    checkmate::assertNumeric(abstol, lower = 0, len = 1, any.missing = FALSE, 
+        finite = TRUE)
+    checkmate::assertNumeric(reltol, lower = 0, len = 1, any.missing = FALSE, 
+        finite = TRUE)
+    checkmate::assertIntegerish(gillK, lower = 0, len = 1, any.missing = FALSE)
+    checkmate::assertIntegerish(gillKcov, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertIntegerish(gillKcovLlik, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(gillStep, lower = 0, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(gillStepCov, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(gillStepCovLlik, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(gillFtol, lower = 0, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(gillFtolCov, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(gillFtolCovLlik, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(gillRtol, lower = 0, len = 1, any.missing = FALSE, 
+        finite = TRUE)
+    if (!checkmate::testIntegerish(rmatNorm, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(rmatNorm, any.missing = FALSE, 
+            len = 1)
+    }
+    rmatNorm <- as.integer(rmatNorm)
+    if (!checkmate::testIntegerish(rmatNormLlik, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(rmatNormLlik, any.missing = FALSE, 
+            len = 1)
+    }
+    rmatNormLlik <- as.integer(rmatNormLlik)
+    if (!checkmate::testIntegerish(smatNorm, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(smatNorm, any.missing = FALSE, 
+            len = 1)
+    }
+    smatNorm <- as.integer(smatNorm)
+    if (!checkmate::testIntegerish(smatNormLlik, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(smatNormLlik, any.missing = FALSE, 
+            len = 1)
+    }
+    smatNormLlik <- as.integer(smatNormLlik)
+    if (!checkmate::testIntegerish(covGillF, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(covGillF, any.missing = FALSE, 
+            len = 1)
+    }
+    covGillF <- as.integer(covGillF)
+    if (!checkmate::testIntegerish(optGillF, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(optGillF, any.missing = FALSE, 
+            len = 1)
+    }
+    optGillF <- as.integer(optGillF)
+    checkmate::assertNumeric(hessEps, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(hessEpsLlik, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(centralDerivEps, lower = 0, any.missing = FALSE, 
+        len = 2)
+    checkmate::assertIntegerish(lbfgsLmm, lower = 1L, any.missing = FALSE, 
+        len = 1)
+    lbfgsLmm <- as.integer(lbfgsLmm)
+    checkmate::assertNumeric(lbfgsPgtol, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(lbfgsFactr, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!checkmate::testIntegerish(eigen, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(eigen, any.missing = FALSE, 
+            len = 1)
+    }
+    eigen <- as.integer(eigen)
+    checkmate::assertLogical(sumProd, any.missing = FALSE, len = 1)
+    checkmate::assertLogical(optExpression, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertLogical(literalFix, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertLogical(literalFixRes, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(ci, any.missing = FALSE, len = 1, 
+        lower = 0, upper = 1)
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertNumeric(boundTol, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    if (!checkmate::testIntegerish(noAbort, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(noAbort, len = 1, any.missing = FALSE)
+    }
+    noAbort <- as.integer(noAbort)
+    if (!checkmate::testIntegerish(interaction, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(interaction, len = 1, any.missing = FALSE)
+    }
+    interaction <- as.integer(interaction)
+    checkmate::assertNumeric(cholSEtol, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(cholAccept, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    if (checkmate::testIntegerish(optimHessType, len = 1, lower = 1, 
+        upper = 3, any.missing = FALSE)) {
+        optimHessType <- as.integer(optimHessType)
+    }
+    else {
+        .optimHessTypeIdx <- c(central = 1L, forward = 3L)
+        optimHessType <- setNames(.optimHessTypeIdx[match.arg(optimHessType)], 
+            NULL)
+    }
+    if (checkmate::testIntegerish(optimHessCovType, len = 1, 
+        lower = 1, upper = 3, any.missing = FALSE)) {
+        optimHessCovType <- as.integer(optimHessCovType)
+    }
+    else {
+        .optimHessCovTypeIdx <- c(central = 1L, forward = 3L)
+        optimHessCovType <- setNames(.optimHessCovTypeIdx[match.arg(optimHessCovType)], 
+            NULL)
+    }
+    if (checkmate::testIntegerish(eventType, len = 1, lower = 1, 
+        upper = 3, any.missing = FALSE)) {
+        eventType <- as.integer(eventType)
+    }
+    else {
+        .eventTypeIdx <- c(central = 2L, forward = 3L)
+        eventType <- setNames(.eventTypeIdx[match.arg(eventType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    .methodIdx <- c(forward = 0L, central = 1L, switch = 3L)
+    if (checkmate::testIntegerish(derivMethod, len = 1, lower = 0L, 
+        upper = 3L, any.missing = FALSE)) {
+        derivMethod <- as.integer(derivMethod)
+    }
+    else {
+        derivMethod <- match.arg(derivMethod)
+        derivMethod <- setNames(.methodIdx[derivMethod], NULL)
+    }
+    if (checkmate::testIntegerish(covDerivMethod, len = 1, lower = 0L, 
+        upper = 3L, any.missing = FALSE)) {
+        covDerivMethod <- as.integer(covDerivMethod)
+    }
+    else {
+        covDerivMethod <- match.arg(covDerivMethod)
+        covDerivMethod <- setNames(.methodIdx[covDerivMethod], 
+            NULL)
+    }
+    if (checkmate::testIntegerish(covMethod, len = 1, lower = 0L, 
+        upper = 3L, any.missing = FALSE)) {
+        covMethod <- as.integer(covMethod)
+    }
+    else if (rxode2::rxIs(covMethod, "character")) {
+        if (all(covMethod == "")) {
+            covMethod <- 0L
+        }
+        else {
+            covMethod <- match.arg(covMethod)
+            .covMethodIdx <- c(`r,s` = 1L, r = 2L, s = 3L)
+            covMethod <- setNames(.covMethodIdx[match.arg(covMethod)], 
+                NULL)
+        }
+    }
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% .foceiControlInternal)]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    .skipCov <- NULL
+    if (!is.null(.xtra$skipCov)) {
+        .skipCov <- .xtra$skipCov
+    }
+    .outerOptTxt <- "custom"
+    if (!is.null(.xtra$outerOptTxt)) {
+        .outerOptTxt <- .xtra$outerOptTxt
+    }
+    outerOptFun <- NULL
+    if (!is.null(.xtra$outerOptFun)) {
+        outerOptFun <- .xtra$outerOptFun
+    }
+    else if (rxode2::rxIs(outerOpt, "character")) {
+        outerOpt <- match.arg(outerOpt)
+        .outerOptTxt <- outerOpt
+        if (outerOpt == "bobyqa") {
+            rxode2::rxReq("minqa")
+            outerOptFun <- .bobyqa
+            outerOpt <- -1L
+        }
+        else if (outerOpt == "nlminb") {
+            outerOptFun <- .nlminb
+            outerOpt <- -1L
+        }
+        else if (outerOpt == "mma") {
+            outerOptFun <- .nloptr
+            outerOpt <- -1L
+        }
+        else if (outerOpt == "slsqp") {
+            outerOptFun <- .slsqp
+            outerOpt <- -1L
+        }
+        else if (outerOpt == "lbfgsbLG") {
+            outerOptFun <- .lbfgsbLG
+            outerOpt <- -1L
+        }
+        else if (outerOpt == "uobyqa") {
+            outerOptFun <- .uobyqa
+            outerOpt <- -1L
+        }
+        else if (outerOpt == "newuoa") {
+            outerOptFun <- .newuoa
+            outerOpt <- -1L
+        }
+        else {
+            if (checkmate::testIntegerish(outerOpt, lower = 0, 
+                upper = 1, len = 1)) {
+                outerOpt <- as.integer(outerOpt)
+            }
+            else {
+                .outerOptIdx <- c(`L-BFGS-B` = 0L, lbfgsb3c = 1L)
+                outerOpt <- .outerOptIdx[outerOpt]
+                if (outerOpt == 1L) {
+                  rxode2::rxReq("lbfgsb3c")
+                }
+            }
+            outerOptFun <- NULL
+        }
+    }
+    else if (is(outerOpt, "function")) {
+        outerOptFun <- outerOpt
+        outerOpt <- -1L
+    }
+    if (checkmate::testIntegerish(innerOpt, lower = 1, upper = 2, 
+        len = 1)) {
+        innerOpt <- as.integer(innerOpt)
+    }
+    else {
+        .innerOptFun <- c(n1qn1 = 1L, BFGS = 2L)
+        innerOpt <- setNames(.innerOptFun[match.arg(innerOpt)], 
+            NULL)
+    }
+    if (!is.null(.xtra$resetEtaSize)) {
+        .resetEtaSize <- .xtra$resetEtaSize
+    }
+    else {
+        checkmate::assertNumeric(resetEtaP, lower = 0, upper = 1, 
+            len = 1)
+        if (resetEtaP > 0 & resetEtaP < 1) {
+            .resetEtaSize <- qnorm(1 - (resetEtaP/2))
+        }
+        else if (resetEtaP <= 0) {
+            .resetEtaSize <- Inf
+        }
+        else {
+            .resetEtaSize <- 0
+        }
+    }
+    if (!is.null(.xtra$resetThetaSize)) {
+        .resetThetaSize <- .xtra$resetThetaSize
+    }
+    else {
+        checkmate::assertNumeric(resetThetaP, lower = 0, upper = 1, 
+            len = 1)
+        if (resetThetaP > 0 & resetThetaP < 1) {
+            .resetThetaSize <- qnorm(1 - (resetThetaP/2))
+        }
+        else if (resetThetaP <= 0) {
+            .resetThetaSize <- Inf
+        }
+        else {
+            stop("cannot always reset THETAs", call. = FALSE)
+        }
+    }
+    if (!is.null(.xtra$resetThetaFinalSize)) {
+        .resetThetaFinalSize <- .xtra$resetThetaFinalSize
+    }
+    else {
+        checkmate::assertNumeric(resetThetaFinalP, lower = 0, 
+            upper = 1, len = 1)
+        if (resetThetaFinalP > 0 & resetThetaFinalP < 1) {
+            .resetThetaFinalSize <- qnorm(1 - (resetThetaFinalP/2))
+        }
+        else if (resetThetaP <= 0) {
+            .resetThetaFinalSize <- Inf
+        }
+        else {
+            stop("cannot always reset THETAs", call. = FALSE)
+        }
+    }
+    if (checkmate::testIntegerish(addProp, lower = 1, upper = 1, 
+        len = 1)) {
+        addProp <- c("combined1", "combined2")[addProp]
+    }
+    else {
+        addProp <- match.arg(addProp)
+    }
+    checkmate::assertLogical(compress, any.missing = FALSE, len = 1)
+    if (!is.null(.xtra$genRxControl)) {
+        genRxControl <- .xtra$genRxControl
+    }
+    else {
+        genRxControl <- FALSE
+        if (is.null(rxControl)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig, maxsteps = 500000L)
+            genRxControl <- TRUE
+        }
+        else if (is.list(rxControl)) {
+            rxControl <- do.call(rxode2::rxControl, rxControl)
+        }
+        if (!inherits(rxControl, "rxControl")) {
+            stop("rxControl needs to be ode solving options from rxode2::rxControl()", 
+                call. = FALSE)
+        }
+    }
+    checkmate::assertNumeric(diagOmegaBoundUpper, lower = 1, 
+        len = 1, any.missing = FALSE, finite = TRUE)
+    checkmate::assertNumeric(diagOmegaBoundLower, lower = 1, 
+        len = 1, any.missing = FALSE, finite = TRUE)
+    if (!checkmate::testIntegerish(cholSEOpt, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(cholSEOpt, any.missing = FALSE, 
+            len = 1)
+    }
+    cholSEOpt <- as.integer(cholSEOpt)
+    if (!checkmate::testIntegerish(cholSECov, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(cholSECov, any.missing = FALSE, 
+            len = 1)
+    }
+    cholSECov <- as.integer(cholSECov)
+    if (!checkmate::testIntegerish(fo, lower = 0, upper = 1, 
+        any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(fo, any.missing = FALSE, len = 1)
+    }
+    fo <- as.integer(fo)
+    if (!checkmate::testIntegerish(resetHessianAndEta, lower = 0, 
+        upper = 1, any.missing = FALSE, len = 1)) {
+        checkmate::assertLogical(resetHessianAndEta, any.missing = FALSE, 
+            len = 1)
+    }
+    resetHessianAndEta <- as.integer(resetHessianAndEta)
+    checkmate::assertNumeric(stateTrim, lower = 0, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(covSmall, lower = 0, any.missing = FALSE, 
+        finite = TRUE)
+    checkmate::assertLogical(adjLik, any.missing = FALSE, len = 1)
+    checkmate::assertNumeric(gradTrim, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(gradCalcCentralSmall, len = 1, lower = 0, 
+        any.missing = FALSE, finite = TRUE)
+    checkmate::assertNumeric(gradCalcCentralLarge, len = 1, lower = 0, 
+        any.missing = FALSE, finite = TRUE)
+    checkmate::assertNumeric(etaNudge, len = 1, lower = 0, any.missing = FALSE, 
+        finite = TRUE)
+    checkmate::assertNumeric(etaNudge2, len = 1, lower = 0, any.missing = FALSE, 
+        finite = TRUE)
+    checkmate::assertIntegerish(nRetries, lower = 0, any.missing = FALSE)
+    if (!is.null(seed)) {
+        checkmate::assertIntegerish(seed, any.missing = FALSE, 
+            min.len = 1)
+    }
+    checkmate::assertNumeric(resetThetaCheckPer, lower = 0, upper = 1, 
+        any.missing = FALSE, finite = TRUE)
+    checkmate::assertIntegerish(repeatGillMax, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(gradProgressOfvTime, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertNumeric(badSolveObjfAdj, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertLogical(fallbackFD, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertLogical(zeroGradFirstReset, any.missing = TRUE, 
+        len = 1)
+    checkmate::assertLogical(zeroGradRunReset, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertLogical(zeroGradBobyqa, any.missing = TRUE, 
+        len = 1)
+    checkmate::assertIntegerish(shi21maxOuter, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertIntegerish(shi21maxInner, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertIntegerish(shi21maxInnerCov, lower = 0, 
+        len = 1, any.missing = FALSE)
+    checkmate::assertIntegerish(shi21maxFD, lower = 0, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertIntegerish(mceta, lower = -1, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(smatPer, any.missing = FALSE, lower = 0, 
+        upper = 1, len = 1)
+    checkmate::assertIntegerish(nAGQ, lower = 0, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(agqHi, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(agqLow, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(boundedTransform, len = 1, any.missing = FALSE)
+    .ret <- list(maxOuterIterations = as.integer(maxOuterIterations), 
+        maxInnerIterations = as.integer(maxInnerIterations), 
+        n1qn1nsim = as.integer(n1qn1nsim), print = as.integer(print), 
+        lbfgsLmm = as.integer(lbfgsLmm), lbfgsPgtol = as.double(lbfgsPgtol), 
+        lbfgsFactr = as.double(lbfgsFactr), scaleTo = scaleTo, 
+        epsilon = epsilon, derivEps = derivEps, derivMethod = derivMethod, 
+        covDerivMethod = covDerivMethod, covMethod = covMethod, 
+        centralDerivEps = centralDerivEps, eigen = eigen, diagXform = match.arg(diagXform), 
+        iovXform = match.arg(iovXform), sumProd = sumProd, optExpression = optExpression, 
+        literalFix = literalFix, literalFixRes = literalFixRes, 
+        outerOpt = as.integer(outerOpt), ci = as.double(ci), 
+        sigdig = as.double(sigdig), sigdigTable = sigdigTable, 
+        scaleObjective = as.double(scaleObjective), useColor = useColor, 
+        boundTol = as.double(boundTol), calcTables = calcTables, 
+        printNcol = as.integer(printNcol), noAbort = noAbort, 
+        interaction = interaction, cholSEtol = as.double(cholSEtol), 
+        hessEps = as.double(hessEps), hessEpsLlik = as.double(hessEpsLlik), 
+        optimHessType = optimHessType, optimHessCovType = optimHessCovType, 
+        cholAccept = as.double(cholAccept), resetEtaSize = as.double(.resetEtaSize), 
+        resetThetaSize = as.double(.resetThetaSize), resetThetaFinalSize = as.double(.resetThetaFinalSize), 
+        diagOmegaBoundUpper = diagOmegaBoundUpper, diagOmegaBoundLower = diagOmegaBoundLower, 
+        cholSEOpt = cholSEOpt, cholSECov = cholSECov, fo = fo, 
+        covTryHarder = covTryHarder, outerOptFun = outerOptFun, 
+        rhobeg = as.double(rhobeg), rhoend = as.double(rhoend), 
+        npt = npt, rel.tol = as.double(rel.tol), x.tol = as.double(x.tol), 
+        eval.max = eval.max, iter.max = iter.max, innerOpt = innerOpt, 
+        abstol = abstol, reltol = reltol, derivSwitchTol = derivSwitchTol, 
+        resetHessianAndEta = resetHessianAndEta, stateTrim = as.double(stateTrim), 
+        gillK = as.integer(gillK), gillKcov = as.integer(gillKcov), 
+        gillKcovLlik = as.integer(gillKcovLlik), gillRtol = as.double(gillRtol), 
+        gillStep = as.double(gillStep), gillStepCov = as.double(gillStepCov), 
+        gillStepCovLlik = as.double(gillStepCovLlik), scaleType = scaleType, 
+        normType = normType, scaleC = scaleC, scaleCmin = as.double(scaleCmin), 
+        scaleCmax = as.double(scaleCmax), scaleC0 = as.double(scaleC0), 
+        outerOptTxt = .outerOptTxt, rmatNorm = rmatNorm, rmatNormLlik = rmatNormLlik, 
+        smatNorm = smatNorm, smatNormLlik = smatNormLlik, covGillF = covGillF, 
+        optGillF = optGillF, gillFtol = as.double(gillFtol), 
+        gillFtolCov = as.double(gillFtolCov), gillFtolCovLlik = as.double(gillFtolCovLlik), 
+        covSmall = as.double(covSmall), adjLik = adjLik, gradTrim = as.double(gradTrim), 
+        gradCalcCentralSmall = as.double(gradCalcCentralSmall), 
+        gradCalcCentralLarge = as.double(gradCalcCentralLarge), 
+        etaNudge = as.double(etaNudge), etaNudge2 = as.double(etaNudge2), 
+        maxOdeRecalc = as.integer(maxOdeRecalc), odeRecalcFactor = as.double(odeRecalcFactor), 
+        nRetries = nRetries, seed = seed, resetThetaCheckPer = resetThetaCheckPer, 
+        etaMat = etaMat, repeatGillMax = as.integer(repeatGillMax), 
+        stickyRecalcN = as.integer(max(1, abs(stickyRecalcN))), 
+        indTolRelax = as.logical(indTolRelax), eventType = eventType, 
+        gradProgressOfvTime = gradProgressOfvTime, addProp = addProp, 
+        badSolveObjfAdj = badSolveObjfAdj, compress = compress, 
+        rxControl = rxControl, genRxControl = genRxControl, skipCov = .skipCov, 
+        fallbackFD = fallbackFD, shi21maxOuter = shi21maxOuter, 
+        shi21maxInner = shi21maxInner, shi21maxInnerCov = shi21maxInnerCov, 
+        shi21maxFD = shi21maxFD, smatPer = smatPer, sdLowerFact = sdLowerFact, 
+        zeroGradFirstReset = zeroGradFirstReset, zeroGradRunReset = zeroGradRunReset, 
+        zeroGradBobyqa = zeroGradBobyqa, mceta = as.integer(mceta), 
+        nAGQ = as.integer(nAGQ), agqHi = as.double(agqHi), agqLow = as.double(agqLow), 
+        boundedTransform = boundedTransform)
+    if (length(etaMat) == 1L && is.na(etaMat)) {
+        .ret$etaMat <- NA
+    }
+    else if (!is.null(etaMat)) {
+        .doWarn <- TRUE
+        if (inherits(etaMat, "nlmixr2FitCore")) {
+            etaMat <- etaMat$etaMat
+            .doWarn <- FALSE
+        }
+        if (.doWarn && missing(maxInnerIterations)) {
+            warning(sprintf("using 'etaMat' assuming 'maxInnerIterations=%d', set 'maxInnerIterations' explicitly to avoid this warning", 
+                maxInnerIterations))
+        }
+        checkmate::assertMatrix(etaMat, mode = "double", any.missing = FALSE, 
+            min.rows = 1, min.cols = 1)
+        .ret$etaMat <- etaMat
+    }
+    class(.ret) <- "foceiControl"
+    .ret
+}
+<bytecode: 0x5c48818>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: lbfgsb3cControl
+########################################
+
+function (trace = 0, factr = 1e+07, pgtol = 0, abstol = 0, reltol = 0, 
+    lmm = 5L, maxit = 10000L, returnLbfgsb3c = FALSE, stickyRecalcN = 4, 
+    maxOdeRecalc = 5, odeRecalcFactor = 10^(0.5), indTolRelax = TRUE, 
+    useColor = crayon::has_color(), printNcol = floor((getOption("width") - 
+        23)/12), print = 1L, normType = c("rescale2", "mean", 
+        "rescale", "std", "len", "constant"), scaleType = c("nlmixr2", 
+        "norm", "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleTo = 1, gradTo = 1, rxControl = NULL, 
+    optExpression = TRUE, sumProd = FALSE, literalFix = TRUE, 
+    literalFixRes = TRUE, addProp = c("combined2", "combined1"), 
+    calcTables = TRUE, compress = FALSE, covMethod = c("r", ""), 
+    adjObf = TRUE, ci = 0.95, sigdig = 4, sigdigTable = NULL, 
+    ...) 
+{
+    checkmate::assertIntegerish(trace, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(factr, len = 1, any.missing = FALSE, 
+        lower = 10)
+    checkmate::assertNumeric(pgtol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(abstol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(reltol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertIntegerish(lmm, len = 1, any.missing = FALSE, 
+        lower = 1)
+    checkmate::assertLogical(optExpression, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFix, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFixRes, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(sumProd, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(returnLbfgsb3c, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(compress, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(adjObf, len = 1, any.missing = TRUE)
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% "genRxControl")]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    .genRxControl <- FALSE
+    if (!is.null(.xtra$genRxControl)) {
+        .genRxControl <- .xtra$genRxControl
+    }
+    if (is.null(rxControl)) {
+        if (!is.null(sigdig)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig)
+        }
+        else {
+            rxControl <- rxode2::rxControl(atol = 1e-04, rtol = 1e-04)
+        }
+        .genRxControl <- TRUE
+    }
+    else if (inherits(rxControl, "rxControl")) {
+    }
+    else if (is.list(rxControl)) {
+        rxControl <- do.call(rxode2::rxControl, rxControl)
+    }
+    else {
+        stop("solving options 'rxControl' needs to be generated from 'rxode2::rxControl'", 
+            call = FALSE)
+    }
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(sigdigTable)) {
+            sigdigTable <- round(sigdig)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        sigdigTable <- 3
+    }
+    checkmate::assertIntegerish(sigdigTable, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 1, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(gradTo, len = 1, lower = 0, any.missing = FALSE)
+    .ret <- list(trace = trace, factr = factr, pgtol = pgtol, 
+        abstol = abstol, reltol = reltol, lmm = lmm, covMethod = match.arg(covMethod), 
+        optExpression = optExpression, literalFix = literalFix, 
+        literalFixRes = literalFixRes, sumProd = sumProd, rxControl = rxControl, 
+        returnLbfgsb3c = returnLbfgsb3c, gradTo = gradTo, stickyRecalcN = as.integer(stickyRecalcN), 
+        maxOdeRecalc = as.integer(maxOdeRecalc), odeRecalcFactor = odeRecalcFactor, 
+        indTolRelax = indTolRelax, useColor = useColor, print = print, 
+        printNcol = printNcol, scaleType = scaleType, normType = normType, 
+        scaleCmax = scaleCmax, scaleCmin = scaleCmin, scaleC = scaleC, 
+        scaleTo = scaleTo, addProp = match.arg(addProp), calcTables = calcTables, 
+        compress = compress, ci = ci, sigdig = sigdig, sigdigTable = sigdigTable, 
+        genRxControl = .genRxControl)
+    class(.ret) <- "lbfgsb3cControl"
+    .ret
+}
+<bytecode: 0x56bcb58>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: n1qn1Control
+########################################
+
+function (epsilon = (.Machine$double.eps)^0.25, max_iterations = 10000, 
+    nsim = 10000, imp = 0, print.functions = FALSE, returnN1qn1 = FALSE, 
+    stickyRecalcN = 4, maxOdeRecalc = 5, odeRecalcFactor = 10^(0.5), 
+    indTolRelax = TRUE, useColor = crayon::has_color(), printNcol = floor((getOption("width") - 
+        23)/12), print = 1L, normType = c("rescale2", "mean", 
+        "rescale", "std", "len", "constant"), scaleType = c("nlmixr2", 
+        "norm", "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleTo = 1, gradTo = 1, rxControl = NULL, 
+    optExpression = TRUE, sumProd = FALSE, literalFix = TRUE, 
+    literalFixRes = TRUE, addProp = c("combined2", "combined1"), 
+    calcTables = TRUE, compress = FALSE, covMethod = c("r", "n1qn1", 
+        ""), adjObf = TRUE, ci = 0.95, sigdig = 4, sigdigTable = NULL, 
+    boundedTransform = TRUE, ...) 
+{
+    checkmate::assertNumeric(epsilon, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertIntegerish(max_iterations, len = 1, any.missing = FALSE, 
+        lower = 10)
+    checkmate::assertIntegerish(nsim, len = 1, any.missing = FALSE, 
+        lower = 10)
+    checkmate::assertIntegerish(imp, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertLogical(print.functions, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(optExpression, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFix, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFixRes, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(sumProd, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(returnN1qn1, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(compress, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(adjObf, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(boundedTransform, len = 1, any.missing = FALSE)
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% "genRxControl")]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    .genRxControl <- FALSE
+    if (!is.null(.xtra$genRxControl)) {
+        .genRxControl <- .xtra$genRxControl
+    }
+    if (is.null(rxControl)) {
+        if (!is.null(sigdig)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig)
+        }
+        else {
+            rxControl <- rxode2::rxControl(atol = 1e-04, rtol = 1e-04)
+        }
+        .genRxControl <- TRUE
+    }
+    else if (inherits(rxControl, "rxControl")) {
+    }
+    else if (is.list(rxControl)) {
+        rxControl <- do.call(rxode2::rxControl, rxControl)
+    }
+    else {
+        stop("solving options 'rxControl' needs to be generated from 'rxode2::rxControl'", 
+            call = FALSE)
+    }
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(sigdigTable)) {
+            sigdigTable <- round(sigdig)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        sigdigTable <- 3
+    }
+    checkmate::assertIntegerish(sigdigTable, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 1, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(gradTo, len = 1, lower = 0, any.missing = FALSE)
+    .ret <- list(epsilon = epsilon, max_iterations = max_iterations, 
+        nsim = nsim, imp = imp, print.functions = print.functions, 
+        covMethod = match.arg(covMethod), optExpression = optExpression, 
+        literalFix = literalFix, literalFixRes = literalFixRes, 
+        sumProd = sumProd, rxControl = rxControl, returnN1qn1 = returnN1qn1, 
+        gradTo = gradTo, stickyRecalcN = as.integer(stickyRecalcN), 
+        maxOdeRecalc = as.integer(maxOdeRecalc), odeRecalcFactor = odeRecalcFactor, 
+        indTolRelax = indTolRelax, useColor = useColor, print = print, 
+        printNcol = printNcol, scaleType = scaleType, normType = normType, 
+        scaleCmax = scaleCmax, scaleCmin = scaleCmin, scaleC = scaleC, 
+        scaleTo = scaleTo, addProp = match.arg(addProp), calcTables = calcTables, 
+        compress = compress, ci = ci, sigdig = sigdig, sigdigTable = sigdigTable, 
+        genRxControl = .genRxControl, boundedTransform = boundedTransform)
+    class(.ret) <- "n1qn1Control"
+    .ret
+}
+<bytecode: 0x5550c90>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: newuoaControl
+########################################
+
+function (npt = NULL, rhobeg = NULL, rhoend = NULL, iprint = 0L, 
+    maxfun = 100000L, returnNewuoa = FALSE, stickyRecalcN = 4, 
+    maxOdeRecalc = 5, odeRecalcFactor = 10^(0.5), indTolRelax = TRUE, 
+    useColor = crayon::has_color(), printNcol = floor((getOption("width") - 
+        23)/12), print = 1L, normType = c("rescale2", "mean", 
+        "rescale", "std", "len", "constant"), scaleType = c("nlmixr2", 
+        "norm", "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleTo = 1, rxControl = NULL, optExpression = TRUE, 
+    sumProd = FALSE, literalFix = TRUE, literalFixRes = TRUE, 
+    addProp = c("combined2", "combined1"), calcTables = TRUE, 
+    compress = FALSE, covMethod = c("r", ""), adjObf = TRUE, 
+    ci = 0.95, sigdig = 4, sigdigTable = NULL, boundedTransform = TRUE, 
+    ...) 
+{
+    checkmate::assertIntegerish(npt, null.ok = TRUE, any.missing = FALSE, 
+        lower = 2, len = 1)
+    checkmate::assertNumeric(rhobeg, null.ok = TRUE, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertNumeric(rhoend, null.ok = TRUE, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(iprint, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxfun, any.missing = FALSE, 
+        lower = 10, len = 1)
+    checkmate::assertLogical(optExpression, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFix, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFixRes, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(sumProd, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(returnNewuoa, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(compress, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(adjObf, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(boundedTransform, len = 1, any.missing = FALSE)
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% "genRxControl")]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    .genRxControl <- FALSE
+    if (!is.null(.xtra$genRxControl)) {
+        .genRxControl <- .xtra$genRxControl
+    }
+    if (is.null(rxControl)) {
+        if (!is.null(sigdig)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig)
+        }
+        else {
+            rxControl <- rxode2::rxControl(atol = 1e-04, rtol = 1e-04)
+        }
+        .genRxControl <- TRUE
+    }
+    else if (inherits(rxControl, "rxControl")) {
+    }
+    else if (is.list(rxControl)) {
+        rxControl <- do.call(rxode2::rxControl, rxControl)
+    }
+    else {
+        stop("solving options 'rxControl' needs to be generated from 'rxode2::rxControl'", 
+            call = FALSE)
+    }
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(sigdigTable)) {
+            sigdigTable <- round(sigdig)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        sigdigTable <- 3
+    }
+    checkmate::assertIntegerish(sigdigTable, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 1, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    .ret <- list(npt = npt, rhobeg = rhobeg, rhoend = rhoend, 
+        iprint = iprint, maxfun = maxfun, covMethod = match.arg(covMethod), 
+        optExpression = optExpression, literalFix = literalFix, 
+        literalFixRes = literalFixRes, sumProd = sumProd, rxControl = rxControl, 
+        returnNewuoa = returnNewuoa, stickyRecalcN = as.integer(stickyRecalcN), 
+        maxOdeRecalc = as.integer(maxOdeRecalc), odeRecalcFactor = odeRecalcFactor, 
+        indTolRelax = indTolRelax, useColor = useColor, print = print, 
+        printNcol = printNcol, scaleType = scaleType, normType = normType, 
+        scaleCmax = scaleCmax, scaleCmin = scaleCmin, scaleC = scaleC, 
+        scaleTo = scaleTo, addProp = match.arg(addProp), calcTables = calcTables, 
+        compress = compress, ci = ci, sigdig = sigdig, sigdigTable = sigdigTable, 
+        genRxControl = .genRxControl, boundedTransform = boundedTransform)
+    class(.ret) <- "newuoaControl"
+    .ret
+}
+<bytecode: 0x5525540>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: nlmControl
+########################################
+
+function (typsize = NULL, fscale = 1, print.level = 0, ndigit = NULL, 
+    gradtol = 1e-06, stepmax = NULL, steptol = 1e-06, iterlim = 10000, 
+    check.analyticals = FALSE, returnNlm = FALSE, solveType = c("hessian", 
+        "grad", "fun"), stickyRecalcN = 4, maxOdeRecalc = 5, 
+    odeRecalcFactor = 10^(0.5), indTolRelax = TRUE, eventType = c("central", 
+        "forward"), shiErr = (.Machine$double.eps)^(1/3), shi21maxFD = 20L, 
+    optimHessType = c("central", "forward"), hessErr = (.Machine$double.eps)^(1/3), 
+    shi21maxHess = 20L, useColor = crayon::has_color(), printNcol = floor((getOption("width") - 
+        23)/12), print = 1L, normType = c("rescale2", "mean", 
+        "rescale", "std", "len", "constant"), scaleType = c("nlmixr2", 
+        "norm", "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleTo = 1, gradTo = 1, rxControl = NULL, 
+    optExpression = TRUE, sumProd = FALSE, literalFix = TRUE, 
+    literalFixRes = TRUE, addProp = c("combined2", "combined1"), 
+    calcTables = TRUE, compress = FALSE, covMethod = c("r", "nlm", 
+        ""), adjObf = TRUE, ci = 0.95, sigdig = 4, sigdigTable = NULL, 
+    boundedTransform = TRUE, ...) 
+{
+    checkmate::assertNumeric(shiErr, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(hessErr, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertIntegerish(shi21maxFD, lower = 1, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertIntegerish(shi21maxHess, lower = 1, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertLogical(optExpression, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFix, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFixRes, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(sumProd, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(stepmax, lower = 0, len = 1, null.ok = TRUE, 
+        any.missing = FALSE)
+    checkmate::assertIntegerish(print.level, lower = 0, upper = 2, 
+        any.missing = FALSE)
+    checkmate::assertNumeric(ndigit, lower = 0, len = 1, any.missing = FALSE, 
+        null.ok = TRUE)
+    checkmate::assertNumeric(gradtol, lower = 0, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(steptol, lower = 0, len = 1, any.missing = FALSE)
+    checkmate::assertIntegerish(iterlim, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(check.analyticals, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(returnNlm, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(compress, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(adjObf, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(boundedTransform, len = 1, any.missing = FALSE)
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% "genRxControl")]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    .genRxControl <- FALSE
+    if (!is.null(.xtra$genRxControl)) {
+        .genRxControl <- .xtra$genRxControl
+    }
+    if (is.null(ndigit)) {
+        ndigit <- sigdig
+    }
+    if (is.null(rxControl)) {
+        if (!is.null(sigdig)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig)
+        }
+        else {
+            rxControl <- rxode2::rxControl(atol = 1e-04, rtol = 1e-04)
+        }
+        .genRxControl <- TRUE
+    }
+    else if (inherits(rxControl, "rxControl")) {
+    }
+    else if (is.list(rxControl)) {
+        rxControl <- do.call(rxode2::rxControl, rxControl)
+    }
+    else {
+        stop("solving options 'rxControl' needs to be generated from 'rxode2::rxControl'", 
+            call = FALSE)
+    }
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(sigdigTable)) {
+            sigdigTable <- round(sigdig)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        sigdigTable <- 3
+    }
+    checkmate::assertIntegerish(sigdigTable, lower = 1, len = 1, 
+        any.missing = FALSE)
+    .solveTypeIdx <- c(hessian = 3L, grad = 2L, fun = 1L)
+    if (checkmate::testIntegerish(solveType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        solveType <- as.integer(solveType)
+    }
+    else {
+        solveType <- setNames(.solveTypeIdx[match.arg(solveType)], 
+            NULL)
+    }
+    if (missing(covMethod) && any(solveType == 2:3)) {
+        covMethod <- "nlm"
+    }
+    else {
+        covMethod <- match.arg(covMethod)
+    }
+    .eventTypeIdx <- c(central = 2L, forward = 1L)
+    if (checkmate::testIntegerish(eventType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        eventType <- as.integer(eventType)
+    }
+    else {
+        eventType <- setNames(.eventTypeIdx[match.arg(eventType)], 
+            NULL)
+    }
+    .optimHessTypeIdx <- c(central = 2L, forward = 1L)
+    if (checkmate::testIntegerish(optimHessType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        optimHessType <- as.integer(optimHessType)
+    }
+    else {
+        optimHessType <- setNames(.optimHessTypeIdx[match.arg(optimHessType)], 
+            NULL)
+    }
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 1, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(gradTo, len = 1, lower = 0, any.missing = FALSE)
+    .ret <- list(covMethod = covMethod, typsize = typsize, fscale = fscale, 
+        print.level = print.level, ndigit = ndigit, gradtol = gradtol, 
+        stepmax = stepmax, steptol = steptol, iterlim = iterlim, 
+        check.analyticals = check.analyticals, optExpression = optExpression, 
+        literalFix = literalFix, literalFixRes = literalFixRes, 
+        sumProd = sumProd, rxControl = rxControl, returnNlm = returnNlm, 
+        stickyRecalcN = as.integer(stickyRecalcN), maxOdeRecalc = as.integer(maxOdeRecalc), 
+        odeRecalcFactor = odeRecalcFactor, indTolRelax = indTolRelax, 
+        eventType = eventType, shiErr = shiErr, shi21maxFD = as.integer(shi21maxFD), 
+        optimHessType = optimHessType, hessErr = hessErr, shi21maxHess = as.integer(shi21maxHess), 
+        useColor = useColor, print = print, printNcol = printNcol, 
+        scaleType = scaleType, normType = normType, scaleCmax = scaleCmax, 
+        scaleCmin = scaleCmin, scaleC = scaleC, scaleTo = scaleTo, 
+        gradTo = gradTo, addProp = match.arg(addProp), calcTables = calcTables, 
+        compress = compress, solveType = solveType, ci = ci, 
+        sigdig = sigdig, sigdigTable = sigdigTable, genRxControl = .genRxControl, 
+        boundedTransform = boundedTransform)
+    class(.ret) <- "nlmControl"
+    .ret
+}
+<bytecode: 0x54e1818>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: nlminbControl
+########################################
+
+function (eval.max = 200, iter.max = 150, trace = 0, abs.tol = 0, 
+    rel.tol = 1e-10, x.tol = 1.5e-08, xf.tol = 2.2e-14, step.min = 1, 
+    step.max = 1, sing.tol = rel.tol, scale = 1, scale.init = NULL, 
+    diff.g = NULL, rxControl = NULL, optExpression = TRUE, sumProd = FALSE, 
+    literalFix = TRUE, literalFixRes = TRUE, returnNlminb = FALSE, 
+    solveType = c("hessian", "grad", "fun"), stickyRecalcN = 4, 
+    maxOdeRecalc = 5, odeRecalcFactor = 10^(0.5), indTolRelax = TRUE, 
+    eventType = c("central", "forward"), shiErr = (.Machine$double.eps)^(1/3), 
+    shi21maxFD = 20L, optimHessType = c("central", "forward"), 
+    hessErr = (.Machine$double.eps)^(1/3), shi21maxHess = 20L, 
+    useColor = crayon::has_color(), printNcol = floor((getOption("width") - 
+        23)/12), print = 1L, normType = c("rescale2", "mean", 
+        "rescale", "std", "len", "constant"), scaleType = c("nlmixr2", 
+        "norm", "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleTo = 1, gradTo = 1, addProp = c("combined2", 
+        "combined1"), calcTables = TRUE, compress = TRUE, covMethod = c("r", 
+        "nlminb", ""), adjObf = TRUE, ci = 0.95, sigdig = 4, 
+    sigdigTable = NULL, ...) 
+{
+    checkmate::assertIntegerish(eval.max, len = 1, any.missing = FALSE, 
+        lower = 1)
+    checkmate::assertIntegerish(iter.max, len = 1, any.missing = FALSE, 
+        lower = 1)
+    checkmate::assertIntegerish(trace, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(rel.tol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(x.tol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(xf.tol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(step.min, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(step.max, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertLogical(optExpression, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFix, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFixRes, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(sumProd, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(returnNlminb, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(compress, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(adjObf, len = 1, any.missing = TRUE)
+    .solveTypeIdx <- c(hessian = 3L, grad = 2L, fun = 1L)
+    if (checkmate::testIntegerish(solveType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        solveType <- as.integer(solveType)
+    }
+    else {
+        solveType <- setNames(.solveTypeIdx[match.arg(solveType)], 
+            NULL)
+    }
+    if (missing(covMethod) && any(solveType == 2:3)) {
+        covMethod <- "nlminb"
+    }
+    else {
+        covMethod <- match.arg(covMethod)
+    }
+    if (covMethod == "nlminb" && !any(solveType == 2:3)) {
+        warning("using the Hessian function used during nlminb optimization requires a hessian or gradient solving type\n", 
+            "switching to covMethod='r'")
+        covMethod <- "r"
+    }
+    .eventTypeIdx <- c(central = 2L, forward = 1L)
+    if (checkmate::testIntegerish(eventType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        eventType <- as.integer(eventType)
+    }
+    else {
+        eventType <- setNames(.eventTypeIdx[match.arg(eventType)], 
+            NULL)
+    }
+    .optimHessTypeIdx <- c(central = 2L, forward = 1L)
+    if (checkmate::testIntegerish(optimHessType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        optimHessType <- as.integer(optimHessType)
+    }
+    else {
+        optimHessType <- setNames(.optimHessTypeIdx[match.arg(optimHessType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(shiErr, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(hessErr, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertIntegerish(shi21maxFD, lower = 1, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertIntegerish(shi21maxHess, lower = 1, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% "genRxControl")]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    .genRxControl <- FALSE
+    if (!is.null(.xtra$genRxControl)) {
+        .genRxControl <- .xtra$genRxControl
+    }
+    if (is.null(rxControl)) {
+        if (!is.null(sigdig)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig)
+        }
+        else {
+            rxControl <- rxode2::rxControl(atol = 1e-04, rtol = 1e-04)
+        }
+        .genRxControl <- TRUE
+    }
+    else if (inherits(rxControl, "rxControl")) {
+    }
+    else if (is.list(rxControl)) {
+        rxControl <- do.call(rxode2::rxControl, rxControl)
+    }
+    else {
+        stop("solving options 'rxControl' needs to be generated from 'rxode2::rxControl'", 
+            call = FALSE)
+    }
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(sigdigTable)) {
+            sigdigTable <- round(sigdig)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        sigdigTable <- 3
+    }
+    checkmate::assertIntegerish(sigdigTable, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 1, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(gradTo, len = 1, lower = 0, any.missing = FALSE)
+    .ret <- list(eval.max = eval.max, iter.max = iter.max, trace = trace, 
+        abs.tol = abs.tol, rel.tol = rel.tol, x.tol = x.tol, 
+        xf.tol = xf.tol, step.min = step.min, step.max = step.max, 
+        sing.tol = sing.tol, scale.init = scale.init, diff.g = diff.g, 
+        scale = scale, solveType = solveType, stickyRecalcN = as.integer(stickyRecalcN), 
+        maxOdeRecalc = as.integer(maxOdeRecalc), odeRecalcFactor = odeRecalcFactor, 
+        indTolRelax = indTolRelax, eventType = eventType, shiErr = shiErr, 
+        shi21maxFD = as.integer(shi21maxFD), optimHessType = optimHessType, 
+        hessErr = hessErr, shi21maxHess = as.integer(shi21maxHess), 
+        useColor = useColor, print = print, printNcol = printNcol, 
+        scaleType = scaleType, normType = normType, scaleCmax = scaleCmax, 
+        scaleCmin = scaleCmin, scaleC = scaleC, scaleTo = scaleTo, 
+        gradTo = gradTo, covMethod = covMethod, optExpression = optExpression, 
+        literalFix = literalFix, literalFixRes = literalFixRes, 
+        sumProd = sumProd, rxControl = rxControl, returnNlminb = returnNlminb, 
+        addProp = match.arg(addProp), calcTables = calcTables, 
+        compress = compress, ci = ci, sigdig = sigdig, sigdigTable = sigdigTable, 
+        genRxControl = .genRxControl)
+    class(.ret) <- "nlminbControl"
+    .ret
+}
+<bytecode: 0x5490c60>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: nlmSetScaleC
+########################################
+
+function (scaleC) 
+{
+    .Call(`_nlmixr2est_nlmSetScaleC`, scaleC)
+}
+<bytecode: 0x4dc2f08>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: nlsControl
+########################################
+
+function (maxiter = 10000, tol = 1e-05, minFactor = 1/1024, printEval = FALSE, 
+    warnOnly = FALSE, scaleOffset = 0, nDcentral = FALSE, algorithm = c("LM", 
+        "default", "plinear", "port"), ftol = sqrt(.Machine$double.eps), 
+    ptol = sqrt(.Machine$double.eps), gtol = 0, diag = list(), 
+    epsfcn = 0, factor = 100, maxfev = integer(), nprint = 0, 
+    solveType = c("grad", "fun"), stickyRecalcN = 4, maxOdeRecalc = 5, 
+    odeRecalcFactor = 10^(0.5), indTolRelax = TRUE, eventType = c("central", 
+        "forward"), shiErr = (.Machine$double.eps)^(1/3), shi21maxFD = 20L, 
+    useColor = crayon::has_color(), printNcol = floor((getOption("width") - 
+        23)/12), print = 1L, normType = c("rescale2", "mean", 
+        "rescale", "std", "len", "constant"), scaleType = c("nlmixr2", 
+        "norm", "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleTo = 1, gradTo = 1, trace = FALSE, rxControl = NULL, 
+    optExpression = TRUE, sumProd = FALSE, literalFix = TRUE, 
+    returnNls = FALSE, addProp = c("combined2", "combined1"), 
+    calcTables = TRUE, compress = TRUE, adjObf = TRUE, ci = 0.95, 
+    sigdig = 4, sigdigTable = NULL, boundedTransform = TRUE, 
+    ...) 
+{
+    algorithm <- match.arg(algorithm)
+    if (algorithm == "LM" && !requireNamespace("minpack.lm", 
+        quietly = TRUE)) {
+        .malert("to use the LM algorithm you must have minpack.lm installed")
+        .malert("changing to default `nls` method")
+        algorithm <- "default"
+    }
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(shiErr, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertIntegerish(shi21maxFD, lower = 1, any.missing = FALSE, 
+        len = 1)
+    .eventTypeIdx <- c(central = 2L, forward = 1L)
+    if (checkmate::testIntegerish(eventType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        eventType <- as.integer(eventType)
+    }
+    else {
+        eventType <- setNames(.eventTypeIdx[match.arg(eventType)], 
+            NULL)
+    }
+    solveType <- match.arg(solveType)
+    checkmate::assertNumeric(ftol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(ptol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(gtol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(epsfcn, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(factor, len = 1, any.missing = FALSE, 
+        lower = 1)
+    checkmate::assertIntegerish(maxfev, min.len = 0, max.len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(trace, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(nDcentral, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(scaleOffset, any.missing = FALSE, 
+        finite = TRUE)
+    checkmate::assertLogical(warnOnly, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(printEval, len = 1, any.missing = FALSE)
+    checkmate::assertIntegerish(maxiter, len = 1, any.missing = FALSE, 
+        lower = 1)
+    checkmate::assertNumeric(tol, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(minFactor, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertLogical(optExpression, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFix, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(sumProd, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(returnNls, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(compress, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(adjObf, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(boundedTransform, len = 1, any.missing = FALSE)
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% "genRxControl")]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    .genRxControl <- FALSE
+    if (!is.null(.xtra$genRxControl)) {
+        .genRxControl <- .xtra$genRxControl
+    }
+    if (is.null(rxControl)) {
+        if (!is.null(sigdig)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig)
+        }
+        else {
+            rxControl <- rxode2::rxControl(atol = 1e-04, rtol = 1e-04)
+        }
+        .genRxControl <- TRUE
+    }
+    else if (inherits(rxControl, "rxControl")) {
+    }
+    else if (is.list(rxControl)) {
+        rxControl <- do.call(rxode2::rxControl, rxControl)
+    }
+    else {
+        stop("solving options 'rxControl' needs to be generated from 'rxode2::rxControl'", 
+            call = FALSE)
+    }
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(sigdigTable)) {
+            sigdigTable <- round(sigdig)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        sigdigTable <- 3
+    }
+    checkmate::assertIntegerish(sigdigTable, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 1, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(gradTo, len = 1, lower = 0, any.missing = FALSE)
+    .ret <- list(algorithm = algorithm, maxiter = maxiter, tol = tol, 
+        trace = trace, minFactor = minFactor, printEval = printEval, 
+        warnOnly = warnOnly, scaleOffset = scaleOffset, nDcentral = nDcentral, 
+        solveType = solveType, stickyRecalcN = stickyRecalcN, 
+        maxOdeRecalc = maxOdeRecalc, odeRecalcFactor = odeRecalcFactor, 
+        indTolRelax = indTolRelax, eventType = eventType, shiErr = shiErr, 
+        shi21maxFD = shi21maxFD, ftol = ftol, ptol = ptol, gtol = gtol, 
+        diag = diag, epsfcn = epsfcn, factor = factor, maxfev = maxfev, 
+        nprint = nprint, useColor = useColor, print = print, 
+        printNcol = printNcol, scaleType = scaleType, normType = normType, 
+        scaleCmax = scaleCmax, scaleCmin = scaleCmin, scaleC = scaleC, 
+        scaleTo = scaleTo, gradTo = gradTo, optExpression = optExpression, 
+        literalFix = literalFix, sumProd = sumProd, rxControl = rxControl, 
+        returnNls = returnNls, addProp = match.arg(addProp), 
+        calcTables = calcTables, compress = compress, ci = ci, 
+        sigdig = sigdig, sigdigTable = sigdigTable, genRxControl = .genRxControl, 
+        boundedTransform = boundedTransform)
+    class(.ret) <- "nlsControl"
+    .ret
+}
+<bytecode: 0x4d679e8>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: optimControl
+########################################
+
+function (method = c("Nelder-Mead", "BFGS", "CG", "L-BFGS-B", 
+    "SANN", "Brent"), trace = 0, fnscale = 1, parscale = 1, ndeps = 0.001, 
+    maxit = 10000, abstol = 1e-08, reltol = 1e-08, alpha = 1, 
+    beta = 0.5, gamma = 2, REPORT = NULL, warn.1d.NelderMead = TRUE, 
+    type = NULL, lmm = 5, factr = 1e+07, pgtol = 0, temp = 10, 
+    tmax = 10, stickyRecalcN = 4, maxOdeRecalc = 5, odeRecalcFactor = 10^(0.5), 
+    indTolRelax = TRUE, eventType = c("central", "forward"), 
+    shiErr = (.Machine$double.eps)^(1/3), shi21maxFD = 20L, solveType = c("grad", 
+        "fun"), useColor = crayon::has_color(), printNcol = floor((getOption("width") - 
+        23)/12), print = 1L, normType = c("rescale2", "mean", 
+        "rescale", "std", "len", "constant"), scaleType = c("nlmixr2", 
+        "norm", "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleTo = 1, gradTo = 1, rxControl = NULL, 
+    optExpression = TRUE, sumProd = FALSE, literalFix = TRUE, 
+    literalFixRes = TRUE, returnOptim = FALSE, addProp = c("combined2", 
+        "combined1"), calcTables = TRUE, compress = FALSE, covMethod = c("r", 
+        "optim", ""), adjObf = TRUE, ci = 0.95, sigdig = 4, sigdigTable = NULL, 
+    boundedTransform = TRUE, ...) 
+{
+    checkmate::assertLogical(optExpression, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFix, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFixRes, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(sumProd, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(returnOptim, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(compress, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(adjObf, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(boundedTransform, len = 1, any.missing = FALSE)
+    checkmate::assertIntegerish(trace, len = 1, any.missing = FALSE, 
+        lower = 0)
+    checkmate::assertNumeric(fnscale, len = 1, any.missing = FALSE)
+    checkmate::assertNumeric(parscale, any.missing = FALSE)
+    checkmate::assertNumeric(ndeps, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(maxit, len = 1, any.missing = FALSE, 
+        lower = 1)
+    checkmate::assertNumeric(abstol, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(reltol, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(alpha, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(beta, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(gamma, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(REPORT, len = 1, lower = 0, any.missing = FALSE, 
+        null.ok = TRUE)
+    checkmate::assertLogical(warn.1d.NelderMead, len = 1, any.missing = FALSE)
+    checkmate::assertIntegerish(type, len = 1, lower = 1, upper = 3, 
+        any.missing = FALSE, null.ok = TRUE)
+    checkmate::assertIntegerish(lmm, len = 1, lower = 1, any.missing = FALSE)
+    checkmate::assertNumeric(factr, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(pgtol, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(temp, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(tmax, len = 1, lower = 0, any.missing = FALSE)
+    .solveTypeIdx <- c(hessian = 3L, grad = 2L, fun = 1L)
+    if (checkmate::testIntegerish(solveType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        solveType <- as.integer(solveType)
+    }
+    else {
+        solveType <- setNames(.solveTypeIdx[match.arg(solveType)], 
+            NULL)
+    }
+    method <- match.arg(method)
+    if (missing(covMethod) && any(solveType == 2:3) && method %in% 
+        c("BFGS", "CG", "L-BFGS-B")) {
+        covMethod <- "optim"
+    }
+    else {
+        covMethod <- match.arg(covMethod)
+    }
+    .eventTypeIdx <- c(central = 2L, forward = 1L)
+    if (checkmate::testIntegerish(eventType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        eventType <- as.integer(eventType)
+    }
+    else {
+        eventType <- setNames(.eventTypeIdx[match.arg(eventType)], 
+            NULL)
+    }
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% "genRxControl")]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    .genRxControl <- FALSE
+    if (!is.null(.xtra$genRxControl)) {
+        .genRxControl <- .xtra$genRxControl
+    }
+    if (is.null(rxControl)) {
+        if (!is.null(sigdig)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig)
+        }
+        else {
+            rxControl <- rxode2::rxControl(atol = 1e-04, rtol = 1e-04)
+        }
+        .genRxControl <- TRUE
+    }
+    else if (inherits(rxControl, "rxControl")) {
+    }
+    else if (is.list(rxControl)) {
+        rxControl <- do.call(rxode2::rxControl, rxControl)
+    }
+    else {
+        stop("solving options 'rxControl' needs to be generated from 'rxode2::rxControl'", 
+            call = FALSE)
+    }
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(sigdigTable)) {
+            sigdigTable <- round(sigdig)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        sigdigTable <- 3
+    }
+    checkmate::assertIntegerish(sigdigTable, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 1, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertNumeric(gradTo, len = 1, lower = 0, any.missing = FALSE)
+    .ret <- list(method = method, covMethod = covMethod, trace = trace, 
+        fnscale = fnscale, parscale = parscale, ndeps = ndeps, 
+        maxit = maxit, abstol = abstol, reltol = reltol, alpha = alpha, 
+        beta = beta, gamma = gamma, REPORT = REPORT, warn.1d.NelderMead = warn.1d.NelderMead, 
+        type = type, lmm = lmm, factr = factr, pgtol = pgtol, 
+        temp = temp, tmax = tmax, optExpression = optExpression, 
+        literalFix = literalFix, literalFixRes = literalFixRes, 
+        sumProd = sumProd, solveType = solveType, stickyRecalcN = as.integer(stickyRecalcN), 
+        maxOdeRecalc = as.integer(maxOdeRecalc), odeRecalcFactor = odeRecalcFactor, 
+        indTolRelax = indTolRelax, eventType = eventType, shiErr = shiErr, 
+        shi21maxFD = as.integer(shi21maxFD), useColor = useColor, 
+        print = print, printNcol = printNcol, scaleType = scaleType, 
+        normType = normType, scaleCmax = scaleCmax, scaleCmin = scaleCmin, 
+        scaleC = scaleC, scaleTo = scaleTo, gradTo = gradTo, 
+        rxControl = rxControl, returnOptim = returnOptim, addProp = match.arg(addProp), 
+        calcTables = calcTables, compress = compress, ci = ci, 
+        sigdig = sigdig, sigdigTable = sigdigTable, genRxControl = .genRxControl, 
+        boundedTransform = boundedTransform)
+    class(.ret) <- "optimControl"
+    .ret
+}
+<bytecode: 0x3fc53d0>
+<environment: namespace:nlmixr2est>
+
+
+########################################
+FUNCTION: rxUiGet.scaleCnls
+########################################
+
+function (x, ...) 
+{
+    .ui <- x[[1]]
+    .env <- new.env(parent = emptyenv())
+    .env$lower <- .ui$iniDf[!is.na(.ui$iniDf$ntheta), "lower"]
+    .foceiOptEnvSetupScaleC(.ui, .env)
+    .env$scaleC[!.ui$iniDf$fix & !(.ui$iniDf$err %in% c("add", 
+        "prop", "pow"))]
+}
+<bytecode: 0x98b3aa0>
+<environment: namespace:nlmixr2est>
+attr(,"rstudio")
+[1]  1 NA
+
+
+########################################
+FUNCTION: rxUiGet.scaleCtheta
+########################################
+
+function (x, ...) 
+{
+    .ui <- x[[1]]
+    .env <- new.env(parent = emptyenv())
+    .env$lower <- .ui$iniDf[!is.na(.ui$iniDf$ntheta), "lower"]
+    .foceiOptEnvSetupScaleC(.ui, .env)
+    .env$scaleC[!.ui$iniDf$fix]
+}
+<bytecode: 0x98bf250>
+<environment: namespace:nlmixr2est>
+attr(,"rstudio")
+[1]  1 NA
+
+
+########################################
+FUNCTION: uobyqaControl
+########################################
+
+function (npt = NULL, rhobeg = NULL, rhoend = NULL, iprint = 0L, 
+    maxfun = 100000L, returnUobyqa = FALSE, stickyRecalcN = 4, 
+    maxOdeRecalc = 5, odeRecalcFactor = 10^(0.5), indTolRelax = TRUE, 
+    useColor = crayon::has_color(), printNcol = floor((getOption("width") - 
+        23)/12), print = 1L, normType = c("rescale2", "mean", 
+        "rescale", "std", "len", "constant"), scaleType = c("nlmixr2", 
+        "norm", "mult", "multAdd"), scaleCmax = 1e+05, scaleCmin = 1e-05, 
+    scaleC = NULL, scaleTo = 1, rxControl = NULL, optExpression = TRUE, 
+    sumProd = FALSE, literalFix = TRUE, literalFixRes = TRUE, 
+    addProp = c("combined2", "combined1"), calcTables = TRUE, 
+    compress = FALSE, covMethod = c("r", ""), adjObf = TRUE, 
+    ci = 0.95, sigdig = 4, sigdigTable = NULL, boundedTransform = TRUE, 
+    ...) 
+{
+    checkmate::assertIntegerish(npt, null.ok = TRUE, any.missing = FALSE, 
+        lower = 2, len = 1)
+    checkmate::assertNumeric(rhobeg, null.ok = TRUE, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertNumeric(rhoend, null.ok = TRUE, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(iprint, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxfun, any.missing = FALSE, 
+        lower = 10, len = 1)
+    checkmate::assertLogical(optExpression, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFix, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(literalFixRes, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(sumProd, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(returnUobyqa, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(calcTables, len = 1, any.missing = FALSE)
+    checkmate::assertLogical(compress, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(adjObf, len = 1, any.missing = TRUE)
+    checkmate::assertLogical(boundedTransform, len = 1, any.missing = FALSE)
+    .xtra <- list(...)
+    .bad <- names(.xtra)
+    .bad <- .bad[!(.bad %in% "genRxControl")]
+    if (length(.bad) > 0) {
+        stop("unused argument: ", paste(paste0("'", .bad, "'", 
+            sep = ""), collapse = ", "), call. = FALSE)
+    }
+    checkmate::assertIntegerish(stickyRecalcN, any.missing = FALSE, 
+        lower = 0, len = 1)
+    checkmate::assertIntegerish(maxOdeRecalc, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(odeRecalcFactor, len = 1, lower = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(indTolRelax, any.missing = FALSE, 
+        len = 1)
+    .genRxControl <- FALSE
+    if (!is.null(.xtra$genRxControl)) {
+        .genRxControl <- .xtra$genRxControl
+    }
+    if (is.null(rxControl)) {
+        if (!is.null(sigdig)) {
+            rxControl <- rxode2::rxControl(sigdig = sigdig)
+        }
+        else {
+            rxControl <- rxode2::rxControl(atol = 1e-04, rtol = 1e-04)
+        }
+        .genRxControl <- TRUE
+    }
+    else if (inherits(rxControl, "rxControl")) {
+    }
+    else if (is.list(rxControl)) {
+        rxControl <- do.call(rxode2::rxControl, rxControl)
+    }
+    else {
+        stop("solving options 'rxControl' needs to be generated from 'rxode2::rxControl'", 
+            call = FALSE)
+    }
+    if (!is.null(sigdig)) {
+        checkmate::assertNumeric(sigdig, lower = 1, finite = TRUE, 
+            any.missing = TRUE, len = 1)
+        if (is.null(sigdigTable)) {
+            sigdigTable <- round(sigdig)
+        }
+    }
+    if (is.null(sigdigTable)) {
+        sigdigTable <- 3
+    }
+    checkmate::assertIntegerish(sigdigTable, lower = 1, len = 1, 
+        any.missing = FALSE)
+    checkmate::assertLogical(useColor, any.missing = FALSE, len = 1)
+    checkmate::assertIntegerish(print, len = 1, lower = 0, any.missing = FALSE)
+    checkmate::assertIntegerish(printNcol, len = 1, lower = 1, 
+        any.missing = FALSE)
+    if (checkmate::testIntegerish(scaleType, len = 1, lower = 1, 
+        upper = 4, any.missing = FALSE)) {
+        scaleType <- as.integer(scaleType)
+    }
+    else {
+        .scaleTypeIdx <- c(norm = 1L, nlmixr2 = 2L, mult = 3L, 
+            multAdd = 4L)
+        scaleType <- setNames(.scaleTypeIdx[match.arg(scaleType)], 
+            NULL)
+    }
+    .normTypeIdx <- c(rescale2 = 1L, rescale = 2L, mean = 3L, 
+        std = 4L, len = 5L, constant = 6L)
+    if (checkmate::testIntegerish(normType, len = 1, lower = 1, 
+        upper = 6, any.missing = FALSE)) {
+        normType <- as.integer(normType)
+    }
+    else {
+        normType <- setNames(.normTypeIdx[match.arg(normType)], 
+            NULL)
+    }
+    checkmate::assertNumeric(scaleCmax, lower = 0, any.missing = FALSE, 
+        len = 1)
+    checkmate::assertNumeric(scaleCmin, lower = 0, any.missing = FALSE, 
+        len = 1)
+    if (!is.null(scaleC)) {
+        checkmate::assertNumeric(scaleC, lower = 0, any.missing = FALSE)
+    }
+    checkmate::assertNumeric(scaleTo, len = 1, lower = 0, any.missing = FALSE)
+    .ret <- list(npt = npt, rhobeg = rhobeg, rhoend = rhoend, 
+        iprint = iprint, maxfun = maxfun, covMethod = match.arg(covMethod), 
+        optExpression = optExpression, literalFix = literalFix, 
+        literalFixRes = literalFixRes, sumProd = sumProd, rxControl = rxControl, 
+        returnUobyqa = returnUobyqa, stickyRecalcN = as.integer(stickyRecalcN), 
+        maxOdeRecalc = as.integer(maxOdeRecalc), odeRecalcFactor = odeRecalcFactor, 
+        indTolRelax = indTolRelax, useColor = useColor, print = print, 
+        printNcol = printNcol, scaleType = scaleType, normType = normType, 
+        scaleCmax = scaleCmax, scaleCmin = scaleCmin, scaleC = scaleC, 
+        scaleTo = scaleTo, addProp = match.arg(addProp), calcTables = calcTables, 
+        compress = compress, ci = ci, sigdig = sigdig, sigdigTable = sigdigTable, 
+        genRxControl = .genRxControl, boundedTransform = boundedTransform)
+    class(.ret) <- "uobyqaControl"
+    .ret
+}
+<bytecode: 0x99aad48>
+<environment: namespace:nlmixr2est>

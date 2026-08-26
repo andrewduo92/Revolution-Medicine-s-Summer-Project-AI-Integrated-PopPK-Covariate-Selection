@@ -1,0 +1,54 @@
+K00 GOLDEN KEKIC REFERENCE BASELINE
+===================================
+
+Method:
+Official AstraZeneca/Kekic STG implementation
+
+Upstream commit:
+143facbc25f39c5039ec57feefc4e96dbe3b7910
+
+Scenario:
+reference
+
+CV:
+15 lambdas
+5 folds/lambda
+75 total fits
+
+Selected lambda:
+0.10
+
+CV at lambda 0.10:
+mean validation MSE = 0.42090460
+mean validation R2  = 0.577901
+mean S              = 4.0
+same support in all folds = TRUE
+
+Selected support:
+AGE
+BWT
+COPD
+SMK
+
+Final train/test:
+Train MSE = 0.4659939110279083
+Train R2  = 0.5340059995651245
+Test MSE  = 0.43032944202423096
+Test R2   = 0.6112691164016724
+S         = 4.0
+Good fit  = TRUE
+
+Support recovery:
+TP = 4
+FP = 0
+FN = 0
+Precision = 1.0
+Sensitivity = 1.0
+F1 = 1.0
+Exact recovery = TRUE
+
+Approximate serial CV wall time:
+~2 hours
+
+STATUS:
+FROZEN GOLDEN SCIENTIFIC BENCHMARK

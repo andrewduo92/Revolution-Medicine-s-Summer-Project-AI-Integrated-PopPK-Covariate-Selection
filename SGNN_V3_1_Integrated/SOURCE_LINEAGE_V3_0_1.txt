@@ -1,0 +1,13 @@
+SGNN V3.1 development lineage
+Source directory: SGNN_V3_Integrated
+Source version: 3.0.1
+
+Verified source hashes before copy:
+sgnn_v3.py
+cc0b6a138ea7dfbf73fdc65195f11874d9ba38297da86e5f95ee97d41ed302b6
+
+sgnn_v22_frozen_core.py
+41d03789e348795ffe2c211a77589ae31d4db4207cd34383abf92fbd1bf7a5b1
+
+sgnn_v3_interaction_core.py
+59cd7918757da160800cdc0a336c050f13bec3cc18b0e02ef1c1b74717a6d727

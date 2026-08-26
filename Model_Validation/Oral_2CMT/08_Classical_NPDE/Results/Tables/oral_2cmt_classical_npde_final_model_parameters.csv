@@ -1,0 +1,9 @@
+parameter,value,source
+KA,0.8411480182319189,qualified_fit_fixef
+CL,5.217181299504275,qualified_fit_fixef
+Vc,18.850679521729397,qualified_fit_fixef
+Q,3.2429908375922736,qualified_fit_fixef
+Vp,29.387801998861992,qualified_fit_fixef
+prop.sd,0.16116431280694068,qualified_fit_fixef
+omega_eta_cl_var,0.053,documented_fallback_from_validated_report
+omega_eta_vc_var,0.066,documented_fallback_from_validated_report

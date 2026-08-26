@@ -1,0 +1,28 @@
+$PROBLEM classic_validation_linear_dependence
+$DATASET poppk_dataset_clinical.csv
+; Subjects: 100 | Observations: 700 | Time: 0 - 24 h
+
+$STRUCTURE
+ADVAN4 TRANS4 ; Oral 2-compartment, first-order absorption
+ENGINE=nlmixr2 ; validated execution engine
+METHOD=FOCEI
+
+$THETA_INITIAL
+KA = 1 /h
+CL = 5 L/h
+Vc = 20 L
+Q  = 3 L/h
+Vp = 30 L
+
+$IIV_CANDIDATES
+- CL + Vc
+- CL + Vc + Q + Vp
+- CL + Vc + Q + Vp + KA
+
+$RUV_CANDIDATES
+- Proportional
+- Additive
+- Combined
+
+$SELECTION BIC
+$ESTIMATION FOCEI

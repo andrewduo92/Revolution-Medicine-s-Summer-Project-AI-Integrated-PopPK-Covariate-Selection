@@ -1,0 +1,196 @@
+SGNN HISTORICAL BASELINE ARTIFACT BUNDLE
+Generated: Sat Aug 22 07:00:47 PM PDT 2026
+
+Repository:
+/home/aduong/AI-integrated-PopPK-model
+
+============================================================
+GIT
+============================================================
+Branch:
+feature/classical-poppk-stage03
+
+Commit:
+71c48a78d13700202c7e70603bba1c6e5ee72c5d
+
+============================================================
+FILES INCLUDED
+============================================================
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_covariate_ranking_summary.csv
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_cv_performance_by_run.csv
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_cv_stability_summary.csv
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_eligible_covariates_for_consensus.csv
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_gate_probabilities_by_repeat.csv
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_lambda_sensitivity.csv
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_performance_by_repeat.csv
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_ai_validation/results/04_SGNN/Tables/sgnn_cv_stability_summary.csv
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_ai_validation/results/04_SGNN/Tables/sgnn_eligible_covariates_for_consensus.csv
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_ai_validation/results/software_smoke_validation_20260814/04_SGNN/Tables/sgnn_cv_stability_summary.csv
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_ai_validation/results/software_smoke_validation_20260814/04_SGNN/Tables/sgnn_eligible_covariates_for_consensus.csv
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_demo/results/04_SGNN/Tables/sgnn_cv_stability_summary.csv
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_demo/results/04_SGNN/Tables/sgnn_eligible_covariates_for_consensus.csv
+AI_Integration/Results/01_Subject_Level_Integration/Oral/oral_subject_level_ai_dataset.csv
+AI_Integration/Results/04_SGNN/Oral/Figures/eta_cl_cv_sgnn_stability.png
+AI_Integration/Results/04_SGNN/Oral/Figures/eta_cl_observed_vs_predicted.png
+AI_Integration/Results/04_SGNN/Oral/Figures/eta_cl_sgnn_gate_ranking.png
+AI_Integration/Results/04_SGNN/Oral/Figures/eta_vc_cv_sgnn_stability.png
+AI_Integration/Results/04_SGNN/Oral/Figures/eta_vc_observed_vs_predicted.png
+AI_Integration/Results/04_SGNN/Oral/Figures/eta_vc_sgnn_gate_ranking.png
+AI_Integration/Results/04_SGNN/Oral/sgnn_configuration.json
+AI_Integration/Results/04_SGNN/Oral/sgnn_cv_configuration.json
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_correlation_review.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_covariate_ranking_summary.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_cv_performance_by_run.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_cv_performance_summary.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_cv_predictions.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_cv_stability_summary.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_eligible_covariates_for_consensus.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_gate_probabilities_by_repeat.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_gate_probabilities_by_run.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_lambda_sensitivity.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_performance_by_repeat.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_performance_summary.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_predictions_by_repeat.csv
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_top_covariates_by_target.csv
+
+============================================================
+CSV DIMENSIONS AND COLUMNS
+============================================================
+
+AI_Integration/Results/01_Subject_Level_Integration/Oral/oral_subject_level_ai_dataset.csv
+  rows:    100
+  columns: 25
+  names:   ID, ROUTE, MODEL, DATASET_VERSION, AGE, SEX, WT, CRCL, ECOG, PRIOR_IO, PRIOR_DOCETAXEL, SMOKING_HISTORY, LIVER_METS, ALB, ALT, AST, HGB, TARGET_LESION_SUM, SIM_TRUE_CL, SIM_TRUE_VC, SIM_TRUE_Q, SIM_TRUE_VP, SIM_TRUE_KA, ETA_CL, ETA_VC
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_correlation_review.csv
+  FAILED: EmptyDataError('No columns to parse from file')
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_covariate_ranking_summary.csv
+  rows:    28
+  columns: 10
+  names:   TARGET, FEATURE, MEAN_GATE_PROBABILITY, SD_GATE_PROBABILITY, MEDIAN_GATE_PROBABILITY, MIN_GATE_PROBABILITY, MAX_GATE_PROBABILITY, SELECTION_FREQUENCY_GE_050, SELECTION_FREQUENCY_GE_060, RANK_WITHIN_TARGET
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_cv_performance_by_run.csv
+  rows:    600
+  columns: 11
+  names:   TARGET, REPEAT, FOLD, LAMBDA_GATE, INIT_INDEX, N_TRAIN, N_TEST, EPOCHS_COMPLETED, RMSE, MAE, R2
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_cv_performance_summary.csv
+  rows:    8
+  columns: 17
+  names:   TARGET, LAMBDA_GATE, RMSE_mean, RMSE_std, RMSE_median, RMSE_min, RMSE_max, MAE_mean, MAE_std, MAE_median, MAE_min, MAE_max, R2_mean, R2_std, R2_median, R2_min, R2_max
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_cv_predictions.csv
+  rows:    12000
+  columns: 9
+  names:   TARGET, REPEAT, FOLD, LAMBDA_GATE, INIT_INDEX, ID, OBSERVED, PREDICTED, RESIDUAL
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_cv_stability_summary.csv
+  rows:    36
+  columns: 22
+  names:   TARGET, FEATURE, MEAN_GATE_PROBABILITY, SD_GATE_PROBABILITY, MEDIAN_GATE_PROBABILITY, MEAN_RANK, MEDIAN_RANK, SD_RANK, TOP3_FREQUENCY, TOP5_FREQUENCY, GATE_GE_050_FREQUENCY, GATE_GE_060_FREQUENCY, IS_NULL_FEATURE, SGNN_RANK, NULL_GATE_95TH, EXCEEDS_NULL_95, LAMBDA_GATE_SD, LAMBDA_TOP5_MIN, LAMBDA_TOP5_MEAN, LAMBDA_RANK_MAX, ELIGIBLE_FOR_CONSENSUS, EVIDENCE_CLASS
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_eligible_covariates_for_consensus.csv
+  rows:    0
+  columns: 23
+  names:   TARGET, FEATURE, MEAN_GATE_PROBABILITY, SD_GATE_PROBABILITY, MEDIAN_GATE_PROBABILITY, MEAN_RANK, MEDIAN_RANK, SD_RANK, TOP3_FREQUENCY, TOP5_FREQUENCY, GATE_GE_050_FREQUENCY, GATE_GE_060_FREQUENCY, IS_NULL_FEATURE, SGNN_RANK, NULL_GATE_95TH, EXCEEDS_NULL_95, LAMBDA_GATE_SD, LAMBDA_TOP5_MIN, LAMBDA_TOP5_MEAN, LAMBDA_RANK_MAX, ELIGIBLE_FOR_CONSENSUS, EVIDENCE_CLASS, STAGE_06_RECOMMENDATION
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_gate_probabilities_by_repeat.csv
+  rows:    560
+  columns: 4
+  names:   FEATURE, GATE_PROBABILITY, TARGET, REPEAT
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_gate_probabilities_by_run.csv
+  rows:    10800
+  columns: 8
+  names:   TARGET, REPEAT, FOLD, LAMBDA_GATE, INIT_INDEX, FEATURE, GATE_PROBABILITY, RANK
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_lambda_sensitivity.csv
+  rows:    144
+  columns: 6
+  names:   TARGET, FEATURE, LAMBDA_GATE, LAMBDA_MEAN_GATE, LAMBDA_MEDIAN_RANK, LAMBDA_TOP5_FREQUENCY
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_performance_by_repeat.csv
+  rows:    40
+  columns: 8
+  names:   TARGET, REPEAT, N_TRAIN, N_TEST, EPOCHS_COMPLETED, RMSE, MAE, R2
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_performance_summary.csv
+  rows:    2
+  columns: 16
+  names:   TARGET, RMSE_mean, RMSE_std, RMSE_median, RMSE_min, RMSE_max, MAE_mean, MAE_std, MAE_median, MAE_min, MAE_max, R2_mean, R2_std, R2_median, R2_min, R2_max
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_predictions_by_repeat.csv
+  rows:    1000
+  columns: 6
+  names:   TARGET, REPEAT, ID, OBSERVED, PREDICTED, RESIDUAL
+
+AI_Integration/Results/04_SGNN/Oral/Tables/sgnn_top_covariates_by_target.csv
+  rows:    20
+  columns: 10
+  names:   TARGET, FEATURE, MEAN_GATE_PROBABILITY, SD_GATE_PROBABILITY, MEDIAN_GATE_PROBABILITY, MIN_GATE_PROBABILITY, MAX_GATE_PROBABILITY, SELECTION_FREQUENCY_GE_050, SELECTION_FREQUENCY_GE_060, RANK_WITHIN_TARGET
+
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_covariate_ranking_summary.csv
+  rows:    28
+  columns: 10
+  names:   TARGET, FEATURE, MEAN_GATE_PROBABILITY, SD_GATE_PROBABILITY, MEDIAN_GATE_PROBABILITY, MIN_GATE_PROBABILITY, MAX_GATE_PROBABILITY, SELECTION_FREQUENCY_GE_050, SELECTION_FREQUENCY_GE_060, RANK_WITHIN_TARGET
+
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_cv_performance_by_run.csv
+  rows:    600
+  columns: 11
+  names:   TARGET, REPEAT, FOLD, LAMBDA_GATE, INIT_INDEX, N_TRAIN, N_TEST, EPOCHS_COMPLETED, RMSE, MAE, R2
+
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_cv_stability_summary.csv
+  rows:    36
+  columns: 22
+  names:   TARGET, FEATURE, MEAN_GATE_PROBABILITY, SD_GATE_PROBABILITY, MEDIAN_GATE_PROBABILITY, MEAN_RANK, MEDIAN_RANK, SD_RANK, TOP3_FREQUENCY, TOP5_FREQUENCY, GATE_GE_050_FREQUENCY, GATE_GE_060_FREQUENCY, IS_NULL_FEATURE, SGNN_RANK, NULL_GATE_95TH, EXCEEDS_NULL_95, LAMBDA_GATE_SD, LAMBDA_TOP5_MIN, LAMBDA_TOP5_MEAN, LAMBDA_RANK_MAX, ELIGIBLE_FOR_CONSENSUS, EVIDENCE_CLASS
+
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_eligible_covariates_for_consensus.csv
+  rows:    0
+  columns: 23
+  names:   TARGET, FEATURE, MEAN_GATE_PROBABILITY, SD_GATE_PROBABILITY, MEDIAN_GATE_PROBABILITY, MEAN_RANK, MEDIAN_RANK, SD_RANK, TOP3_FREQUENCY, TOP5_FREQUENCY, GATE_GE_050_FREQUENCY, GATE_GE_060_FREQUENCY, IS_NULL_FEATURE, SGNN_RANK, NULL_GATE_95TH, EXCEEDS_NULL_95, LAMBDA_GATE_SD, LAMBDA_TOP5_MIN, LAMBDA_TOP5_MEAN, LAMBDA_RANK_MAX, ELIGIBLE_FOR_CONSENSUS, EVIDENCE_CLASS, STAGE_06_RECOMMENDATION
+
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_gate_probabilities_by_repeat.csv
+  rows:    560
+  columns: 4
+  names:   FEATURE, GATE_PROBABILITY, TARGET, REPEAT
+
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_lambda_sensitivity.csv
+  rows:    144
+  columns: 6
+  names:   TARGET, FEATURE, LAMBDA_GATE, LAMBDA_MEAN_GATE, LAMBDA_MEDIAN_RANK, LAMBDA_TOP5_FREQUENCY
+
+_additional_historical_outputs/AI_Integration/Results/04_SGNN/IV/Tables/sgnn_performance_by_repeat.csv
+  rows:    40
+  columns: 8
+  names:   TARGET, REPEAT, N_TRAIN, N_TEST, EPOCHS_COMPLETED, RMSE, MAE, R2
+
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_ai_validation/results/04_SGNN/Tables/sgnn_cv_stability_summary.csv
+  rows:    58
+  columns: 27
+  names:   TARGET, FEATURE, SOURCE_FEATURE, FEATURE_TYPE, PARENT_1, PARENT_2, V3_CLASS, FINAL_SELECTED_V3, V3_STATUS_DETAIL, TARGET_HAS_PREDICTIVE_SIGNAL, V231_CANDIDATE, POPULATION_SELECTION_FREQUENCY, POPULATION_STABLE, IS_VALIDATED_INTERACTION_PARENT, PARENT_1_SOURCE, PARENT_2_SOURCE, METHOD, EVIDENCE_CLASS, SUPPORT, STABILITY, RANK, SCORE, V24_CLASS, SGNN_RANK, TOP5_FREQUENCY, POPULATION_FREQUENCY, ELIGIBLE_FOR_CONSENSUS
+
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_ai_validation/results/04_SGNN/Tables/sgnn_eligible_covariates_for_consensus.csv
+  rows:    3
+  columns: 27
+  names:   TARGET, FEATURE, SOURCE_FEATURE, FEATURE_TYPE, PARENT_1, PARENT_2, V3_CLASS, FINAL_SELECTED_V3, V3_STATUS_DETAIL, TARGET_HAS_PREDICTIVE_SIGNAL, V231_CANDIDATE, POPULATION_SELECTION_FREQUENCY, POPULATION_STABLE, IS_VALIDATED_INTERACTION_PARENT, PARENT_1_SOURCE, PARENT_2_SOURCE, METHOD, EVIDENCE_CLASS, SUPPORT, STABILITY, RANK, SCORE, V24_CLASS, SGNN_RANK, TOP5_FREQUENCY, POPULATION_FREQUENCY, ELIGIBLE_FOR_CONSENSUS
+
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_ai_validation/results/software_smoke_validation_20260814/04_SGNN/Tables/sgnn_cv_stability_summary.csv
+  rows:    58
+  columns: 27
+  names:   TARGET, FEATURE, SOURCE_FEATURE, FEATURE_TYPE, PARENT_1, PARENT_2, V3_CLASS, FINAL_SELECTED_V3, V3_STATUS_DETAIL, TARGET_HAS_PREDICTIVE_SIGNAL, V231_CANDIDATE, POPULATION_SELECTION_FREQUENCY, POPULATION_STABLE, IS_VALIDATED_INTERACTION_PARENT, PARENT_1_SOURCE, PARENT_2_SOURCE, METHOD, EVIDENCE_CLASS, SUPPORT, STABILITY, RANK, SCORE, V24_CLASS, SGNN_RANK, TOP5_FREQUENCY, POPULATION_FREQUENCY, ELIGIBLE_FOR_CONSENSUS
+
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_ai_validation/results/software_smoke_validation_20260814/04_SGNN/Tables/sgnn_eligible_covariates_for_consensus.csv
+  rows:    6
+  columns: 27
+  names:   TARGET, FEATURE, SOURCE_FEATURE, FEATURE_TYPE, PARENT_1, PARENT_2, V3_CLASS, FINAL_SELECTED_V3, V3_STATUS_DETAIL, TARGET_HAS_PREDICTIVE_SIGNAL, V231_CANDIDATE, POPULATION_SELECTION_FREQUENCY, POPULATION_STABLE, IS_VALIDATED_INTERACTION_PARENT, PARENT_1_SOURCE, PARENT_2_SOURCE, METHOD, EVIDENCE_CLASS, SUPPORT, STABILITY, RANK, SCORE, V24_CLASS, SGNN_RANK, TOP5_FREQUENCY, POPULATION_FREQUENCY, ELIGIBLE_FOR_CONSENSUS
+
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_demo/results/04_SGNN/Tables/sgnn_cv_stability_summary.csv
+  rows:    10
+  columns: 27
+  names:   TARGET, FEATURE, SOURCE_FEATURE, FEATURE_TYPE, PARENT_1, PARENT_2, V3_CLASS, FINAL_SELECTED_V3, V3_STATUS_DETAIL, TARGET_HAS_PREDICTIVE_SIGNAL, V231_CANDIDATE, POPULATION_SELECTION_FREQUENCY, POPULATION_STABLE, IS_VALIDATED_INTERACTION_PARENT, PARENT_1_SOURCE, PARENT_2_SOURCE, METHOD, EVIDENCE_CLASS, SUPPORT, STABILITY, RANK, SCORE, V24_CLASS, SGNN_RANK, TOP5_FREQUENCY, POPULATION_FREQUENCY, ELIGIBLE_FOR_CONSENSUS
+
+_additional_historical_outputs/RShiny_AI_Integration_Starter/projects/oral_demo/results/04_SGNN/Tables/sgnn_eligible_covariates_for_consensus.csv
+  rows:    3
+  columns: 27
+  names:   TARGET, FEATURE, SOURCE_FEATURE, FEATURE_TYPE, PARENT_1, PARENT_2, V3_CLASS, FINAL_SELECTED_V3, V3_STATUS_DETAIL, TARGET_HAS_PREDICTIVE_SIGNAL, V231_CANDIDATE, POPULATION_SELECTION_FREQUENCY, POPULATION_STABLE, IS_VALIDATED_INTERACTION_PARENT, PARENT_1_SOURCE, PARENT_2_SOURCE, METHOD, EVIDENCE_CLASS, SUPPORT, STABILITY, RANK, SCORE, V24_CLASS, SGNN_RANK, TOP5_FREQUENCY, POPULATION_FREQUENCY, ELIGIBLE_FOR_CONSENSUS

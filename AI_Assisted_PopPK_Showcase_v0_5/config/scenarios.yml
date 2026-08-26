@@ -1,0 +1,188 @@
+examples:
+  reference:
+    label: "Reference, N=100"
+    n_subjects: 100
+    n_records: 800
+    n_dose_records: 100
+    n_observations: 700
+    category: "Baseline methodological benchmark"
+    description: >
+      Baseline synthetic oral two-compartment cohort used as the common reference
+      for the paired stress scenarios.
+    modification_short: >
+      No stress modification; N=100 with the original known CL covariate signal and reference IIV.
+    modification_lines:
+      - "Subjects: 100"
+      - "CL IIV log-SD: 0.20 (~20.2% CV)"
+      - "Vc IIV log-SD: 0.20"
+      - "WT effect on CL: (WT / 70)^0.75"
+      - "CRCL effect on CL: (CRCL / 90)^0.50"
+      - "SMOKING_HISTORY effect on CL: 1.20x"
+      - "LIVER_METS effect on CL: 1.30x"
+      - "ETA_VC: negative-control target with no intended covariate signal"
+    unchanged_lines:
+      - "This is the reference condition; no stress feature is applied."
+    expected_output: >
+      Serves as the baseline against which parameter estimation, EBE recovery,
+      diagnostics, and AI/covariate-screening behavior are compared.
+
+  high_iiv:
+    label: "High IIV"
+    n_subjects: 100
+    n_records: 800
+    n_dose_records: 100
+    n_observations: 700
+    category: "Variability / signal-to-noise stress test"
+    description: >
+      Paired Reference scenario in which unexplained CL inter-individual variability
+      is substantially increased while the subjects and covariate structure are preserved.
+    modification_short: >
+      CL IIV increased from log-SD 0.20 (~20.2% CV) to 0.944456 (120% CV); all covariates and Vc IIV unchanged.
+    modification_lines:
+      - "Subjects: 100 (same subjects as Reference)"
+      - "Reference CL IIV log-SD: 0.20"
+      - "High-IIV CL log-SD: 0.944456"
+      - "Reference CL IIV CV: ~20.2%"
+      - "High-IIV CL CV: 120%"
+      - "CL IIV CV increase: ~5.9-fold"
+      - "CL IIV log-SD increase: ~4.7-fold"
+    unchanged_lines:
+      - "Covariates unchanged"
+      - "True CL covariate effects unchanged"
+      - "Vc IIV unchanged"
+      - "ETA_VC unchanged"
+    expected_output: >
+      The lower CL signal-to-noise ratio should make parameter/EBE and covariate
+      recovery less stable than Reference; the AI workflow may appropriately abstain
+      when predictive signal is not stable.
+
+  linear_dependence:
+    label: "Linearly dependent"
+    n_subjects: 100
+    n_records: 800
+    n_dose_records: 100
+    n_observations: 700
+    category: "Identifiability / collinearity stress test"
+    description: >
+      Adds an exactly dependent structured numeric feature without changing the
+      original covariates, ETA targets, or true covariate effects.
+    modification_short: >
+      Added DEPENDENT_GROUP = SMOKING_HISTORY + LIVER_METS (levels 0, 1, 2); original covariates and ETAs unchanged.
+    modification_lines:
+      - "New feature: DEPENDENT_GROUP"
+      - "Exact formula: SMOKING_HISTORY + LIVER_METS"
+      - "Possible values: 0, 1, 2"
+      - "DEPENDENT_GROUP=0: 37 subjects"
+      - "DEPENDENT_GROUP=1: 49 subjects"
+      - "DEPENDENT_GROUP=2: 14 subjects"
+      - "Dependent group members: SMOKING_HISTORY, LIVER_METS, DEPENDENT_GROUP"
+      - "Group matrix rank: 2 for 3 represented features"
+    unchanged_lines:
+      - "Original covariates unchanged"
+      - "ETA_CL unchanged"
+      - "ETA_VC unchanged"
+      - "True covariate effects unchanged"
+    expected_output: >
+      Exact individual support is not uniquely identifiable. The workflow should
+      recover the identifiable signal subspace rather than require one arbitrary
+      member of the dependent group.
+
+  low_frequency:
+    label: "Low-frequency categorical"
+    n_subjects: 100
+    n_records: 800
+    n_dose_records: 100
+    n_observations: 700
+    category: "Rare-category information stress test"
+    description: >
+      Reduces the prevalence of the two true binary CL covariates while retaining
+      the Reference continuous covariates, IIV, and effect sizes.
+    modification_short: >
+      SMOKING_HISTORY and LIVER_METS each reduced to exactly 5/100 subjects (5%), using disjoint positive sets.
+    modification_lines:
+      - "Subjects: 100"
+      - "Assignment seed: 20260805"
+      - "SMOKING_HISTORY positive: 5/100 (5%)"
+      - "LIVER_METS positive: 5/100 (5%)"
+      - "Positive sets: disjoint"
+      - "Smoking-positive IDs: 18, 34, 42, 87, 89"
+      - "Liver-mets-positive IDs: 22, 64, 80, 83, 94"
+    unchanged_lines:
+      - "Continuous covariates unchanged"
+      - "Other categorical covariates unchanged"
+      - "CL IIV unchanged"
+      - "Vc/ETA_VC unchanged"
+      - "True CL effect sizes unchanged"
+    expected_output: >
+      Strong continuous effects should remain better informed, while the true
+      5%-prevalence categorical effects may be difficult to estimate or recover reliably.
+
+  nonlinear_xor:
+    label: "Nonlinear XOR"
+    n_subjects: 100
+    n_records: 800
+    n_dose_records: 100
+    n_observations: 700
+    category: "Nonlinear interaction stress test"
+    description: >
+      Reassigns SMOKING_HISTORY and LIVER_METS into a balanced 2x2 design and
+      replaces their ordinary additive contribution with an XOR CL effect.
+    modification_short: >
+      Balanced 25/25/25/25 Smoking x Liver cells; 50 XOR-positive subjects; CL multiplied by 1.30 when exactly one binary covariate is positive.
+    modification_lines:
+      - "Subjects: 100"
+      - "Assignment seed: 20260806"
+      - "Smoking x Liver cells: 25 / 25 / 25 / 25"
+      - "SMOKING_HISTORY positive: 50/100"
+      - "LIVER_METS positive: 50/100"
+      - "XOR positive: 50/100"
+      - "XOR CL multiplier: 1.30x"
+      - "XOR log effect: 0.262364"
+      - "XOR positive when exactly one of SMOKING_HISTORY or LIVER_METS is 1"
+    unchanged_lines:
+      - "WT effect retained"
+      - "CRCL effect retained"
+      - "CL IIV unchanged"
+      - "ETA_VC unchanged"
+      - "Other categorical covariates unchanged"
+    expected_output: >
+      The workflow should recognize that the Smoking/Liver signal is interaction-driven
+      rather than interpreting both variables only as independent additive main effects.
+
+  reduced_n50:
+    label: "Reduced N=50"
+    n_subjects: 50
+    n_records: 400
+    n_dose_records: 50
+    n_observations: 350
+    category: "Small-sample / information-limited stress test"
+    description: >
+      Uses a deterministic stratified subset of the Reference cohort to isolate
+      the effect of halving the available subject population.
+    modification_short: >
+      N reduced from 100 to 50 (50% reduction) using deterministic stratified sampling; selected subject values are unchanged.
+    modification_lines:
+      - "Reference N: 100"
+      - "Reduced N: 50"
+      - "Population reduction: 50%"
+      - "Selection seed: 20260850"
+      - "Sampling: deterministic largest-remainder stratified sample"
+      - "Stratification variables: SMOKING_HISTORY, LIVER_METS, SEX"
+      - "Outcome/ETA not used for selection"
+    unchanged_lines:
+      - "Continuous covariate values unchanged for selected subjects"
+      - "Binary covariate values unchanged for selected subjects"
+      - "ETA values unchanged for selected subjects"
+      - "True covariate effects unchanged"
+      - "IIV values unchanged"
+    expected_output: >
+      Reduced information should widen uncertainty and may make weaker effects less
+      identifiable while preserving specificity for better-supported relationships.
+
+negative_control:
+  label: "ETA_VC negative control"
+  description: >
+    ETA_VC contains no intended covariate signal and is evaluated across all
+    validation scenarios as a negative-control target.
+  expected_output: >
+    The workflow should avoid identifying unsupported ETA_VC covariate relationships.

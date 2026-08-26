@@ -1,0 +1,6 @@
+"artifact","role"
+"Fits/stage01_base_model_fit.rds","nlmixr2 FOCEI fit object"
+"Tables/stage01_model_input.csv","standardized model input"
+"Tables/stage01_fit_metrics.csv","fit criteria"
+"Tables/stage01_parameter_estimates.csv","fixed-effect estimates"
+"Models/stage01_model_spec.yml","reproducible Stage 01 specification"

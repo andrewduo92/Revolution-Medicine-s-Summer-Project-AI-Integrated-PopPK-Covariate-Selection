@@ -1,0 +1,4 @@
+Method,Precision,Sensitivity,F1,False_Positive_Count,True_Positive_Count,False_Negative_Count
+XGBoost Top 5,60.0,70.8,64.8,12,17,7
+XGBoost + SHAP,61.1,58.3,59.5,8,14,10
+SGNN 0.60,95.0,70.8,73.6,1,17,7

@@ -1,0 +1,66 @@
+project:
+  name: classic_validation_nonlinear_xor
+  root: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK validation
+    workflow/projects/classic_validation_nonlinear_xor
+  created_at: 2026-08-19 23:17:15 PDT
+dataset_source: frozen_validation_scenario
+scenario: nonlinear_xor
+input:
+  dataset_file: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic popPK
+    validation workflow/projects/classic_validation_nonlinear_xor/input/original_dataset.csv
+mapping:
+  study_id: STUDYID
+  site_id: SITEID
+  subjid: SUBJID
+  usubjid: USUBJID
+  armcd: ARMCD
+  arm: ARM
+  id: ID
+  day: DAY
+  nominal_time: NOMTIME
+  time: TIME
+  tad: TAD
+  dose_sequence: DOSESEQ
+  datetime: ''
+  dv: DV
+  amt: AMT
+  evid: EVID
+  cmt: CMT
+  mdv: MDV
+  occasion: ''
+  route: ROUTE
+  dose_level: DOSE_LEVEL
+  source: SOURCE
+covariates:
+  continuous:
+  - AGE
+  - WT
+  - CRCL
+  - ALB
+  - ALT
+  - AST
+  - HGB
+  - TARGET_LESION_SUM
+  categorical:
+  - SEX
+  - ECOG
+  - PRIOR_IO
+  - PRIOR_DOCETAXEL
+  - SMOKING_HISTORY
+  - LIVER_METS
+  excluded: []
+  unassigned: []
+validation:
+  current_stage: 01_Inspect_Dataset
+  future_stages:
+  - 02_Data_Checkout
+  - 03_Model_Setup
+  - 04_Base_Structural_Model
+  - 05_IIV_RUV
+  - 06_Parameter_Evaluation
+  - 07_GOF
+  - 08_ETA_Shrinkage
+  - 09_VPC
+  - 10_Bootstrap
+  - 11_SCM_Covariate_Analysis
+  - 12_Model_Qualification

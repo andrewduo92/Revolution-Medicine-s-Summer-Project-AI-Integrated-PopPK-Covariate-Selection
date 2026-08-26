@@ -1,0 +1,26 @@
+K00 Kekic Reference Final Train/Test
+====================================
+
+METHOD
+Official AstraZeneca/Kekic implementation
+Scenario=reference
+lambda=0.1
+
+PERFORMANCE
+mse_train=0.4659939110279083
+r2_train=0.5340059995651245
+mse_valid=0.43032944202423096
+r2_valid=0.6112691164016724
+S=4.0
+good_fit=True
+
+SUPPORT
+expected=AGE,BWT,COPD,SMK
+observed=AGE,BWT,COPD,SMK
+TP=4
+FP=0
+FN=0
+precision=1.000000
+sensitivity=1.000000
+f1=1.000000
+exact_recovery=True

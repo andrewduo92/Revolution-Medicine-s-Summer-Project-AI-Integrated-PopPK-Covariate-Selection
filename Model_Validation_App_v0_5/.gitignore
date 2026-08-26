@@ -1,0 +1,25 @@
+# Runtime-generated project data
+generated_cohorts/
+projects/
+backups/
+
+# Timestamped / manual safety copies
+app.R.pre_*
+app.R.broken_*
+app.R.before_*
+
+R/*.pre_*
+R/*.broken_*
+R/*.before_*
+R/*.corrupted_backup
+
+# Common temporary files
+*.log
+*.tmp
+.Rhistory
+.RData
+
+# Python cache / compiled files
+__pycache__/
+*.pyc
+*.pyo

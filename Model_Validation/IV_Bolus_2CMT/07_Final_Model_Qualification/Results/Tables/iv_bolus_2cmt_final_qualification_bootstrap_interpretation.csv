@@ -1,0 +1,7 @@
+item,value
+Bootstrap replicates attempted,500
+Bootstrap success rate,100%
+Bootstrap status,Acceptable bootstrap stability
+Parameters flagged,2
+Primary interpretation,Bootstrap parameter uncertainty was estimated for the final IV bolus 2CMT model without retained covariates.
+Recommended next step,"Review confidence intervals, failed replicate log, and parameter recovery table before finalizing the model qualification report."

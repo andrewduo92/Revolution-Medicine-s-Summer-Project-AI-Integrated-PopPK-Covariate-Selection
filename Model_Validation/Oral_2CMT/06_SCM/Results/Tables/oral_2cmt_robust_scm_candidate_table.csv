@@ -1,0 +1,15 @@
+candidate_id,parameter,covariate,covariate_model_column,covariate_transform
+AGE_on_cl,cl,AGE,COV_AGE,(AGE - median AGE) / 10
+SEX_MALE_on_cl,cl,SEX_MALE,COV_SEX_MALE,SEX_MALE as 0/1
+WT_on_cl,cl,WT,COV_WT,log(WT / median WT)
+CRCL_on_cl,cl,CRCL,COV_CRCL,log(CRCL / median CRCL)
+ECOG1_on_cl,cl,ECOG1,COV_ECOG1,ECOG1 as 0/1
+ALB_on_cl,cl,ALB,COV_ALB,log(ALB / median ALB)
+HGB_on_cl,cl,HGB,COV_HGB,log(HGB / median HGB)
+AGE_on_vc,vc,AGE,COV_AGE,(AGE - median AGE) / 10
+SEX_MALE_on_vc,vc,SEX_MALE,COV_SEX_MALE,SEX_MALE as 0/1
+WT_on_vc,vc,WT,COV_WT,log(WT / median WT)
+CRCL_on_vc,vc,CRCL,COV_CRCL,log(CRCL / median CRCL)
+ECOG1_on_vc,vc,ECOG1,COV_ECOG1,ECOG1 as 0/1
+ALB_on_vc,vc,ALB,COV_ALB,log(ALB / median ALB)
+HGB_on_vc,vc,HGB,COV_HGB,log(HGB / median HGB)

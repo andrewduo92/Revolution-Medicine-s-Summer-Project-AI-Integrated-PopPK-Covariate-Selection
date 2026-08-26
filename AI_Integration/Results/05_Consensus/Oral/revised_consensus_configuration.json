@@ -1,0 +1,10 @@
+{
+  "route": "Oral",
+  "weights": {
+    "xgboost_permutation_top5": 1.0,
+    "xgboost_gain_top5": 1.0,
+    "eligible_cv_shap": 1.5,
+    "eligible_cv_sgnn": 1.5
+  },
+  "stage_06_rule": "Strong or Moderate consensus, at least two methods, and eligible SHAP or SGNN support"
+}

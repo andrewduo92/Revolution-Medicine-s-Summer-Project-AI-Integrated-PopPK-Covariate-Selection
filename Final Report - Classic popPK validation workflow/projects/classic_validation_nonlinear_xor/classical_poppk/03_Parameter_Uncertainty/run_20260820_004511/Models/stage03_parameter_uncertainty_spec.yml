@@ -1,0 +1,19 @@
+stage: 03 Parameter Uncertainty
+project: classic_validation_nonlinear_xor
+dataset: poppk_dataset_clinical.csv
+selected_stage02_fit: /home/aduong/AI-integrated-PopPK-model/Final Report - Classic
+  popPK validation workflow/projects/classic_validation_nonlinear_xor/classical_poppk/02_IIV_RUV_FOCEI/run_20260820_004100/Fits/stage02_selected_fit.rds
+selected_candidate: FOCEi__proportional__CL_Vc
+iiv_structure: CL_Vc
+residual_error: proportional
+bootstrap:
+  n_attempted: 20
+  seed: 20260706
+  sampling_unit: subject
+  sampling_with_replacement: yes
+stability_rules:
+  minimum_success_percent: 80.0
+  maximum_absolute_percent_bias: 25.0
+  maximum_bootstrap_cv: 0.5
+  maximum_relative_ci_width: 2.0
+overall_assessment: PASS

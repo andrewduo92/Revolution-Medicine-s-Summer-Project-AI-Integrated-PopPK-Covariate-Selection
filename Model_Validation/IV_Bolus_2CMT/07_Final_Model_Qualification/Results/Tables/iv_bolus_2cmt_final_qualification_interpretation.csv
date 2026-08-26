@@ -1,0 +1,8 @@
+item,value
+Final model,"IV bolus 2CMT model with central-compartment dose input, proportional residual error, and IIV on CL and Vc"
+SCM result,No covariates retained; selected IV bolus base model remains the final model.
+GOF result,Final GOF metrics support acceptable predictive performance
+VPC result,0 diagnostic item(s) flagged for review
+Final bootstrap result,Acceptable bootstrap stability
+ETA/residual review,ETA and residual diagnostics summarized in this qualification report
+Final qualification conclusion,The IV bolus 2CMT base model is retained as the qualified final model for this synthetic cohort

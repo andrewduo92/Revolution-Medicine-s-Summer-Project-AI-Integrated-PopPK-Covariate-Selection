@@ -1,0 +1,26 @@
+function() {
+  ini({
+    tcl <- log(CL_pop)
+    tvc <- log(Vc_pop)
+    tq <- log(Q_pop)
+    tvp <- log(Vp_pop)
+    theta_crcl_cl <- c(-1.5, 0, 1.5)
+    theta_prior_docetaxel_vc <- c(-1.5, 0.01, 1.5)
+    eta.cl ~ 0.1
+    eta.vc ~ 0.1
+    prop.sd <- 0.15
+  })
+  model({
+    CL <- exp(tcl + theta_crcl_cl * log(CRCL / 95.5575363246) + eta.cl)
+    Vc <- exp(tvc + theta_prior_docetaxel_vc * PRIOR_DOCETAXEL + eta.vc)
+    Q <- exp(tq)
+    Vp <- exp(tvp)
+    k10 <- CL / Vc
+    k12 <- Q / Vc
+    k21 <- Q / Vp
+    d/dt(centr) = -k10 * centr - k12 * centr + k21 * peri
+    d/dt(peri) = k12 * centr - k21 * peri
+    cp = centr / Vc
+    cp ~ prop(prop.sd)
+  })
+}
